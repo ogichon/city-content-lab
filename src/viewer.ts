@@ -24,6 +24,15 @@ async function main() {
   let waterLevel = 0;
   let bandLevel = 100000;
   let frontRadius = -1;
+  // EXP-029: audit state. auditStepNow is the step in its amber flag
+  // window (0 = none), auditGoneThrough how many steps have applied.
+  // auditClassSets counts DISTINCT features per audit class (index =
+  // class, 0 = fully recorded) from actual style evaluations — keyed
+  // by gml id when present, else by centroid — so the probe can report
+  // truthful vanished counts instead of invented ones.
+  let auditStepNow = 0;
+  let auditGoneThrough = 0;
+  const auditClassSets: Array<Set<string>> = [new Set(), new Set(), new Set(), new Set(), new Set()];
   let waterPlane: any;
   let waterPlaneLevel = Number.NaN;
   let startedAt = 0;
@@ -237,6 +246,53 @@ async function main() {
         ? { color: new Color().setHex(0x141c2c), emissive: new Color().setHex(0xdde3ff), emissiveIntensity: 1.8, metalness: 0, roughness: 1, opacity: 1, show: true }
         : { color: new Color().setHex(0x141c2c), emissive: new Color().setHex(0x000000), emissiveIntensity: 0, metalness: 0, roughness: 1, opacity: 1, show: true };
     }
+    if (recipe.performance?.audit) {
+      // EXP-029: the vanishing audit. One rule — only buildings whose
+      // record is missing disappear. The stage tick publishes
+      // auditStepNow / auditGoneThrough (pure functions of the loop
+      // ratio, computed in stage.ts) and refresh() re-evaluates this
+      // callback, exactly the EXP-022 water / EXP-027 band pattern.
+      // Class assignment is cumulative-exclusive — each building
+      // belongs to exactly one class and vanishes once, in audit
+      // order: (4) no detail record at all (usage, storeys, address
+      // AND roof-edge area all null together — the block-missing
+      // class of the census) is carved out FIRST, because it also
+      // satisfies step 1's raw condition (usage null) and would
+      // otherwise leave step 4 empty by construction; then (1) usage
+      // null or the explicit 不明 category, (2) storeysAboveGround
+      // null, (3) measuredHeight null. Everything else is class 0 —
+      // the recorded city, which never vanishes. Disappearance uses
+      // the proven per-feature hide path: show:false, the same switch
+      // EXP-021 growth and EXP-023 waterHide use (there is no
+      // per-feature opacity fade in this evaluator usage). A class in
+      // its flag window glows amber first, so the eye registers the
+      // building before it goes (the EXP-021 basemap-paradox guard).
+      const isNull = (v: unknown) => v === null || v === undefined || v === "";
+      const usage = p?.["bldg:usage"];
+      const storeys = p?.["bldg:storeysAboveGround"];
+      const address = p?.["bldg:address"];
+      const roofEdge = p?.["uro:BuildingDetailAttribute_uro:buildingRoofEdgeArea"];
+      const height = p?.["bldg:measuredHeight"];
+      let cls = 0;
+      if (isNull(usage) && isNull(storeys) && isNull(address) && isNull(roofEdge)) cls = 4;
+      else if (isNull(usage) || usage === "不明") cls = 1;
+      else if (isNull(storeys)) cls = 2;
+      else if (!finite(height)) cls = 3;
+      // Truthful counting: register this feature's identity in its
+      // class set. Sets dedupe repeat evaluations (every refresh) and
+      // the same feature arriving via two layers. Features with
+      // neither a gml id nor a centroid are styled but not counted.
+      const gmlId = p?.["gml:id"];
+      const key = typeof gmlId === "string" && gmlId ? `g:${gmlId}` : finite(p?._x) && finite(p?._y) ? `c:${p?._x},${p?._y}` : null;
+      if (key) auditClassSets[cls].add(key);
+      if (cls > 0 && cls <= auditGoneThrough) {
+        return { color: new Color().setHex(0x141c2c), emissive: new Color().setHex(0x000000), emissiveIntensity: 0, metalness: 0, roughness: 1, opacity: 1, show: false };
+      }
+      if (cls > 0 && cls === auditStepNow) {
+        return { color: new Color().setHex(0x141c2c), emissive: new Color().setHex(0xff9d1c), emissiveIntensity: 1.2, metalness: 0, roughness: 1, opacity: 1, show: true };
+      }
+      return { color: new Color().setHex(0x141c2c), emissive: new Color().setHex(0x000000), emissiveIntensity: 0, metalness: 0, roughness: 1, opacity: 1, show: true };
+    }
     if (recipe.performance?.water) {
       // EXP-022: one porcelain material for every building; a building whose
       // measured height is at or below the current water level reads as
@@ -400,7 +456,7 @@ async function main() {
       // ticks — the heartbeat that provably runs.
       if (!stageStarted && probeSecs >= 5) beginStage();
       const el = document.getElementById("stage-probe");
-      if (el) el.textContent = `probe ${probeSecs}s f${probeState.frames} ${stageStarted ? "run" : "wait"} · ${probeState.text}${(stageState as any).waterLevel !== undefined ? ` · w${((stageState as any).waterLevel as number).toFixed(1)}` : ""}${(stageState as any).bandHeight !== undefined ? ` · band${Math.round((stageState as any).bandHeight as number)}m` : ""}${(stageState as any).frontRadius !== undefined ? ` · front${Math.round((stageState as any).frontRadius as number)}m${(stageState as any).frontPlace ? ` ${(stageState as any).frontPlace}` : ""}` : ""}`;
+      if (el) el.textContent = `probe ${probeSecs}s f${probeState.frames} ${stageStarted ? "run" : "wait"} · ${probeState.text}${(stageState as any).waterLevel !== undefined ? ` · w${((stageState as any).waterLevel as number).toFixed(1)}` : ""}${(stageState as any).bandHeight !== undefined ? ` · band${Math.round((stageState as any).bandHeight as number)}m` : ""}${(stageState as any).frontRadius !== undefined ? ` · front${Math.round((stageState as any).frontRadius as number)}m${(stageState as any).frontPlace ? ` ${(stageState as any).frontPlace}` : ""}` : ""}${(stageState as any).auditLabel !== undefined ? ` · audit ${(stageState as any).auditLabel} · 消去 用途${(stageState as any).auditVanishedCounts?.[1] ?? 0} 階数${(stageState as any).auditVanishedCounts?.[2] ?? 0} 高さ${(stageState as any).auditVanishedCounts?.[3] ?? 0} 詳細${(stageState as any).auditVanishedCounts?.[4] ?? 0}` : ""}`;
     }, 1000);
   }
   beginStage = () => {
@@ -449,6 +505,21 @@ async function main() {
         (stageState as any).frontPlace = frame.frontPlace;
         refresh();
       }
+      if (frame.auditStep !== undefined) {
+        // EXP-029: same per-frame pattern as water/band/front —
+        // publish the audit step state, re-evaluate feature styles
+        // against it, then publish the counts the style evaluations
+        // actually produced (per-class distinct-feature sets).
+        auditStepNow = frame.auditStep;
+        auditGoneThrough = frame.auditGoneThrough ?? 0;
+        (stageState as any).auditStep = frame.auditStep;
+        (stageState as any).auditGoneThrough = frame.auditGoneThrough;
+        (stageState as any).auditLabel = frame.auditLabel;
+        refresh();
+        (stageState as any).auditCounts = auditClassSets.map((s) => s.size);
+        (stageState as any).auditVanishedCounts = auditClassSets.map((s, k) => (k >= 1 && k <= auditGoneThrough ? s.size : 0));
+        (stageState as any).auditVanished = auditClassSets.reduce((sum, s, k) => sum + (k >= 1 && k <= auditGoneThrough ? s.size : 0), 0);
+      }
       if (!frame.playing) stop();
     };
     timer = setInterval(tick, 50); tick();
@@ -482,7 +553,7 @@ async function main() {
       stop(); stageStarted = false; stageReady = true;
       Object.assign(stageState, { playing: false, shotIndex: 0, progress: 0 });
       document.getElementById("stage-caption")?.classList.remove("playing");
-      view.setCamera(camera); progress = -1; waterLevel = 0; bandLevel = 100000; frontRadius = -1;
+      view.setCamera(camera); progress = -1; waterLevel = 0; bandLevel = 100000; frontRadius = -1; auditStepNow = 0; auditGoneThrough = 0; for (const s of auditClassSets) s.clear();
       if (waterPlane) {
         waterPlaneLevel = 0;
         try { waterPlane.update({ geodetic: { height: WATER_GROUND_DATUM } } as any); }

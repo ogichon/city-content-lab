@@ -158,6 +158,15 @@ export interface Recipe {
     // readout's landmark band by radius (m from the target, ascending).
     // Existing recipes never set this, so their behaviour is unchanged.
     front?: { speed: number; flashSec: number; cycleSec: number; places?: Array<{ at: number; label: string }> };
+    // EXP-029 opt-in (viewer.ts / stage.ts). audit is the vanishing
+    // audit: over the stage loop, buildings whose PLATEAU record is
+    // incomplete are flagged (amber) and then removed, in audit order.
+    // steps are ordered; from/hide are ratios of the whole loop —
+    // a step's class flashes from `from` and is gone from `hide` on,
+    // and stays gone for the rest of the loop. Class assignment itself
+    // lives in viewer.ts (it needs the feature attributes). Existing
+    // recipes never set this, so their behaviour is unchanged.
+    audit?: { steps: Array<{ label: string; from: number; hide: number }> };
   };
   seed: number;
   codeVersion: string;
@@ -258,6 +267,19 @@ export const RECIPES: Recipe[] = [
   // framing so the loop wraps seamlessly (EXP-027 pattern). Clouds
   // off: cloud glow would be light that is not the flash.
   { id: "exp028-sound-front", experiment: "EXP-028", title: "音の前線（試作）/ 光は一瞬、音は遅れる", place: "tokyo", time: "night", mode: "standard", cameraOverride: { lng: 139.7671, lat: 35.6812, distance: 2100, heading: 314, pitch: -47 }, performance: { loop: true, clouds: "off", front: { speed: 343, flashSec: 0.45, cycleSec: 12, places: [{ at: 0, label: "東京駅" }, { at: 300, label: "丸の内・大手町" }, { at: 650, label: "皇居外苑・京橋" }, { at: 950, label: "日本橋・銀座" }, { at: 1400, label: "神田・日比谷" }, { at: 2000, label: "築地・虎ノ門" }, { at: 2600, label: "秋葉原・月島" }] }, shots: [{ camera: { lng: 139.776, lat: 35.6735, distance: 2800, heading: 130, pitch: -46 }, durationSec: 8, ease: "inout" }, { camera: { lng: 139.7671, lat: 35.6812, distance: 1650, heading: 322, pitch: -48 }, durationSec: 8, ease: "inout" }, { camera: { lng: 139.776, lat: 35.6735, distance: 2800, heading: 130, pitch: -46 }, durationSec: 8, ease: "out" }] }, seed: 42, codeVersion: CODE_VERSION },
+  // EXP-029: the cadence line's fourth piece, theme-bank T4 (see
+  // EXP-029.md). One rule: only buildings whose record is missing
+  // disappear. Night over Chuo (Ginza -> Tsukiji), where the attribute
+  // census (2026-12-01, actual viewer tilesets) found the block-missing
+  // cluster — buildings with no BuildingDetail record at all. The audit
+  // walks the loop in four steps (ratios of the 24 s loop): usage
+  // unknown/unrecorded (flash 0.08-0.20), storeys unrecorded
+  // (0.28-0.40), height unrecorded (0.48-0.60), no detail record at all
+  // (0.68-0.80); from 0.80 the recorded city holds alone. Each step's
+  // class flashes amber, then hides via the proven per-feature
+  // show:false path (EXP-021 growth / EXP-023 waterHide) and stays
+  // gone. Clouds off: no light that is not the audit's.
+  { id: "exp029-vanishing", experiment: "EXP-029", title: "消える棟（試作）/ データが欠けたものだけが消える", place: "tokyo", time: "night", mode: "standard", cameraOverride: { lng: 139.7705, lat: 35.6745, distance: 1500, heading: 305, pitch: -47 }, performance: { loop: true, clouds: "off", audit: { steps: [{ label: "用途が不明・記録なし", from: 0.08, hide: 0.20 }, { label: "階数が記録なし", from: 0.28, hide: 0.40 }, { label: "高さが記録なし", from: 0.48, hide: 0.60 }, { label: "詳細記録が丸ごとない", from: 0.68, hide: 0.80 }] }, shots: [{ camera: { lng: 139.7725, lat: 35.6715, distance: 1250, heading: 322, pitch: -44 }, durationSec: 8, ease: "inout" }, { camera: { lng: 139.7690, lat: 35.6760, distance: 1700, heading: 288, pitch: -50 }, durationSec: 8, ease: "inout" }, { camera: { lng: 139.7705, lat: 35.6745, distance: 1500, heading: 305, pitch: -47 }, durationSec: 8, ease: "out" }] }, seed: 42, codeVersion: CODE_VERSION },
   { id: "exp021-breath-core", experiment: "EXP-021", title: "BREATHING CITY（試作）/ 街は自分の時間で呼吸する", place: "tokyo", time: "sunset", mode: "growth", growthOrder: "center-out", cameraOverride: { lng: 139.7585, lat: 35.6858, distance: 2100, heading: 320, pitch: -52 }, performance: { loop: true, progressCurve: "tide", shots: [{ camera: { lng: 139.7585, lat: 35.6858, distance: 2100, heading: 320, pitch: -52 }, durationSec: 24, ease: "inout" }, { camera: { lng: 139.7585, lat: 35.6858, distance: 1300, heading: 285, pitch: -38 }, durationSec: 24, ease: "inout" }] }, seed: 42, codeVersion: CODE_VERSION },
   { id: "exp021-breath-nocloud", experiment: "EXP-021", title: "BREATHING CITY（雲なし診断）/ 街は自分の時間で呼吸する", place: "tokyo", time: "sunset", mode: "growth", growthOrder: "center-out", cameraOverride: { lng: 139.7585, lat: 35.6858, distance: 2100, heading: 320, pitch: -52 }, performance: { loop: true, progressCurve: "tide", clouds: "off", shots: [{ camera: { lng: 139.7585, lat: 35.6858, distance: 2100, heading: 320, pitch: -52 }, durationSec: 24, ease: "inout" }, { camera: { lng: 139.7585, lat: 35.6858, distance: 1300, heading: 285, pitch: -38 }, durationSec: 24, ease: "inout" }] }, seed: 42, codeVersion: CODE_VERSION },
   { id: "exp003-porcelain", experiment: "EXP-003", title: "MATERIAL TOKYO / 陶器", place: "tokyo", time: "sunset", mode: "material", group: "controlled", material: "porcelain", seed: 1, codeVersion: CODE_VERSION },

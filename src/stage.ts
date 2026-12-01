@@ -62,11 +62,40 @@ export function stageFrame(recipe: Recipe, elapsedSec: number) {
           for (const p of performance.front.places) if (frontRadius >= p.at) frontPlace = p.label;
         }
       }
+      // EXP-029: the vanishing audit. Pure functions of the loop ratio:
+      // auditStep is the step currently in its amber flag window
+      // (1-based; 0 = no step is flagging right now), auditGoneThrough
+      // is how many steps have fully applied (their class is hidden and
+      // stays hidden), auditLabel names what the readout shows — the
+      // flagging step, the last applied step, or the final state.
+      // Recipes without performance.audit get undefined and the viewer
+      // never touches the audit state.
+      let auditStep: number | undefined;
+      let auditGoneThrough: number | undefined;
+      let auditLabel: string | undefined;
+      if (performance.audit) {
+        const ratio = elapsed / total;
+        // 1e-9 epsilon: decimal boundaries like 4.8/24 land a hair
+        // below 0.20 in binary floating point; without it a step
+        // would apply one tick late at its exact nominal second.
+        auditStep = 0;
+        auditGoneThrough = 0;
+        auditLabel = "監査開始前";
+        performance.audit.steps.forEach((step, i) => {
+          if (ratio >= step.hide - 1e-9) {
+            auditGoneThrough = i + 1;
+            auditLabel = auditGoneThrough === performance.audit!.steps.length ? "完了 — 記録のある街だけが残った" : `${step.label} — 消去済み`;
+          } else if (ratio >= step.from - 1e-9) {
+            auditStep = i + 1;
+            auditLabel = step.label;
+          }
+        });
+      }
       // EXP-017: stage choreography is authoritative for lift too. The old
       // extra orbit (+1.2 deg/s) and distance breathing compounded with the
       // shot interpolation and pushed the camera into the lifted slab field,
       // so they are no longer applied during performances.
-      return { camera, shotIndex: i, progress: performance.progressCurve === "tide" ? 0.5 - 0.5 * Math.cos(2 * Math.PI * (elapsed / total)) : elapsed / total, waterLevel: performance.water ? waterLevelAt(performance.water, elapsed / total) : 0, sunDate, bandHeight, frontRadius, frontPlace, playing: !finished };
+      return { camera, shotIndex: i, progress: performance.progressCurve === "tide" ? 0.5 - 0.5 * Math.cos(2 * Math.PI * (elapsed / total)) : elapsed / total, waterLevel: performance.water ? waterLevelAt(performance.water, elapsed / total) : 0, sunDate, bandHeight, frontRadius, frontPlace, auditStep, auditGoneThrough, auditLabel, playing: !finished };
     }
     remaining -= shot.durationSec;
     from = to;
