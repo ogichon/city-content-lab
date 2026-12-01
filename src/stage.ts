@@ -40,11 +40,18 @@ export function stageFrame(recipe: Recipe, elapsedSec: number) {
       // Day 17 play mode wraps the day). Recipes without sunSweep get
       // undefined and the viewer never touches the atmosphere date.
       const sunDate = performance.sunSweep ? new Date(Date.parse(performance.sunSweep.fromIso) + (Date.parse(performance.sunSweep.toIso) - Date.parse(performance.sunSweep.fromIso)) * (elapsed / total)).toISOString() : undefined;
+      // EXP-027: the gaze band rides the stage camera itself. The band's
+      // height is the camera's height above the target plane
+      // (distance x sin|pitch|), computed from the already-interpolated
+      // camera, so the lit stratum is always the one at the viewer's eye
+      // level. Recipes without performance.band get undefined and the
+      // viewer never touches the band state.
+      const bandHeight = performance.band ? camera.distance * Math.sin(Math.abs(camera.pitch) * Math.PI / 180) : undefined;
       // EXP-017: stage choreography is authoritative for lift too. The old
       // extra orbit (+1.2 deg/s) and distance breathing compounded with the
       // shot interpolation and pushed the camera into the lifted slab field,
       // so they are no longer applied during performances.
-      return { camera, shotIndex: i, progress: performance.progressCurve === "tide" ? 0.5 - 0.5 * Math.cos(2 * Math.PI * (elapsed / total)) : elapsed / total, waterLevel: performance.water ? waterLevelAt(performance.water, elapsed / total) : 0, sunDate, playing: !finished };
+      return { camera, shotIndex: i, progress: performance.progressCurve === "tide" ? 0.5 - 0.5 * Math.cos(2 * Math.PI * (elapsed / total)) : elapsed / total, waterLevel: performance.water ? waterLevelAt(performance.water, elapsed / total) : 0, sunDate, bandHeight, playing: !finished };
     }
     remaining -= shot.durationSec;
     from = to;

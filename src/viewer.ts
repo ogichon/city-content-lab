@@ -22,6 +22,7 @@ async function main() {
   let cameraTimer: ReturnType<typeof setInterval> | undefined;
   let progress = -1;
   let waterLevel = 0;
+  let bandLevel = 100000;
   let waterPlane: any;
   let waterPlaneLevel = Number.NaN;
   let startedAt = 0;
@@ -164,6 +165,22 @@ async function main() {
       // opacity, and keeping the batch alpha at 1 keeps the feature
       // opaque to the depth/shadow pass (see EXP-026.md).
       return { color: new Color().setHex(0xffffff), emissive: new Color().setHex(0x000000), emissiveIntensity: 0, metalness: 0, roughness: 1, opacity: 1, show: true };
+    }
+    if (recipe.performance?.band) {
+      // EXP-027: the gaze band. One rule — light exists only at the
+      // viewer's eye height. The stage tick publishes bandLevel (the stage
+      // camera's height above the target plane, computed in stage.ts) and
+      // refresh() re-evaluates this callback, exactly the EXP-022 water
+      // pattern. The evaluator flips WHOLE buildings, so the band selects
+      // the height stratum whose real measured height falls inside it:
+      // those buildings glow (warm emissive + the layer's selective
+      // bloom), everything else stays an unlit dark mass. Buildings
+      // without a measured height never light.
+      const height = p?.["bldg:measuredHeight"];
+      const inBand = finite(height) && Math.abs(height - bandLevel) <= recipe.performance.band.halfWidth;
+      return inBand
+        ? { color: new Color().setHex(0x141c2c), emissive: new Color().setHex(0xffc98a), emissiveIntensity: 1.6, metalness: 0, roughness: 1, opacity: 1, show: true }
+        : { color: new Color().setHex(0x141c2c), emissive: new Color().setHex(0x000000), emissiveIntensity: 0, metalness: 0, roughness: 1, opacity: 1, show: true };
     }
     if (recipe.performance?.water) {
       // EXP-022: one porcelain material for every building; a building whose
@@ -328,7 +345,7 @@ async function main() {
       // ticks — the heartbeat that provably runs.
       if (!stageStarted && probeSecs >= 5) beginStage();
       const el = document.getElementById("stage-probe");
-      if (el) el.textContent = `probe ${probeSecs}s f${probeState.frames} ${stageStarted ? "run" : "wait"} · ${probeState.text}${(stageState as any).waterLevel !== undefined ? ` · w${((stageState as any).waterLevel as number).toFixed(1)}` : ""}`;
+      if (el) el.textContent = `probe ${probeSecs}s f${probeState.frames} ${stageStarted ? "run" : "wait"} · ${probeState.text}${(stageState as any).waterLevel !== undefined ? ` · w${((stageState as any).waterLevel as number).toFixed(1)}` : ""}${(stageState as any).bandHeight !== undefined ? ` · band${Math.round((stageState as any).bandHeight as number)}m` : ""}`;
     }, 1000);
   }
   beginStage = () => {
@@ -359,6 +376,13 @@ async function main() {
           try { waterPlane.update({ geodetic: { height: WATER_GROUND_DATUM + waterLevel } } as any); }
           catch (error) { console.warn("water plane update unavailable", error); }
         }
+        refresh();
+      }
+      if (frame.bandHeight !== undefined) {
+        // EXP-027: same per-frame pattern as water — publish the band
+        // height and re-evaluate feature styles against it.
+        bandLevel = frame.bandHeight;
+        (stageState as any).bandHeight = frame.bandHeight;
         refresh();
       }
       if (!frame.playing) stop();
@@ -394,7 +418,7 @@ async function main() {
       stop(); stageStarted = false; stageReady = true;
       Object.assign(stageState, { playing: false, shotIndex: 0, progress: 0 });
       document.getElementById("stage-caption")?.classList.remove("playing");
-      view.setCamera(camera); progress = -1; waterLevel = 0;
+      view.setCamera(camera); progress = -1; waterLevel = 0; bandLevel = 100000;
       if (waterPlane) {
         waterPlaneLevel = 0;
         try { waterPlane.update({ geodetic: { height: WATER_GROUND_DATUM } } as any); }
