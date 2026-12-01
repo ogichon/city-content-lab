@@ -1,7 +1,7 @@
 import { stageFrame } from "./stage";
 import ThreeView, { Color } from "@navaramap/three";
 import { DefaultPlugin, type DefaultDescriptions } from "@navaramap/three-default-plugin";
-import { getRecipe, RECIPES, PLACES, TIMES, MATERIALS, seededRank, effectiveCamera } from "./recipes";
+import { getRecipe, getRecipeOrNull, RECIPES, PLACES, TIMES, MATERIALS, seededRank, effectiveCamera } from "./recipes";
 
 const status = (message: string) => { document.getElementById("status")!.textContent = message; (window as any).__status = message; };
 const finite = (n: unknown): n is number => typeof n === "number" && Number.isFinite(n);
@@ -32,7 +32,31 @@ async function main() {
   const evaluators = new Map<bigint, any>();
   const params = new URLSearchParams(location.search);
   if (params.get("ui") === "0") document.getElementById("ui")!.style.display = "none";
-  const recipe = getRecipe(params.get("stage") ?? params.get("recipe"));
+  const requestedId = params.get("stage") ?? params.get("recipe");
+  // Stage-start anomaly fix (docs/stage-start-anomaly.md): an explicitly
+  // requested stage/recipe id that is not in this bundle's RECIPES must
+  // NOT silently fall back to RECIPES[0] and play the wrong stage. Show
+  // an explicit error (document title + status + on-screen caption/probe,
+  // so a screenshot catches it even though stage mode hides #ui) and do
+  // not start any stage or scene.
+  if (requestedId !== null && getRecipeOrNull(requestedId) === null) {
+    const message = `unknown stage: ${requestedId}`;
+    document.title = `CITY CONTENT LAB — ${message}`;
+    status(message);
+    const titleEl = document.getElementById("recipe-title");
+    if (titleEl) titleEl.textContent = message;
+    const noteEl = document.getElementById("note");
+    if (noteEl) noteEl.textContent = message;
+    const caption = document.createElement("p");
+    caption.id = "stage-caption"; caption.textContent = message;
+    document.body.append(caption);
+    const probe = document.createElement("p");
+    probe.id = "stage-probe"; probe.textContent = message;
+    document.body.append(probe);
+    (window as any).__stageError = message;
+    return;
+  }
+  const recipe = getRecipe(requestedId);
   const stage = params.has("stage") && !!recipe.performance?.shots.length;
   let stageStarted = false;
   let stageReady = false;
