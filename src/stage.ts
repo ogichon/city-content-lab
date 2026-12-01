@@ -47,11 +47,26 @@ export function stageFrame(recipe: Recipe, elapsedSec: number) {
       // level. Recipes without performance.band get undefined and the
       // viewer never touches the band state.
       const bandHeight = performance.band ? camera.distance * Math.sin(Math.abs(camera.pitch) * Math.PI / 180) : undefined;
+      // EXP-028: the sound front. One clock, real physics: the front's
+      // radius is the speed of sound x the time since this cycle's
+      // flash (elapsed modulo the recipe's cycleSec), and frontPlace
+      // is the readout's place name — the last named radius the front
+      // has passed. Pure functions of elapsed, like the water level.
+      // Recipes without performance.front get undefined and the
+      // viewer never touches the front state.
+      let frontRadius: number | undefined;
+      let frontPlace: string | undefined;
+      if (performance.front) {
+        frontRadius = performance.front.speed * (elapsed % performance.front.cycleSec);
+        if (performance.front.places) {
+          for (const p of performance.front.places) if (frontRadius >= p.at) frontPlace = p.label;
+        }
+      }
       // EXP-017: stage choreography is authoritative for lift too. The old
       // extra orbit (+1.2 deg/s) and distance breathing compounded with the
       // shot interpolation and pushed the camera into the lifted slab field,
       // so they are no longer applied during performances.
-      return { camera, shotIndex: i, progress: performance.progressCurve === "tide" ? 0.5 - 0.5 * Math.cos(2 * Math.PI * (elapsed / total)) : elapsed / total, waterLevel: performance.water ? waterLevelAt(performance.water, elapsed / total) : 0, sunDate, bandHeight, playing: !finished };
+      return { camera, shotIndex: i, progress: performance.progressCurve === "tide" ? 0.5 - 0.5 * Math.cos(2 * Math.PI * (elapsed / total)) : elapsed / total, waterLevel: performance.water ? waterLevelAt(performance.water, elapsed / total) : 0, sunDate, bandHeight, frontRadius, frontPlace, playing: !finished };
     }
     remaining -= shot.durationSec;
     from = to;

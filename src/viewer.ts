@@ -23,6 +23,7 @@ async function main() {
   let progress = -1;
   let waterLevel = 0;
   let bandLevel = 100000;
+  let frontRadius = -1;
   let waterPlane: any;
   let waterPlaneLevel = Number.NaN;
   let startedAt = 0;
@@ -189,6 +190,29 @@ async function main() {
         ? { color: new Color().setHex(0x141c2c), emissive: new Color().setHex(0xffa64d), emissiveIntensity: 1.15, metalness: 0, roughness: 1, opacity: 1, show: true }
         : { color: new Color().setHex(0x141c2c), emissive: new Color().setHex(0x000000), emissiveIntensity: 0, metalness: 0, roughness: 1, opacity: 1, show: true };
     }
+    if (recipe.performance?.front) {
+      // EXP-028: the sound front. One rule — light is instant, sound
+      // lags. The stage tick publishes frontRadius (343 m/s x seconds
+      // since the cycle's flash, computed in stage.ts) and refresh()
+      // re-evaluates this callback, exactly the EXP-022 water /
+      // EXP-027 band pattern. A building flashes only while the front
+      // is passing its real centroid: the distance uses the _x/_y
+      // (lng/lat) attributes with the same equirectangular formula as
+      // threshold()'s center-out order above. The flash is a 0.45 s
+      // duty cycle by design: EXP-027 CHECK 2 proved a SUSTAINED
+      // whole-building emissive blows out to cream under the night
+      // exposure stack (1.7 x 1.25), but at an instant the blowout IS
+      // the lightning — the hue is pale violet-white (humo's bolt
+      // colour family) and the selective bloom carries the halo.
+      // Buildings without a centroid never flash.
+      const x = p?._x, y = p?._y;
+      const dist = finite(x) && finite(y) ? Math.hypot((x - camera.lng) * 111320 * Math.cos(camera.lat * Math.PI / 180), (y - camera.lat) * 110540) : Number.POSITIVE_INFINITY;
+      const behind = frontRadius - dist;
+      const lit = behind >= 0 && behind <= recipe.performance.front.speed * recipe.performance.front.flashSec;
+      return lit
+        ? { color: new Color().setHex(0x141c2c), emissive: new Color().setHex(0xdde3ff), emissiveIntensity: 1.8, metalness: 0, roughness: 1, opacity: 1, show: true }
+        : { color: new Color().setHex(0x141c2c), emissive: new Color().setHex(0x000000), emissiveIntensity: 0, metalness: 0, roughness: 1, opacity: 1, show: true };
+    }
     if (recipe.performance?.water) {
       // EXP-022: one porcelain material for every building; a building whose
       // measured height is at or below the current water level reads as
@@ -352,7 +376,7 @@ async function main() {
       // ticks — the heartbeat that provably runs.
       if (!stageStarted && probeSecs >= 5) beginStage();
       const el = document.getElementById("stage-probe");
-      if (el) el.textContent = `probe ${probeSecs}s f${probeState.frames} ${stageStarted ? "run" : "wait"} · ${probeState.text}${(stageState as any).waterLevel !== undefined ? ` · w${((stageState as any).waterLevel as number).toFixed(1)}` : ""}${(stageState as any).bandHeight !== undefined ? ` · band${Math.round((stageState as any).bandHeight as number)}m` : ""}`;
+      if (el) el.textContent = `probe ${probeSecs}s f${probeState.frames} ${stageStarted ? "run" : "wait"} · ${probeState.text}${(stageState as any).waterLevel !== undefined ? ` · w${((stageState as any).waterLevel as number).toFixed(1)}` : ""}${(stageState as any).bandHeight !== undefined ? ` · band${Math.round((stageState as any).bandHeight as number)}m` : ""}${(stageState as any).frontRadius !== undefined ? ` · front${Math.round((stageState as any).frontRadius as number)}m${(stageState as any).frontPlace ? ` ${(stageState as any).frontPlace}` : ""}` : ""}`;
     }, 1000);
   }
   beginStage = () => {
@@ -392,6 +416,15 @@ async function main() {
         (stageState as any).bandHeight = frame.bandHeight;
         refresh();
       }
+      if (frame.frontRadius !== undefined) {
+        // EXP-028: same per-frame pattern as water/band — publish the
+        // front radius and the readout's current place name, and
+        // re-evaluate feature styles against it.
+        frontRadius = frame.frontRadius;
+        (stageState as any).frontRadius = frame.frontRadius;
+        (stageState as any).frontPlace = frame.frontPlace;
+        refresh();
+      }
       if (!frame.playing) stop();
     };
     timer = setInterval(tick, 50); tick();
@@ -425,7 +458,7 @@ async function main() {
       stop(); stageStarted = false; stageReady = true;
       Object.assign(stageState, { playing: false, shotIndex: 0, progress: 0 });
       document.getElementById("stage-caption")?.classList.remove("playing");
-      view.setCamera(camera); progress = -1; waterLevel = 0; bandLevel = 100000;
+      view.setCamera(camera); progress = -1; waterLevel = 0; bandLevel = 100000; frontRadius = -1;
       if (waterPlane) {
         waterPlaneLevel = 0;
         try { waterPlane.update({ geodetic: { height: WATER_GROUND_DATUM } } as any); }

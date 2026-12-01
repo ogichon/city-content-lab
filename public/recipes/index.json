@@ -516,6 +516,97 @@
       "codeVersion": "0.1.0"
     },
     {
+      "id": "exp028-sound-front",
+      "experiment": "EXP-028",
+      "title": "音の前線（試作）/ 光は一瞬、音は遅れる",
+      "place": "tokyo",
+      "time": "night",
+      "mode": "standard",
+      "cameraOverride": {
+        "lng": 139.7671,
+        "lat": 35.6812,
+        "distance": 1650,
+        "heading": 322,
+        "pitch": -48
+      },
+      "performance": {
+        "loop": true,
+        "clouds": "off",
+        "front": {
+          "speed": 343,
+          "flashSec": 0.45,
+          "cycleSec": 12,
+          "places": [
+            {
+              "at": 0,
+              "label": "東京駅"
+            },
+            {
+              "at": 300,
+              "label": "丸の内・大手町"
+            },
+            {
+              "at": 650,
+              "label": "皇居外苑・京橋"
+            },
+            {
+              "at": 950,
+              "label": "日本橋・銀座"
+            },
+            {
+              "at": 1400,
+              "label": "神田・日比谷"
+            },
+            {
+              "at": 2000,
+              "label": "築地・虎ノ門"
+            },
+            {
+              "at": 2600,
+              "label": "秋葉原・月島"
+            }
+          ]
+        },
+        "shots": [
+          {
+            "camera": {
+              "lng": 139.7671,
+              "lat": 35.6812,
+              "distance": 1500,
+              "heading": 306,
+              "pitch": -45
+            },
+            "durationSec": 8,
+            "ease": "inout"
+          },
+          {
+            "camera": {
+              "lng": 139.7671,
+              "lat": 35.6812,
+              "distance": 1380,
+              "heading": 294,
+              "pitch": -42
+            },
+            "durationSec": 8,
+            "ease": "inout"
+          },
+          {
+            "camera": {
+              "lng": 139.7671,
+              "lat": 35.6812,
+              "distance": 1650,
+              "heading": 322,
+              "pitch": -48
+            },
+            "durationSec": 8,
+            "ease": "inout"
+          }
+        ]
+      },
+      "seed": 42,
+      "codeVersion": "0.1.0"
+    },
+    {
       "id": "exp021-breath-core",
       "experiment": "EXP-021",
       "title": "BREATHING CITY（試作）/ 街は自分の時間で呼吸する",

@@ -149,6 +149,15 @@ export interface Recipe {
     // bldg:measuredHeight falls within halfWidth of it. Existing recipes
     // never set this, so their behaviour is unchanged.
     band?: { halfWidth: number };
+    // EXP-028 opt-in (viewer.ts / stage.ts). front is the sound front:
+    // a flash at the recipe target, then each building flashes for
+    // flashSec at the moment the front — expanding at speed m/s (the
+    // real speed of sound, 343; no time compression) — reaches the
+    // building's real centroid distance from the target. cycleSec
+    // restarts the flash inside the stage loop; places names the
+    // readout's landmark band by radius (m from the target, ascending).
+    // Existing recipes never set this, so their behaviour is unchanged.
+    front?: { speed: number; flashSec: number; cycleSec: number; places?: Array<{ at: number; label: string }> };
   };
   seed: number;
   codeVersion: string;
@@ -236,6 +245,19 @@ export const RECIPES: Recipe[] = [
   // = 228 m) and the band widens to +/-26 m so the ~175 m stratum reads
   // as a group, not singletons.
   { id: "exp027-gaze-band", experiment: "EXP-027", title: "視線の帯（試作）/ 光は視線の高さにしかない", place: "tokyo", time: "night", mode: "standard", cameraOverride: { lng: 139.7671, lat: 35.6812, distance: 950, heading: 292, pitch: -3.8 }, performance: { loop: true, clouds: "off", band: { halfWidth: 26 }, shots: [{ camera: { lng: 139.7671, lat: 35.6812, distance: 920, heading: 285, pitch: -11 }, durationSec: 8, ease: "inout" }, { camera: { lng: 139.7671, lat: 35.6812, distance: 900, heading: 296, pitch: -14.7 }, durationSec: 8, ease: "inout" }, { camera: { lng: 139.7671, lat: 35.6812, distance: 950, heading: 292, pitch: -3.8 }, durationSec: 8, ease: "inout" }] }, seed: 42, codeVersion: CODE_VERSION },
+  // EXP-028: the cadence line's third piece, theme-bank seed S2 (see
+  // EXP-028.md), after humo's Day 11 "Flash to Bang". One rule: light
+  // is instant, sound lags. A flash at Tokyo Station (the recipe
+  // target); every building flashes for 0.45 s at the moment the sound
+  // front, expanding at the REAL speed of sound (343 m/s, no time
+  // compression), reaches its real centroid. The building field of the
+  // Chiyoda + Chuo tilesets ends ~3 km out, so the front leaves it at
+  // ~8.7 s; the 12 s cycle gives ~3 s of darkness before the next
+  // flash, and the 24 s stage loop holds two cycles. The camera only
+  // drifts (the front is the motion); shot 3 returns to the start
+  // framing so the loop wraps seamlessly (EXP-027 pattern). Clouds
+  // off: cloud glow would be light that is not the flash.
+  { id: "exp028-sound-front", experiment: "EXP-028", title: "音の前線（試作）/ 光は一瞬、音は遅れる", place: "tokyo", time: "night", mode: "standard", cameraOverride: { lng: 139.7671, lat: 35.6812, distance: 1650, heading: 322, pitch: -48 }, performance: { loop: true, clouds: "off", front: { speed: 343, flashSec: 0.45, cycleSec: 12, places: [{ at: 0, label: "東京駅" }, { at: 300, label: "丸の内・大手町" }, { at: 650, label: "皇居外苑・京橋" }, { at: 950, label: "日本橋・銀座" }, { at: 1400, label: "神田・日比谷" }, { at: 2000, label: "築地・虎ノ門" }, { at: 2600, label: "秋葉原・月島" }] }, shots: [{ camera: { lng: 139.7671, lat: 35.6812, distance: 1500, heading: 306, pitch: -45 }, durationSec: 8, ease: "inout" }, { camera: { lng: 139.7671, lat: 35.6812, distance: 1380, heading: 294, pitch: -42 }, durationSec: 8, ease: "inout" }, { camera: { lng: 139.7671, lat: 35.6812, distance: 1650, heading: 322, pitch: -48 }, durationSec: 8, ease: "inout" }] }, seed: 42, codeVersion: CODE_VERSION },
   { id: "exp021-breath-core", experiment: "EXP-021", title: "BREATHING CITY（試作）/ 街は自分の時間で呼吸する", place: "tokyo", time: "sunset", mode: "growth", growthOrder: "center-out", cameraOverride: { lng: 139.7585, lat: 35.6858, distance: 2100, heading: 320, pitch: -52 }, performance: { loop: true, progressCurve: "tide", shots: [{ camera: { lng: 139.7585, lat: 35.6858, distance: 2100, heading: 320, pitch: -52 }, durationSec: 24, ease: "inout" }, { camera: { lng: 139.7585, lat: 35.6858, distance: 1300, heading: 285, pitch: -38 }, durationSec: 24, ease: "inout" }] }, seed: 42, codeVersion: CODE_VERSION },
   { id: "exp021-breath-nocloud", experiment: "EXP-021", title: "BREATHING CITY（雲なし診断）/ 街は自分の時間で呼吸する", place: "tokyo", time: "sunset", mode: "growth", growthOrder: "center-out", cameraOverride: { lng: 139.7585, lat: 35.6858, distance: 2100, heading: 320, pitch: -52 }, performance: { loop: true, progressCurve: "tide", clouds: "off", shots: [{ camera: { lng: 139.7585, lat: 35.6858, distance: 2100, heading: 320, pitch: -52 }, durationSec: 24, ease: "inout" }, { camera: { lng: 139.7585, lat: 35.6858, distance: 1300, heading: 285, pitch: -38 }, durationSec: 24, ease: "inout" }] }, seed: 42, codeVersion: CODE_VERSION },
   { id: "exp003-porcelain", experiment: "EXP-003", title: "MATERIAL TOKYO / 陶器", place: "tokyo", time: "sunset", mode: "material", group: "controlled", material: "porcelain", seed: 1, codeVersion: CODE_VERSION },
