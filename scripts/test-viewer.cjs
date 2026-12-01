@@ -68,7 +68,7 @@ const stageCode = stripTypeScriptTypes(read('src/stage.ts')).replace(/^import .*
 const recipeCode = stripTypeScriptTypes(recipes).replaceAll('export ', '');
 const timeline = vm.runInNewContext(recipeCode + '\n' + stageCode + '\n({stageFrame, RECIPES, PLACES});');
 const performances = timeline.RECIPES.filter(r => r.performance);
-assert.equal(performances.length, 20);
+assert.equal(performances.length, 21);
 for (const recipe of performances.filter(r => r.performance.progressCurve !== 'tide' && !r.performance.water)) {
   assert.equal(recipe.performance.shots.length, 3);
   const total = recipe.performance.shots.reduce((n, shot) => {
@@ -346,3 +346,69 @@ assert.ok(corridorTick032.includes('corridorHiddenSet.clear()'), 'corridor tick 
 assert.ok(corridorTick032.indexOf('corridorHiddenSet.clear()') < corridorTick032.indexOf('refresh();'), 'hidden set clears before the refresh() call publishes counts');
 assert.ok(corridorTick032.includes('frame.corridorPhase === 0') && corridorTick032.includes('frame.corridorPhase < corridorPhaseNow'), 'reset is keyed on the phase returning to 0 / wrapping');
 console.log('PASS: EXP-032 sight corridor (real-feature anchors, frozen camera, phases pinned, controls untouched)');
+
+// EXP-033 contract: the record portrait is opt-in, its classification
+// is the single pure implementation in stage.ts (recordClassOf,
+// shared with the viewer), its cycle clock is a pure function of
+// elapsed, and its framings are EXP-031's verified framings verbatim.
+// The classification anchors are REAL features from the tileset
+// census in EXP-033.md (Chiyoda + Chuo leaf B3DMs, 28,174 buildings):
+// the shipped function re-applied to the full census reproduces the
+// prep's independently computed counts EXACTLY (wide FULL 24,591 /
+// PARTIAL 605 / NONE 2,978 = 87.3 / 2.1 / 10.6%; near <=1,200 m
+// 4,354 / 73 / 689) — that agreement is recorded in EXP-033.md; here
+// the per-feature anchors pin the function's behaviour.
+const tl033 = vm.runInNewContext(recipeCode + '\n' + stageCode + '\n({stageFrame, recordClassOf});');
+const exp033 = performances.find(r => r.id === 'exp033-record-density');
+assert.ok(exp033, 'exp033-record-density performance exists');
+assert.deepEqual(JSON.parse(JSON.stringify(exp033.performance.record)), { cycleSec: 12, fullFromSec: 2, partialFromSec: 5, holdFromSec: 8 });
+assert.equal(exp033.performance.clouds, 'off');
+assert.equal(exp033.time, 'night');
+// Framings verbatim from EXP-031: cameraOverride and every shot
+// camera deep-equal exp031-seconds'.
+const exp031r = performances.find(r => r.id === 'exp031-seconds');
+assert.deepEqual(exp033.cameraOverride, exp031r.cameraOverride, 'near framing verbatim from EXP-031');
+assert.deepEqual(exp033.performance.shots.map(s => s.camera), exp031r.performance.shots.map(s => s.camera), 'shot cameras verbatim from EXP-031');
+assert.deepEqual(exp033.performance.shots.map(s => s.durationSec), exp031r.performance.shots.map(s => s.durationSec));
+// Cycle clock: 24 s loop, two 12 s cycles, wrap restarts cycle 0.
+for (const [e, cyc, el] of [[0, 0, 0], [1.99, 0, 1.99], [11.99, 0, 11.99], [12, 1, 0], [20, 1, 8], [23.5, 1, 11.5], [24, 0, 0], [38, 1, 2]]) {
+  const frame = tl033.stageFrame(exp033, e);
+  assert.equal(frame.recordCycle, cyc, `record cycle at ${e}s`);
+  assert.ok(Math.abs(frame.recordElapsed - el) < 1e-9, `record elapsed at ${e}s`);
+}
+assert.equal(tl033.stageFrame(exp031r, 5).recordElapsed, undefined, 'control recipe exposes no record state');
+assert.equal(tl033.stageFrame(performances.find(r => r.id === 'exp028-sound-front'), 5).recordElapsed, undefined, 'control recipe exposes no record state');
+// Classification anchors (recordClassOf(usage, storeys, height,
+// address, roofEdge) -> 0 FULL / 1 PARTIAL / 2 NONE):
+const rc033 = tl033.recordClassOf;
+// FULL: Tokyo Station itself (bldg_ee9399f7-2000-42f7-b2d3-1442504b4374)
+// — every attribute present in the census.
+assert.equal(rc033('運輸倉庫施設', 2, 18.6, '東京都千代田区丸の内一丁目', 5657.90265), 0, 'Tokyo Station is FULL');
+// storeys 0 is a recorded value, not a missing one.
+assert.equal(rc033('住宅', 0, 4.8, '東京都千代田区東神田二丁目', 31.009), 0, 'storeys 0 counts as present');
+// NONE: the district's tallest tower (bldg_25d370de-2c35-457b-b756-
+// 3444a3d02eb3, 235.2 m, ~297 m from the station) — measured height
+// present, but usage / storeys / address / roof all null: the
+// no-detail signature ignores height, so the tower is NONE.
+assert.equal(rc033(null, null, 235.2, null, null), 2, 'the 235.2 m tower is NONE');
+// NONE with no height either: same signature.
+assert.equal(rc033(null, null, null, null, null), 2, 'all-null is NONE');
+// PARTIAL, height only missing (real: bldg_60f3aab4-852e-4c40-b205-
+// 46a368edaed6 — detail record present, height unrecorded).
+assert.equal(rc033('店舗等併用住宅', 4, null, '東京都千代田区外神田三丁目', 56.1738), 1, 'height-only missing is PARTIAL');
+// PARTIAL, usage only missing (real: bldg_42824d4e-bbae-4714-8461-
+// daf179ad0165).
+assert.equal(rc033(null, 1, 4.8, '東京都千代田区東神田二丁目', 31.009), 1, 'usage-only missing is PARTIAL');
+// PARTIAL, usage + height missing (real: bldg_3aec4247-c2f4-49a0-
+// b834-e65ff830c053; note its recorded storeys 0).
+assert.equal(rc033(null, 0, null, '東京都千代田区神田和泉町', 13.4216), 1, 'usage+height missing is PARTIAL');
+// The explicit 不明 usage category is never FULL (and not NONE
+// while a detail record exists).
+assert.equal(rc033('不明', 3, 12.0, '東京都中央区日本橋', 100), 1, 'usage 不明 is PARTIAL, not FULL');
+// Viewer wiring: the shared classification, the truthful per-class
+// sets, and the transparent layer opt-in for the ghost class.
+assert.ok(viewer.includes('recordClassOf('), 'viewer wires the shared classification');
+assert.ok(viewer.includes('recordClassSets'), 'viewer counts evaluated features per class');
+assert.ok(viewer.includes('...(recipe.performance?.record ? { transparent: true } : {})'), 'record layers opt into transparent for the ghost class');
+assert.ok(viewer.includes('0xbfc9d9'), 'FULL lift is the EXP-029 survivor-lift value');
+console.log('PASS: EXP-033 record portrait (census anchors, cycle clock, EXP-031 framings verbatim, controls untouched)');

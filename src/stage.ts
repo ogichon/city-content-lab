@@ -78,6 +78,31 @@ export function corridorClass(
   return { along, perp, lineH, blocks };
 }
 
+// EXP-033: record completeness classes. One rule — a building's
+// presence on screen is decided only by the completeness of its real
+// PLATEAU record. The classification is a pure function of the five
+// flat-addressable census attributes (EXP-029 census; the viewer
+// reads them under exactly these names), shared between viewer.ts
+// (per-feature evaluation) and the tests, the corridorClass pattern.
+// Returns 0 = FULL (usage present and not the explicit 不明 category,
+// storeys, measured height, address and roof-edge area all present),
+// 2 = NONE (no BuildingDetail record at all: usage, storeys, address
+// AND roof-edge area all null together — the EXP-029 class-4
+// signature, carved out FIRST because it also satisfies the raw
+// "usage null" condition; measured height is NOT part of the
+// signature — most NONE buildings carry a height, including the
+// district's tallest tower at 235.2 m), 1 = PARTIAL (everything
+// else: in the measured field only three missing patterns exist —
+// height only, usage only, usage + height).
+export function recordClassOf(usage: unknown, storeys: unknown, height: unknown, address: unknown, roofEdge: unknown): number {
+  const isNull = (v: unknown) => v === null || v === undefined || v === "";
+  if (isNull(usage) && isNull(storeys) && isNull(address) && isNull(roofEdge)) return 2;
+  if (!isNull(usage) && usage !== "不明" && !isNull(storeys)
+    && typeof height === "number" && Number.isFinite(height)
+    && !isNull(address) && !isNull(roofEdge)) return 0;
+  return 1;
+}
+
 // ?stage=<recipeId> is the sole autoplay convention. Each shot is a travel
 // from the preceding target (initially effectiveCamera) to base + overrides.
 export function stageFrame(recipe: Recipe, elapsedSec: number) {
@@ -212,11 +237,26 @@ export function stageFrame(recipe: Recipe, elapsedSec: number) {
         else if (ratio >= flagFrom - 1e-9) { corridorPhase = 1; corridorProgress = (ratio - flagFrom) / (openFrom - flagFrom); }
         else { corridorPhase = 0; corridorProgress = ratio / flagFrom; }
       }
+      // EXP-033: the record clock. Pure functions of elapsed, the
+      // EXP-031 drop pattern: the loop is divided into cycles of
+      // cycleSec; recordElapsed is the seconds since this cycle's
+      // start (every cycle restarts from the fully dark field) and
+      // recordCycle counts the cycles. The class staging itself
+      // (which class is lit at which second) lives in viewer.ts,
+      // keyed on recordElapsed against the recipe's thresholds.
+      // Recipes without performance.record get undefined and the
+      // viewer never touches the record state.
+      let recordElapsed: number | undefined;
+      let recordCycle: number | undefined;
+      if (performance.record) {
+        recordCycle = Math.floor(elapsed / performance.record.cycleSec);
+        recordElapsed = elapsed % performance.record.cycleSec;
+      }
       // EXP-017: stage choreography is authoritative for lift too. The old
       // extra orbit (+1.2 deg/s) and distance breathing compounded with the
       // shot interpolation and pushed the camera into the lifted slab field,
       // so they are no longer applied during performances.
-      return { camera, shotIndex: i, progress: performance.progressCurve === "tide" ? 0.5 - 0.5 * Math.cos(2 * Math.PI * (elapsed / total)) : elapsed / total, waterLevel: performance.water ? waterLevelAt(performance.water, elapsed / total) : 0, sunDate, bandHeight, frontRadius, frontPlace, auditStep, auditGoneThrough, auditLabel, lookIndex, lookBlend, lookLabel, dropElapsed, dropCycle, corridorPhase, corridorProgress, playing: !finished };
+      return { camera, shotIndex: i, progress: performance.progressCurve === "tide" ? 0.5 - 0.5 * Math.cos(2 * Math.PI * (elapsed / total)) : elapsed / total, waterLevel: performance.water ? waterLevelAt(performance.water, elapsed / total) : 0, sunDate, bandHeight, frontRadius, frontPlace, auditStep, auditGoneThrough, auditLabel, lookIndex, lookBlend, lookLabel, dropElapsed, dropCycle, corridorPhase, corridorProgress, recordElapsed, recordCycle, playing: !finished };
     }
     remaining -= shot.durationSec;
     from = to;

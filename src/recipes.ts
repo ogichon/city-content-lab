@@ -185,6 +185,18 @@ export interface Recipe {
     // receives the warm lift once the corridor opens. Existing
     // recipes never set this, so their behaviour is unchanged.
     corridor?: { targetLng: number; targetLat: number; targetHeight: number; halfWidth: number; stationId: string; flagFrom: number; openFrom: number; holdFrom: number };
+    // EXP-033 opt-in (viewer.ts / stage.ts). record is the record-
+    // completeness portrait: a building's presence is decided only
+    // by the completeness of its real PLATEAU record (stage.ts's
+    // recordClassOf, shared with the tests). The loop is divided
+    // into cycles of cycleSec; within a cycle every building starts
+    // as the dark base mass, FULL-record buildings ignite at
+    // fullFromSec (all at once — the rule admits no ordering inside
+    // a class), PARTIAL-record buildings turn translucent ghosts at
+    // partialFromSec, and from holdFromSec the completed portrait
+    // holds. NONE-record buildings never light. Existing recipes
+    // never set this, so their behaviour is unchanged.
+    record?: { cycleSec: number; fullFromSec: number; partialFromSec: number; holdFromSec: number };
     // EXP-029 opt-in (viewer.ts / stage.ts). audit is the vanishing
     // audit: over the stage loop, buildings whose PLATEAU record is
     // incomplete are flagged (amber) and then removed, in audit order.
@@ -432,6 +444,37 @@ export const RECIPES: Recipe[] = [
   // encodings, and night is the proven stage floor. Clouds off: no
   // light that is not the corridor's.
   { id: "exp032-corridor", experiment: "EXP-032", title: "見える分だけ（試作）/ 東京駅を遮る建物だけが消える", place: "tokyo", time: "night", mode: "standard", cameraOverride: { lng: 139.7672512, lat: 35.6813235, distance: 1200, heading: 270, pitch: -3 }, performance: { loop: true, clouds: "off", corridor: { targetLng: 139.7672512, targetLat: 35.6813235, targetHeight: 18.6, halfWidth: 30, stationId: "bldg_ee9399f7-2000-42f7-b2d3-1442504b4374", flagFrom: 0.25, openFrom: 0.46, holdFrom: 0.79 }, shots: [{ camera: { lng: 139.7672512, lat: 35.6813235, distance: 1200, heading: 270, pitch: -3 }, durationSec: 8, ease: "inout" }, { camera: { lng: 139.7672512, lat: 35.6813235, distance: 1200, heading: 270, pitch: -3 }, durationSec: 8, ease: "inout" }, { camera: { lng: 139.7672512, lat: 35.6813235, distance: 1200, heading: 270, pitch: -3 }, durationSec: 8, ease: "inout" }] }, seed: 42, codeVersion: CODE_VERSION },
+  // EXP-033: the cadence line's eighth piece, theme-bank N1 (see
+  // EXP-033.md). One rule: a building's presence on screen is decided
+  // ONLY by the completeness of its real record. The census on the
+  // actual tilesets (2026-12-02, EXP-033.md) measured the field the
+  // piece draws: wide (tile centres within 3,000 m of Tokyo Station)
+  // FULL 24,591 (87.3%) / PARTIAL 605 (2.1%) / NONE 2,978 (10.6%),
+  // and the NONE mass is not where the planning memo guessed
+  // (Tsukiji) — it bites at the centre-west: 35.0% of the 0-600 m
+  // ring around the station has no detail record, thick FULL fields
+  // to the east. The portrait is therefore a lit city with a coherent
+  // dark bite west/southwest of the station. Classes are separated
+  // BY STRUCTURE ONLY (the EXP-030 lesson): FULL = lit porcelain
+  // (the EXP-029 survivor lift, emissive 0xbfc9d9 x 0.75, opaque),
+  // PARTIAL = translucent ghost (per-feature opacity 0.4, emissive
+  // off), NONE = the dark base mass (0x141c2c, opaque, emissive off)
+  // — no hue separation. Presentation is staged lighting, not a
+  // static portrait (the measured 87/11/2 split would complete in
+  // one glance): per 12 s cycle, 0-2 s all dark, 2-5 s FULL ignites
+  // (simultaneous within the class — the rule admits no second
+  // ordering attribute), 5-8 s PARTIAL ghosts in, 8-12 s the
+  // portrait holds. Because the sequence REVEALS rather than
+  // removes, the EXP-021/029 basemap paradox cannot occur. The
+  // piece's signature: the district's tallest tower (235.2 m, the
+  // last building to land in EXP-031) is NONE class — here it never
+  // lights. Framings are EXP-031's two verified framings VERBATIM
+  // (near 1650->1450 m / 322 deg, wide 2000 m / 315 deg, 97.1%
+  // inside the loaded tilesets), so both cycles hold the bite and
+  // the eastern FULL field in frame. Night: the classes are
+  // emissive/opacity encodings and night is the proven stage floor.
+  // Clouds off: no light that is not the record's.
+  { id: "exp033-record-density", experiment: "EXP-033", title: "記録の濃さ（試作）/ 建物の実在感は記録の完全さだけで決まる", place: "tokyo", time: "night", mode: "standard", cameraOverride: { lng: 139.7671, lat: 35.6812, distance: 1650, heading: 322, pitch: -48 }, performance: { loop: true, clouds: "off", record: { cycleSec: 12, fullFromSec: 2, partialFromSec: 5, holdFromSec: 8 }, shots: [{ camera: { lng: 139.7671, lat: 35.6812, distance: 1450, heading: 316, pitch: -47 }, durationSec: 8, ease: "inout" }, { camera: { lng: 139.7671, lat: 35.6812, distance: 2000, heading: 315, pitch: -48 }, durationSec: 8, ease: "out" }, { camera: { lng: 139.7671, lat: 35.6812, distance: 2000, heading: 315, pitch: -48 }, durationSec: 8, ease: "out" }] }, seed: 42, codeVersion: CODE_VERSION },
   { id: "exp021-breath-core", experiment: "EXP-021", title: "BREATHING CITY（試作）/ 街は自分の時間で呼吸する", place: "tokyo", time: "sunset", mode: "growth", growthOrder: "center-out", cameraOverride: { lng: 139.7585, lat: 35.6858, distance: 2100, heading: 320, pitch: -52 }, performance: { loop: true, progressCurve: "tide", shots: [{ camera: { lng: 139.7585, lat: 35.6858, distance: 2100, heading: 320, pitch: -52 }, durationSec: 24, ease: "inout" }, { camera: { lng: 139.7585, lat: 35.6858, distance: 1300, heading: 285, pitch: -38 }, durationSec: 24, ease: "inout" }] }, seed: 42, codeVersion: CODE_VERSION },
   { id: "exp021-breath-nocloud", experiment: "EXP-021", title: "BREATHING CITY（雲なし診断）/ 街は自分の時間で呼吸する", place: "tokyo", time: "sunset", mode: "growth", growthOrder: "center-out", cameraOverride: { lng: 139.7585, lat: 35.6858, distance: 2100, heading: 320, pitch: -52 }, performance: { loop: true, progressCurve: "tide", clouds: "off", shots: [{ camera: { lng: 139.7585, lat: 35.6858, distance: 2100, heading: 320, pitch: -52 }, durationSec: 24, ease: "inout" }, { camera: { lng: 139.7585, lat: 35.6858, distance: 1300, heading: 285, pitch: -38 }, durationSec: 24, ease: "inout" }] }, seed: 42, codeVersion: CODE_VERSION },
   { id: "exp003-porcelain", experiment: "EXP-003", title: "MATERIAL TOKYO / 陶器", place: "tokyo", time: "sunset", mode: "material", group: "controlled", material: "porcelain", seed: 1, codeVersion: CODE_VERSION },
