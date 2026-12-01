@@ -894,6 +894,68 @@
       "codeVersion": "0.1.0"
     },
     {
+      "id": "exp033-record-density",
+      "experiment": "EXP-033",
+      "title": "記録の濃さ（試作）/ 建物の実在感は記録の完全さだけで決まる",
+      "place": "tokyo",
+      "time": "night",
+      "mode": "standard",
+      "cameraOverride": {
+        "lng": 139.7671,
+        "lat": 35.6812,
+        "distance": 1650,
+        "heading": 322,
+        "pitch": -48
+      },
+      "performance": {
+        "loop": true,
+        "clouds": "off",
+        "record": {
+          "cycleSec": 12,
+          "fullFromSec": 2,
+          "partialFromSec": 5,
+          "holdFromSec": 8
+        },
+        "shots": [
+          {
+            "camera": {
+              "lng": 139.7671,
+              "lat": 35.6812,
+              "distance": 1450,
+              "heading": 316,
+              "pitch": -47
+            },
+            "durationSec": 8,
+            "ease": "inout"
+          },
+          {
+            "camera": {
+              "lng": 139.7671,
+              "lat": 35.6812,
+              "distance": 2000,
+              "heading": 315,
+              "pitch": -48
+            },
+            "durationSec": 8,
+            "ease": "out"
+          },
+          {
+            "camera": {
+              "lng": 139.7671,
+              "lat": 35.6812,
+              "distance": 2000,
+              "heading": 315,
+              "pitch": -48
+            },
+            "durationSec": 8,
+            "ease": "out"
+          }
+        ]
+      },
+      "seed": 42,
+      "codeVersion": "0.1.0"
+    },
+    {
       "id": "exp021-breath-core",
       "experiment": "EXP-021",
       "title": "BREATHING CITY（試作）/ 街は自分の時間で呼吸する",

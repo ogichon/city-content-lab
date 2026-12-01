@@ -1,4 +1,4 @@
-import { stageFrame, landingTimeSec, sightLineFromCamera, corridorClass } from "./stage";
+import { stageFrame, landingTimeSec, sightLineFromCamera, corridorClass, recordClassOf } from "./stage";
 import ThreeView, { Color } from "@navaramap/three";
 import { DefaultPlugin, type DefaultDescriptions } from "@navaramap/three-default-plugin";
 import { getRecipe, getRecipeOrNull, RECIPES, PLACES, TIMES, MATERIALS, seededRank, effectiveCamera } from "./recipes";
@@ -71,6 +71,22 @@ async function main() {
   const corridorBlockerSet = new Set<string>();
   const corridorHiddenSet = new Set<string>();
   let corridorCaptionShown = "";
+  // EXP-033: record state. recordElapsedNow is the seconds since
+  // the current cycle's start (published by the stage tick from
+  // stage.ts's pure functions, the drop pattern); -1 means no cycle
+  // is running, so nothing is lit. recordClassSets counts DISTINCT
+  // evaluated features per record class (index = stage.ts's
+  // recordClassOf: 0 FULL, 1 PARTIAL, 2 NONE), EXP-029 truthful
+  // counting keyed by gml id when present, else by centroid. The
+  // tick clears the sets when the cycle index changes, before
+  // refresh() re-registers the new cycle's evaluations (the
+  // EXP-031 drop discipline), so the published counts describe the
+  // current cycle. recordCaptionShown tracks the caption text so
+  // the tick only rewrites the DOM when the readout changes.
+  let recordElapsedNow = -1;
+  let recordCycleNow = 0;
+  const recordClassSets: Array<Set<string>> = [new Set(), new Set(), new Set()];
+  let recordCaptionShown = "";
   let waterPlane: any;
   let waterPlaneLevel = Number.NaN;
   let startedAt = 0;
@@ -467,6 +483,55 @@ async function main() {
       }
       return { color: new Color().setHex(0x141c2c), emissive: new Color().setHex(0x000000), emissiveIntensity: 0, metalness: 0, roughness: 1, opacity: 1, show: true };
     }
+    if (recipe.performance?.record) {
+      // EXP-033: the record portrait. One rule — a building's
+      // presence on screen is decided ONLY by the completeness of
+      // its real record. Classification is stage.ts's recordClassOf
+      // (shared with the tests), fed with the same flat attributes
+      // the EXP-029 audit reads: 0 FULL / 1 PARTIAL / 2 NONE. The
+      // three classes are separated BY STRUCTURE ONLY (the EXP-030
+      // lesson — no hue separation): FULL is lit porcelain, the
+      // EXP-029 survivor lift verbatim (emissive 0xbfc9d9 x 0.75,
+      // sRGB luma ~0.59, just over the 0.55 bloom threshold) on the
+      // shared dark base, opaque; PARTIAL is a translucent ghost —
+      // per-feature opacity 0.4 (the EXP-003 material path; the
+      // layer opts into transparent for record recipes below),
+      // emissive off, on a mid-lightness base (0x8b98ab, in the same
+      // blue-grey family as the base and the lift) so the layer
+      // reads by lightness and translucency against both ground and
+      // sky; NONE stays the dark base mass (0x141c2c, the
+      // EXP-027/028/031 unlit value), opaque, emissive off, in
+      // every phase — it never lights, including the district's
+      // tallest tower (235.2 m, NONE class; EXP-033.md).
+      // Staging (the recipe's thresholds, seconds within the
+      // cycle): before fullFromSec every class is the dark mass;
+      // FULL ignites at fullFromSec, all at once — the rule admits
+      // no ordering inside a class; PARTIAL ghosts in at
+      // partialFromSec; from holdFromSec the portrait simply holds
+      // (the style no longer changes, the tick's caption names the
+      // NONE count). The sequence REVEALS rather than removes, so
+      // the EXP-021/029 basemap paradox (a vanished building's
+      // trace is photo ground) cannot occur.
+      // Truthful counting (EXP-029 pattern): every evaluated
+      // feature registers in its class set, keyed by gml id when
+      // present, else by centroid; the tick clears the sets at
+      // each cycle boundary, before refresh.
+      const rec = recipe.performance.record;
+      const rcls = recordClassOf(p?.["bldg:usage"], p?.["bldg:storeysAboveGround"], p?.["bldg:measuredHeight"], p?.["bldg:address"], p?.["uro:BuildingDetailAttribute_uro:buildingRoofEdgeArea"]);
+      const gmlId = p?.["gml:id"];
+      const key = typeof gmlId === "string" && gmlId ? `g:${gmlId}` : finite(p?._x) && finite(p?._y) ? `c:${p?._x},${p?._y}` : null;
+      if (key) recordClassSets[rcls].add(key);
+      const dark = { color: new Color().setHex(0x141c2c), emissive: new Color().setHex(0x000000), emissiveIntensity: 0, metalness: 0, roughness: 1, opacity: 1, show: true };
+      if (rcls === 2) return dark;
+      if (rcls === 0) {
+        return recordElapsedNow >= rec.fullFromSec
+          ? { color: new Color().setHex(0x141c2c), emissive: new Color().setHex(0xbfc9d9), emissiveIntensity: 0.75, metalness: 0, roughness: 1, opacity: 1, show: true }
+          : dark;
+      }
+      return recordElapsedNow >= rec.partialFromSec
+        ? { color: new Color().setHex(0x8b98ab), emissive: new Color().setHex(0x000000), emissiveIntensity: 0, metalness: 0, roughness: 1, opacity: 0.4, show: true }
+        : dark;
+    }
     if (recipe.performance?.looks) {
       // EXP-030: the looks cycle. One rule — the camera and the
       // instant are fixed; only the interpretation changes. This is
@@ -568,6 +633,10 @@ async function main() {
       // layers need the same transparent treatment the EXP-003
       // translucent materials get above. Only looks recipes set this.
       ...(recipe.performance?.looks ? { transparent: true } : {}),
+      // EXP-033 opt-in: a record performance renders its PARTIAL
+      // class at per-feature opacity 0.4, so its layers need the
+      // same transparent treatment. Only record recipes set this.
+      ...(recipe.performance?.record ? { transparent: true } : {}),
       // EXP-026 opt-in: pure shadow casters. castShadow turns on the tile
       // meshes' shadow casting (the SDK applies the layer model's
       // castShadow to every tile mesh; CCL never set it, so buildings
@@ -682,7 +751,7 @@ async function main() {
   let probeSecs = 0;
   const renderProbeText = () => {
     const el = document.getElementById("stage-probe");
-    if (el) el.textContent = `probe ${probeSecs}s f${probeState.frames} ${stageStarted ? "run" : "wait"} · ${probeState.text}${(stageState as any).waterLevel !== undefined ? ` · w${((stageState as any).waterLevel as number).toFixed(1)}` : ""}${(stageState as any).bandHeight !== undefined ? ` · band${Math.round((stageState as any).bandHeight as number)}m` : ""}${(stageState as any).frontRadius !== undefined ? ` · front${Math.round((stageState as any).frontRadius as number)}m${(stageState as any).frontPlace ? ` ${(stageState as any).frontPlace}` : ""}` : ""}${(stageState as any).auditLabel !== undefined ? ` · audit ${(stageState as any).auditLabel} · 消去 用途${(stageState as any).auditVanishedCounts?.[1] ?? 0} 高さ${(stageState as any).auditVanishedCounts?.[3] ?? 0} 詳細${(stageState as any).auditVanishedCounts?.[4] ?? 0}` : ""}${(stageState as any).lookLabel !== undefined ? ` · look ${(stageState as any).lookLabel}` : ""}${(stageState as any).dropElapsed !== undefined ? ` · drop ${((stageState as any).dropElapsed as number).toFixed(1)}s landed ${(stageState as any).dropLanded ?? 0}` : ""}${(stageState as any).corridorPhase !== undefined ? ` · corridor p${(stageState as any).corridorPhase} blockers ${(stageState as any).corridorBlockers ?? 0} hidden ${(stageState as any).corridorHidden ?? 0}` : ""}`;
+    if (el) el.textContent = `probe ${probeSecs}s f${probeState.frames} ${stageStarted ? "run" : "wait"} · ${probeState.text}${(stageState as any).waterLevel !== undefined ? ` · w${((stageState as any).waterLevel as number).toFixed(1)}` : ""}${(stageState as any).bandHeight !== undefined ? ` · band${Math.round((stageState as any).bandHeight as number)}m` : ""}${(stageState as any).frontRadius !== undefined ? ` · front${Math.round((stageState as any).frontRadius as number)}m${(stageState as any).frontPlace ? ` ${(stageState as any).frontPlace}` : ""}` : ""}${(stageState as any).auditLabel !== undefined ? ` · audit ${(stageState as any).auditLabel} · 消去 用途${(stageState as any).auditVanishedCounts?.[1] ?? 0} 高さ${(stageState as any).auditVanishedCounts?.[3] ?? 0} 詳細${(stageState as any).auditVanishedCounts?.[4] ?? 0}` : ""}${(stageState as any).lookLabel !== undefined ? ` · look ${(stageState as any).lookLabel}` : ""}${(stageState as any).dropElapsed !== undefined ? ` · drop ${((stageState as any).dropElapsed as number).toFixed(1)}s landed ${(stageState as any).dropLanded ?? 0}` : ""}${(stageState as any).corridorPhase !== undefined ? ` · corridor p${(stageState as any).corridorPhase} blockers ${(stageState as any).corridorBlockers ?? 0} hidden ${(stageState as any).corridorHidden ?? 0}` : ""}${(stageState as any).recordElapsed !== undefined ? ` · record ${((stageState as any).recordElapsed as number).toFixed(1)}s 完全${(stageState as any).recordCounts?.[0] ?? 0} 部分${(stageState as any).recordCounts?.[1] ?? 0} 詳細なし${(stageState as any).recordCounts?.[2] ?? 0}` : ""}`;
   };
   if (stage) {
     try { (view as any).on("postRender", probeHandler); } catch (error) { probeState.text = `on-err ${(error as any)?.name ?? "unknown"}`; }
@@ -814,6 +883,46 @@ async function main() {
           renderProbeText();
         }
       }
+      if (frame.recordElapsed !== undefined) {
+        // EXP-033: same per-frame pattern as the drop tick —
+        // publish the record clock, reset the per-class counts at
+        // the cycle boundary BEFORE refresh() re-registers the new
+        // cycle's evaluations, re-evaluate feature styles, then
+        // publish the counts the style evaluations actually
+        // produced and compose the caption readout. The caption
+        // follows the staging: the rule before anything lights,
+        // then each class's honest count as its phase arrives, and
+        // in the hold the NONE count — the dark remainder is the
+        // portrait's subject. Rewritten only when the composed
+        // text changes; the probe repaints in the same tick
+        // (EXP-030 session-2 sync discipline).
+        recordElapsedNow = frame.recordElapsed;
+        if (frame.recordCycle !== undefined && frame.recordCycle !== recordCycleNow) {
+          recordCycleNow = frame.recordCycle;
+          for (const s of recordClassSets) s.clear();
+        }
+        (stageState as any).recordElapsed = frame.recordElapsed;
+        (stageState as any).recordCycle = frame.recordCycle;
+        refresh();
+        (stageState as any).recordCounts = recordClassSets.map((s) => s.size);
+        const rec033 = recipe.performance!.record!;
+        const counts033 = recordClassSets.map((s) => s.size);
+        const phaseText033 = frame.recordElapsed < rec033.fullFromSec
+          ? "完全な記録を持つ建物だけが灯る"
+          : frame.recordElapsed < rec033.partialFromSec
+            ? `完全な記録 ${counts033[0]}棟 — 灯る`
+            : frame.recordElapsed < rec033.holdFromSec
+              ? `部分的な記録 ${counts033[1]}棟 — 半透明`
+              : `詳細記録なし ${counts033[2]}棟 — 暗いまま（地区最高の塔を含む）`;
+        const captionText = `${recipe.title} / ${phaseText033}`;
+        if (captionText !== recordCaptionShown) {
+          recordCaptionShown = captionText;
+          (stageState as any).caption = captionText;
+          const captionEl = document.getElementById("stage-caption");
+          if (captionEl) captionEl.textContent = captionText;
+          renderProbeText();
+        }
+      }
       if (frame.auditStep !== undefined) {
         // EXP-029: same per-frame pattern as water/band/front —
         // publish the audit step state, re-evaluate feature styles
@@ -889,7 +998,7 @@ async function main() {
       stop(); stageStarted = false; stageReady = true;
       Object.assign(stageState, { playing: false, shotIndex: 0, progress: 0 });
       document.getElementById("stage-caption")?.classList.remove("playing");
-      view.setCamera(camera); progress = -1; waterLevel = 0; bandLevel = 100000; frontRadius = -1; auditStepNow = 0; auditGoneThrough = 0; for (const s of auditClassSets) s.clear(); lookIndexNow = 0; lookBlendNow = 0; lookLabelShown = ""; dropElapsedNow = -1; dropCycleNow = 0; dropLandedSet.clear(); dropCaptionShown = ""; corridorPhaseNow = 0; corridorProgressNow = 0; corridorBlockerSet.clear(); corridorHiddenSet.clear(); corridorCaptionShown = "";
+      view.setCamera(camera); progress = -1; waterLevel = 0; bandLevel = 100000; frontRadius = -1; auditStepNow = 0; auditGoneThrough = 0; for (const s of auditClassSets) s.clear(); lookIndexNow = 0; lookBlendNow = 0; lookLabelShown = ""; dropElapsedNow = -1; dropCycleNow = 0; dropLandedSet.clear(); dropCaptionShown = ""; corridorPhaseNow = 0; corridorProgressNow = 0; corridorBlockerSet.clear(); corridorHiddenSet.clear(); corridorCaptionShown = ""; recordElapsedNow = -1; recordCycleNow = 0; for (const s of recordClassSets) s.clear(); recordCaptionShown = "";
       if (waterPlane) {
         waterPlaneLevel = 0;
         try { waterPlane.update({ geodetic: { height: WATER_GROUND_DATUM } } as any); }
