@@ -1215,6 +1215,73 @@
       "codeVersion": "0.1.0"
     },
     {
+      "id": "exp038-volume",
+      "experiment": "EXP-038",
+      "title": "体積の明るさ（試作）/ 明るさは体積である",
+      "place": "tokyo",
+      "time": "night",
+      "mode": "standard",
+      "cameraOverride": {
+        "lng": 139.7671,
+        "lat": 35.6812,
+        "distance": 1650,
+        "heading": 322,
+        "pitch": -48
+      },
+      "performance": {
+        "loop": true,
+        "clouds": "off",
+        "volume": {
+          "cycleSec": 12,
+          "fadeSec": 1.5,
+          "volRefLog": 3.19,
+          "heightRefLog": 1.25,
+          "refIntensity": 0.4,
+          "volSlope": 0.55,
+          "heightSlope": 1.5,
+          "minIntensity": 0.12,
+          "capIntensity": 2
+        },
+        "shots": [
+          {
+            "camera": {
+              "lng": 139.7671,
+              "lat": 35.6812,
+              "distance": 1450,
+              "heading": 316,
+              "pitch": -47
+            },
+            "durationSec": 8,
+            "ease": "inout"
+          },
+          {
+            "camera": {
+              "lng": 139.7671,
+              "lat": 35.6812,
+              "distance": 2000,
+              "heading": 315,
+              "pitch": -48
+            },
+            "durationSec": 8,
+            "ease": "out"
+          },
+          {
+            "camera": {
+              "lng": 139.7671,
+              "lat": 35.6812,
+              "distance": 2000,
+              "heading": 315,
+              "pitch": -48
+            },
+            "durationSec": 8,
+            "ease": "out"
+          }
+        ]
+      },
+      "seed": 42,
+      "codeVersion": "0.1.0"
+    },
+    {
       "id": "exp021-breath-core",
       "experiment": "EXP-021",
       "title": "BREATHING CITY（試作）/ 街は自分の時間で呼吸する",

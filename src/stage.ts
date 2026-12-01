@@ -211,6 +211,56 @@ export function skylineStateAt(height: unknown, thresholds: number[], stepIndex:
   return admittedNow && stepElapsed >= 0 && stepElapsed <= flashSec ? "flash" : "lit";
 }
 
+// EXP-038: the volume of one building — its real roof-edge area
+// (uro:BuildingDetailAttribute_uro:buildingRoofEdgeArea, m2) times
+// its real measured height (bldg:measuredHeight, m). The product
+// is defined ONLY when both records exist and are positive: a
+// building missing either value has no volume this piece will
+// claim, so it returns null and the building never lights — the
+// honest missingness is the rule, not an error path (in the
+// measured field the missing set is exactly EXP-029/033's
+// no-detail class, and it includes the district's tallest tower:
+// 235.2 m of height with no roof record, dark under BOTH readings
+// of this piece). Pure, shared between viewer.ts and the tests.
+export function volumeOf(roofEdge: unknown, height: unknown): number | null {
+  if (typeof roofEdge !== "number" || !Number.isFinite(roofEdge) || roofEdge <= 0) return null;
+  if (typeof height !== "number" || !Number.isFinite(height) || height <= 0) return null;
+  return roofEdge * height;
+}
+
+// EXP-038: the brightness map. Intensity is LINEAR in the log10 of
+// the measure: intensity = refIntensity + (log10(x) - refLog) x
+// slope, clamped to [min, cap]. One grammar for both readings of
+// the piece — the recipe anchors each measure at its measured
+// log-median (refLog -> refIntensity, the field's middle building
+// at mid brightness) and chooses the slope from the measured
+// spread, so the ONLY thing that changes between the two cycles
+// is the measure itself, never the mapping (the design argument
+// is in EXP-038.md: the linear-in-metres height map was measured
+// and rejected — it collapses, 59% of the field faint and 1%
+// bright, where the log map spreads 43/38/19). Pure, shared
+// between viewer.ts and the tests.
+export function brightnessForLog(logValue: number, refLog: number, refIntensity: number, slope: number, min: number, cap: number): number {
+  return Math.min(cap, Math.max(min, refIntensity + (logValue - refLog) * slope));
+}
+
+// EXP-038: the two-readings clock. The loop is two cycles of
+// cycleSec (cycle 0 reads bigness by volume, cycle 1 by height);
+// each cycle holds its pure reading, then crossfades into the
+// next over the final fadeSec (smoothstepped — the EXP-030 looks
+// pattern, a shorter fade). blend is the progress toward the
+// NEXT cycle's reading: 0 through the hold, 0 -> 1 across the
+// fade. Pure, shared between viewer.ts (via stageFrame) and the
+// tests.
+export function volumePhaseAt(elapsedSec: number, cycleSec: number, fadeSec: number): { cycle: number; blend: number } {
+  const total = cycleSec * 2;
+  const t = ((elapsedSec % total) + total) % total;
+  const cycle = Math.floor(t / cycleSec);
+  const inCycle = t - cycle * cycleSec;
+  const blend = inCycle <= cycleSec - fadeSec ? 0 : smoothstep((inCycle - (cycleSec - fadeSec)) / fadeSec);
+  return { cycle, blend };
+}
+
 // ?stage=<recipeId> is the sole autoplay convention. Each shot is a travel
 // from the preceding target (initially effectiveCamera) to base + overrides.
 export function stageFrame(recipe: Recipe, elapsedSec: number) {
@@ -431,11 +481,32 @@ export function stageFrame(recipe: Recipe, elapsedSec: number) {
         skylineElapsed = step.stepElapsed;
         skylineThreshold = performance.skyline.thresholds[step.index];
       }
+      // EXP-038: the two readings of bigness. volumePhaseAt (above)
+      // is the single pure clock: volumeCycle is the cycle being
+      // read (0 = volume, 1 = height), volumeWeight is the weight
+      // of the HEIGHT reading in the frame's intensity (0 = pure
+      // volume, 1 = pure height — during cycle 0's fade the weight
+      // rises 0 -> 1, during cycle 1's fade it falls back 1 -> 0,
+      // so the viewer lerps the two per-feature intensities by
+      // this one number), and volumeLabel names the DOMINANT
+      // reading (the incoming reading takes the name once the
+      // weight passes halfway — the EXP-030 lookLabel pattern).
+      // Recipes without performance.volume get undefined and the
+      // viewer never touches the volume state.
+      let volumeCycle: number | undefined;
+      let volumeWeight: number | undefined;
+      let volumeLabel: string | undefined;
+      if (performance.volume) {
+        const phase = volumePhaseAt(elapsed, performance.volume.cycleSec, performance.volume.fadeSec);
+        volumeCycle = phase.cycle;
+        volumeWeight = phase.cycle === 0 ? phase.blend : 1 - phase.blend;
+        volumeLabel = volumeWeight < 0.5 ? "体積" : "高さ";
+      }
       // EXP-017: stage choreography is authoritative for lift too. The old
       // extra orbit (+1.2 deg/s) and distance breathing compounded with the
       // shot interpolation and pushed the camera into the lifted slab field,
       // so they are no longer applied during performances.
-      return { camera, shotIndex: i, progress: performance.progressCurve === "tide" ? 0.5 - 0.5 * Math.cos(2 * Math.PI * (elapsed / total)) : elapsed / total, waterLevel: performance.water ? waterLevelAt(performance.water, elapsed / total) : 0, sunDate, bandHeight, frontRadius, frontPlace, auditStep, auditGoneThrough, auditLabel, lookIndex, lookBlend, lookLabel, dropElapsed, dropCycle, corridorPhase, corridorProgress, recordElapsed, recordCycle, floorsElapsed, floorsCycle, floorsAxis, radiusCenter, radiusElapsed, usageIndex, usageElapsed, usageCategory, skylineIndex, skylineElapsed, skylineThreshold, playing: !finished };
+      return { camera, shotIndex: i, progress: performance.progressCurve === "tide" ? 0.5 - 0.5 * Math.cos(2 * Math.PI * (elapsed / total)) : elapsed / total, waterLevel: performance.water ? waterLevelAt(performance.water, elapsed / total) : 0, sunDate, bandHeight, frontRadius, frontPlace, auditStep, auditGoneThrough, auditLabel, lookIndex, lookBlend, lookLabel, dropElapsed, dropCycle, corridorPhase, corridorProgress, recordElapsed, recordCycle, floorsElapsed, floorsCycle, floorsAxis, radiusCenter, radiusElapsed, usageIndex, usageElapsed, usageCategory, skylineIndex, skylineElapsed, skylineThreshold, volumeCycle, volumeWeight, volumeLabel, playing: !finished };
     }
     remaining -= shot.durationSec;
     from = to;

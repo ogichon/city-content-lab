@@ -1,4 +1,4 @@
-import { stageFrame, landingTimeSec, storeysTimeSec, sightLineFromCamera, corridorClass, recordClassOf, withinRadius, skylineStateAt } from "./stage";
+import { stageFrame, landingTimeSec, storeysTimeSec, sightLineFromCamera, corridorClass, recordClassOf, withinRadius, skylineStateAt, volumeOf, brightnessForLog } from "./stage";
 import ThreeView, { Color } from "@navaramap/three";
 import { DefaultPlugin, type DefaultDescriptions } from "@navaramap/three-default-plugin";
 import { getRecipe, getRecipeOrNull, RECIPES, PLACES, TIMES, MATERIALS, seededRank, effectiveCamera } from "./recipes";
@@ -163,6 +163,23 @@ async function main() {
   let skylineThresholdNow: number | undefined;
   const skylineLitSet = new Set<string>();
   let skylineCaptionShown = "";
+  // EXP-038: volume state. volumeWeightNow is the weight of the
+  // HEIGHT reading in the current frame's intensity (0 = pure
+  // volume, 1 = pure height), published by the stage tick from
+  // stage.ts's volumePhaseAt; undefined means no volume frame is
+  // running, so nothing is lit. volumeLabelNow names the dominant
+  // reading for the caption. volumePopSet counts DISTINCT
+  // features with a computable volume (stage.ts's volumeOf)
+  // evaluated so far — the piece's fixed population, identical
+  // under both readings (EXP-029 truthful counting: keyed by gml
+  // id when present, else by centroid; it grows only as tiles
+  // stream in, never shrinks within a run). volumeCaptionShown
+  // tracks the caption text so the tick only rewrites the DOM
+  // when the composed readout actually changes.
+  let volumeWeightNow: number | undefined;
+  let volumeLabelNow: string | undefined;
+  const volumePopSet = new Set<string>();
+  let volumeCaptionShown = "";
   let waterPlane: any;
   let waterPlaneLevel = Number.NaN;
   let startedAt = 0;
@@ -787,6 +804,54 @@ async function main() {
       }
       return { color: new Color().setHex(0x141c2c), emissive: new Color().setHex(0xbfc9d9), emissiveIntensity: 0.75, metalness: 0, roughness: 1, opacity: 1, show: true };
     }
+    if (recipe.performance?.volume) {
+      // EXP-038: brightness is volume. One rule — a building's
+      // emissive intensity is a continuous function of its real
+      // size, and the loop reads that size two ways: by VOLUME
+      // (roof-edge area x measured height, stage.ts's volumeOf)
+      // and by HEIGHT alone, the same buildings re-ranked. The
+      // stage tick publishes volumeWeightNow (stage.ts's
+      // volumePhaseAt via stageFrame: 0 = pure volume reading,
+      // 1 = pure height reading, crossfading at the cycle
+      // boundaries) and refresh() re-evaluates this callback, the
+      // EXP-030 looks pattern — the per-feature intensity lerps
+      // between the two readings by that one weight. Both
+      // readings share the mapping grammar (stage.ts's
+      // brightnessForLog, linear in log10, anchored at each
+      // measure's measured log-median), so the cycles differ
+      // ONLY in the measure: the wide low giant by Nihonbashi
+      // (roof 15,495 m2 x 60.9 m, volume rank 23 / height rank
+      // 381) outshines the 209.5 m thin tower beside the station
+      // under the volume reading (1.93 vs 1.82) and falls behind
+      // it under the height reading (1.20 vs the 2.0 cap) — the
+      // inversion is the piece (measured anchors in EXP-038.md).
+      // One hue, the EXP-031/034 settled warm (0xffa64d):
+      // brightness-as-energy reads warm, and it separates this
+      // field from EXP-037's porcelain ridge on the same framing.
+      // The population is FIXED: a building whose volume cannot
+      // be computed (either record missing — the EXP-029/033
+      // no-detail set, including the district's tallest tower at
+      // 235.2 m, height without a roof record) is the dark mass
+      // under BOTH readings, so the cycles never differ in who
+      // exists, only in who leads.
+      // Truthful counting (EXP-029 pattern): every evaluated
+      // feature with a computable volume registers in
+      // volumePopSet, keyed by gml id when present, else by
+      // centroid; the caption publishes its size as the piece's
+      // population.
+      const vm = recipe.performance.volume;
+      const dark = { color: new Color().setHex(0x141c2c), emissive: new Color().setHex(0x000000), emissiveIntensity: 0, metalness: 0, roughness: 1, opacity: 1, show: true };
+      const height = p?.["bldg:measuredHeight"];
+      const vol = volumeOf(p?.["uro:BuildingDetailAttribute_uro:buildingRoofEdgeArea"], height);
+      if (vol === null || volumeWeightNow === undefined) return dark;
+      const gmlId = p?.["gml:id"];
+      const key = typeof gmlId === "string" && gmlId ? `g:${gmlId}` : finite(p?._x) && finite(p?._y) ? `c:${p?._x},${p?._y}` : null;
+      if (key) volumePopSet.add(key);
+      const byVolume = brightnessForLog(Math.log10(vol), vm.volRefLog, vm.refIntensity, vm.volSlope, vm.minIntensity, vm.capIntensity);
+      const byHeight = brightnessForLog(Math.log10(height as number), vm.heightRefLog, vm.refIntensity, vm.heightSlope, vm.minIntensity, vm.capIntensity);
+      const intensity = byVolume + (byHeight - byVolume) * volumeWeightNow;
+      return { color: new Color().setHex(0x141c2c), emissive: new Color().setHex(0xffa64d), emissiveIntensity: intensity, metalness: 0, roughness: 1, opacity: 1, show: true };
+    }
     if (recipe.performance?.looks) {
       // EXP-030: the looks cycle. One rule — the camera and the
       // instant are fixed; only the interpretation changes. This is
@@ -1006,7 +1071,7 @@ async function main() {
   let probeSecs = 0;
   const renderProbeText = () => {
     const el = document.getElementById("stage-probe");
-    if (el) el.textContent = `probe ${probeSecs}s f${probeState.frames} ${stageStarted ? "run" : "wait"} · ${probeState.text}${(stageState as any).waterLevel !== undefined ? ` · w${((stageState as any).waterLevel as number).toFixed(1)}` : ""}${(stageState as any).bandHeight !== undefined ? ` · band${Math.round((stageState as any).bandHeight as number)}m` : ""}${(stageState as any).frontRadius !== undefined ? ` · front${Math.round((stageState as any).frontRadius as number)}m${(stageState as any).frontPlace ? ` ${(stageState as any).frontPlace}` : ""}` : ""}${(stageState as any).auditLabel !== undefined ? ` · audit ${(stageState as any).auditLabel} · 消去 用途${(stageState as any).auditVanishedCounts?.[1] ?? 0} 高さ${(stageState as any).auditVanishedCounts?.[3] ?? 0} 詳細${(stageState as any).auditVanishedCounts?.[4] ?? 0}` : ""}${(stageState as any).lookLabel !== undefined ? ` · look ${(stageState as any).lookLabel}` : ""}${(stageState as any).dropElapsed !== undefined ? ` · drop ${((stageState as any).dropElapsed as number).toFixed(1)}s landed ${(stageState as any).dropLanded ?? 0}` : ""}${(stageState as any).corridorPhase !== undefined ? ` · corridor p${(stageState as any).corridorPhase} blockers ${(stageState as any).corridorBlockers ?? 0} hidden ${(stageState as any).corridorHidden ?? 0}` : ""}${(stageState as any).recordElapsed !== undefined ? ` · record ${((stageState as any).recordElapsed as number).toFixed(1)}s 完全${(stageState as any).recordCounts?.[0] ?? 0} 部分${(stageState as any).recordCounts?.[1] ?? 0} 詳細なし${(stageState as any).recordCounts?.[2] ?? 0}` : ""}${(stageState as any).floorsElapsed !== undefined ? ` · floors ${(stageState as any).floorsAxis ?? ""} ${((stageState as any).floorsElapsed as number).toFixed(1)}s lit ${(stageState as any).floorsLit ?? 0}` : ""}${(stageState as any).radiusElapsed !== undefined ? ` · radius ${((stageState as any).radiusElapsed as number).toFixed(1)}s lit ${(stageState as any).radiusLit ?? 0}` : ""}${(stageState as any).usageCategory !== undefined ? ` · usage ${(stageState as any).usageCategory} ${((stageState as any).usageElapsed as number).toFixed(1)}s lit ${(stageState as any).usageLit ?? 0}` : ""}${(stageState as any).skylineThreshold !== undefined ? ` · skyline ${Math.round((stageState as any).skylineThreshold as number)}m lit ${(stageState as any).skylineLit ?? 0}` : ""}`;
+    if (el) el.textContent = `probe ${probeSecs}s f${probeState.frames} ${stageStarted ? "run" : "wait"} · ${probeState.text}${(stageState as any).waterLevel !== undefined ? ` · w${((stageState as any).waterLevel as number).toFixed(1)}` : ""}${(stageState as any).bandHeight !== undefined ? ` · band${Math.round((stageState as any).bandHeight as number)}m` : ""}${(stageState as any).frontRadius !== undefined ? ` · front${Math.round((stageState as any).frontRadius as number)}m${(stageState as any).frontPlace ? ` ${(stageState as any).frontPlace}` : ""}` : ""}${(stageState as any).auditLabel !== undefined ? ` · audit ${(stageState as any).auditLabel} · 消去 用途${(stageState as any).auditVanishedCounts?.[1] ?? 0} 高さ${(stageState as any).auditVanishedCounts?.[3] ?? 0} 詳細${(stageState as any).auditVanishedCounts?.[4] ?? 0}` : ""}${(stageState as any).lookLabel !== undefined ? ` · look ${(stageState as any).lookLabel}` : ""}${(stageState as any).dropElapsed !== undefined ? ` · drop ${((stageState as any).dropElapsed as number).toFixed(1)}s landed ${(stageState as any).dropLanded ?? 0}` : ""}${(stageState as any).corridorPhase !== undefined ? ` · corridor p${(stageState as any).corridorPhase} blockers ${(stageState as any).corridorBlockers ?? 0} hidden ${(stageState as any).corridorHidden ?? 0}` : ""}${(stageState as any).recordElapsed !== undefined ? ` · record ${((stageState as any).recordElapsed as number).toFixed(1)}s 完全${(stageState as any).recordCounts?.[0] ?? 0} 部分${(stageState as any).recordCounts?.[1] ?? 0} 詳細なし${(stageState as any).recordCounts?.[2] ?? 0}` : ""}${(stageState as any).floorsElapsed !== undefined ? ` · floors ${(stageState as any).floorsAxis ?? ""} ${((stageState as any).floorsElapsed as number).toFixed(1)}s lit ${(stageState as any).floorsLit ?? 0}` : ""}${(stageState as any).radiusElapsed !== undefined ? ` · radius ${((stageState as any).radiusElapsed as number).toFixed(1)}s lit ${(stageState as any).radiusLit ?? 0}` : ""}${(stageState as any).usageCategory !== undefined ? ` · usage ${(stageState as any).usageCategory} ${((stageState as any).usageElapsed as number).toFixed(1)}s lit ${(stageState as any).usageLit ?? 0}` : ""}${(stageState as any).skylineThreshold !== undefined ? ` · skyline ${Math.round((stageState as any).skylineThreshold as number)}m lit ${(stageState as any).skylineLit ?? 0}` : ""}${(stageState as any).volumeLabel !== undefined ? ` · volume ${(stageState as any).volumeLabel} w${((stageState as any).volumeWeight as number).toFixed(2)} pop ${(stageState as any).volumePop ?? 0}` : ""}`;
   };
   if (stage) {
     try { (view as any).on("postRender", probeHandler); } catch (error) { probeState.text = `on-err ${(error as any)?.name ?? "unknown"}`; }
@@ -1308,6 +1373,37 @@ async function main() {
           renderProbeText();
         }
       }
+      if (frame.volumeLabel !== undefined) {
+        // EXP-038: same per-frame pattern as the looks tick —
+        // publish the reading weight and the dominant reading's
+        // name, re-evaluate feature styles against them (the
+        // intensity field crossfades continuously through the
+        // fade windows), then publish the population the style
+        // evaluations actually produced and compose the caption
+        // readout (the current measure's name + the fixed
+        // population — the caption names which ruler is being
+        // read, and how many buildings have a volume to read).
+        // The caption is rewritten only when the composed text
+        // changes, and the probe repaints in the same tick
+        // (EXP-030 session-2 sync discipline).
+        volumeWeightNow = frame.volumeWeight;
+        volumeLabelNow = frame.volumeLabel;
+        (stageState as any).volumeCycle = frame.volumeCycle;
+        (stageState as any).volumeWeight = frame.volumeWeight;
+        (stageState as any).volumeLabel = frame.volumeLabel;
+        refresh();
+        (stageState as any).volumePop = volumePopSet.size;
+        const captionText = frame.volumeLabel === "高さ"
+          ? `${recipe.title} / 明るさ ＝ 高さ · 体積の分かる ${volumePopSet.size}棟で読み直す`
+          : `${recipe.title} / 明るさ ＝ 体積（屋根面積 × 高さ）· ${volumePopSet.size}棟`;
+        if (captionText !== volumeCaptionShown) {
+          volumeCaptionShown = captionText;
+          (stageState as any).caption = captionText;
+          const captionEl = document.getElementById("stage-caption");
+          if (captionEl) captionEl.textContent = captionText;
+          renderProbeText();
+        }
+      }
       if (frame.auditStep !== undefined) {
         // EXP-029: same per-frame pattern as water/band/front —
         // publish the audit step state, re-evaluate feature styles
@@ -1383,7 +1479,7 @@ async function main() {
       stop(); stageStarted = false; stageReady = true;
       Object.assign(stageState, { playing: false, shotIndex: 0, progress: 0 });
       document.getElementById("stage-caption")?.classList.remove("playing");
-      view.setCamera(camera); progress = -1; waterLevel = 0; bandLevel = 100000; frontRadius = -1; auditStepNow = 0; auditGoneThrough = 0; for (const s of auditClassSets) s.clear(); lookIndexNow = 0; lookBlendNow = 0; lookLabelShown = ""; dropElapsedNow = -1; dropCycleNow = 0; dropLandedSet.clear(); dropCaptionShown = ""; corridorPhaseNow = 0; corridorProgressNow = 0; corridorBlockerSet.clear(); corridorHiddenSet.clear(); corridorCaptionShown = ""; recordElapsedNow = -1; recordCycleNow = 0; for (const s of recordClassSets) s.clear(); recordCaptionShown = ""; floorsElapsedNow = -1; floorsCycleNow = 0; floorsAxisNow = "storeys"; floorsLitSet.clear(); floorsCaptionShown = ""; radiusElapsedNow = -1; radiusCenterNow = undefined; radiusLitSet.clear(); radiusEnteredMap.clear(); radiusCaptionShown = ""; usageIndexNow = -1; usageElapsedNow = -1; usageCategoryNow = undefined; usageLitSet.clear(); usageCaptionShown = ""; skylineIndexNow = -1; skylineElapsedNow = -1; skylineThresholdNow = undefined; skylineLitSet.clear(); skylineCaptionShown = "";
+      view.setCamera(camera); progress = -1; waterLevel = 0; bandLevel = 100000; frontRadius = -1; auditStepNow = 0; auditGoneThrough = 0; for (const s of auditClassSets) s.clear(); lookIndexNow = 0; lookBlendNow = 0; lookLabelShown = ""; dropElapsedNow = -1; dropCycleNow = 0; dropLandedSet.clear(); dropCaptionShown = ""; corridorPhaseNow = 0; corridorProgressNow = 0; corridorBlockerSet.clear(); corridorHiddenSet.clear(); corridorCaptionShown = ""; recordElapsedNow = -1; recordCycleNow = 0; for (const s of recordClassSets) s.clear(); recordCaptionShown = ""; floorsElapsedNow = -1; floorsCycleNow = 0; floorsAxisNow = "storeys"; floorsLitSet.clear(); floorsCaptionShown = ""; radiusElapsedNow = -1; radiusCenterNow = undefined; radiusLitSet.clear(); radiusEnteredMap.clear(); radiusCaptionShown = ""; usageIndexNow = -1; usageElapsedNow = -1; usageCategoryNow = undefined; usageLitSet.clear(); usageCaptionShown = ""; skylineIndexNow = -1; skylineElapsedNow = -1; skylineThresholdNow = undefined; skylineLitSet.clear(); skylineCaptionShown = ""; volumeWeightNow = undefined; volumeLabelNow = undefined; volumePopSet.clear(); volumeCaptionShown = "";
       if (waterPlane) {
         waterPlaneLevel = 0;
         try { waterPlane.update({ geodetic: { height: WATER_GROUND_DATUM } } as any); }
