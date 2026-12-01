@@ -129,10 +129,14 @@ async function main() {
   if (recipe.mode !== "lift") {
     const source = view.addSource({ type: "quantized-mesh", url: "https://terrain.reearth.land/cesium-mesh/ellipsoid/{z}/{x}/{y}.terrain", maxZoom: 18, requestVertexNormals: true, requestWaterMask: true } as any);
     const terrainLayer = view.addLayer({ type: "terrain", source, terrain: { castShadow: true, receiveShadow: true } } as any);
-    if (stage) {
+    if (stage && !recipe.performance?.shadowOnly) {
       // EXP-016: at a 1.5-degree sun a lit ground receives ~3% direct light
       // and the photo basemap crushes to black. Performances run the ground
       // unlit so its brightness is governed by the recipe tint alone.
+      // EXP-026 exception: a shadowOnly performance keeps the ground lit —
+      // an unlit ground cannot receive shadows, and the shadows are the
+      // piece. Its sun sits higher (shadowpm + sunSweep) and sunFix holds
+      // its strength, so the EXP-016 black-crush conditions do not apply.
       try { terrainLayer.update({ type: "terrain", source, terrain: { castShadow: true, receiveShadow: true, lit: false } } as any); }
       catch (error) { console.warn("terrain lit update unavailable", error); }
     }
@@ -151,6 +155,16 @@ async function main() {
     }
   };
   const style = ({ properties: p }: { properties?: Record<string, unknown> }) => {
+    if (recipe.performance?.shadowOnly) {
+      // EXP-026: the buildings are pure shadow casters. The layer model
+      // (below) makes the colour pass fully transparent, so the colour
+      // here is irrelevant; show stays true because hiding a feature
+      // also removes it from the shadow pass. Per-feature opacity
+      // deliberately stays 1: invisibility comes from the layer-level
+      // opacity, and keeping the batch alpha at 1 keeps the feature
+      // opaque to the depth/shadow pass (see EXP-026.md).
+      return { color: new Color().setHex(0xffffff), emissive: new Color().setHex(0x000000), emissiveIntensity: 0, metalness: 0, roughness: 1, opacity: 1, show: true };
+    }
     if (recipe.performance?.water) {
       // EXP-022: one porcelain material for every building; a building whose
       // measured height is at or below the current water level reads as
@@ -198,6 +212,13 @@ async function main() {
       metalness: recipe.mode === "material" && recipe.material ? MATERIALS[recipe.material].metalness : 0,
       roughness: recipe.mode === "material" && recipe.material ? MATERIALS[recipe.material].roughness : 1,
       ...(recipe.mode === "material" && recipe.material && MATERIALS[recipe.material].opacity < 1 ? { transparent: true } : {}),
+      // EXP-026 opt-in: pure shadow casters. castShadow turns on the tile
+      // meshes' shadow casting (the SDK applies the layer model's
+      // castShadow to every tile mesh; CCL never set it, so buildings
+      // cast nothing today). opacity 0 + transparent removes the colour
+      // pass; depthWrite false keeps the invisible volumes from
+      // occluding the ground they shadow. See EXP-026.md.
+      ...(recipe.performance?.shadowOnly ? { castShadow: true, transparent: true, opacity: 0, depthWrite: false } : {}),
     } } as any);
     const applyFeature = ({ featureSetId, evaluator }: any) => { evaluators.set(featureSetId, evaluator); evaluator.evaluate(style); };
     layer.on("featureCreated", applyFeature);
@@ -317,6 +338,16 @@ async function main() {
       const frame = stageFrame(recipe, (performance.now() - startedAt) / 1000);
       Object.assign(stageState, { playing: frame.playing, shotIndex: frame.shotIndex, progress: frame.progress });
       view.setCamera(frame.camera);
+      if (frame.sunDate) {
+        // EXP-026: the stage timeline drives the atmosphere date (the
+        // SDK Atmosphere.date setter — the same mechanism humo's Day 17
+        // uses), so sun, sky and shadows all follow the one stage clock.
+        // Only sunSweep recipes produce a sunDate; all others keep the
+        // preset's fixed instant.
+        (stageState as any).sunDate = frame.sunDate;
+        try { (view as any).atmosphere.date = new Date(frame.sunDate); }
+        catch (error) { console.warn("atmosphere date update unavailable", error); }
+      }
       if (recipe.mode === "growth") { progress = frame.progress; refresh(); }
       if (recipe.performance?.water) {
         // EXP-022: same per-frame pattern as growth — publish the level,
