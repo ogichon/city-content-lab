@@ -68,7 +68,7 @@ const stageCode = stripTypeScriptTypes(read('src/stage.ts')).replace(/^import .*
 const recipeCode = stripTypeScriptTypes(recipes).replaceAll('export ', '');
 const timeline = vm.runInNewContext(recipeCode + '\n' + stageCode + '\n({stageFrame, RECIPES, PLACES});');
 const performances = timeline.RECIPES.filter(r => r.performance);
-assert.equal(performances.length, 28);
+assert.equal(performances.length, 29);
 for (const recipe of performances.filter(r => r.performance.progressCurve !== 'tide' && !r.performance.water)) {
   assert.equal(recipe.performance.shots.length, 3);
   const total = recipe.performance.shots.reduce((n, shot) => {
@@ -942,3 +942,117 @@ assert.ok(ridgeMeshSrc.includes('setupMaterialForMRT'), 'ridge material is MRT-w
 assert.ok(ridgeMeshSrc.includes('setExtrude(v: number)'), 'ridge desc exposes the flip driver');
 assert.ok(ridgeMeshSrc.includes('uExtrude'), 'height is decided in the vertex shader');
 console.log('PASS: EXP-039 volume ridge (flip clock pinned, aggregation counts pinned, dark cells honest, no buildings drawn, controls untouched)');
+
+// EXP-040 contract: the calendar piece is opt-in
+// (performance.calendar), its day clock is the single pure
+// implementation in stage.ts (calendarDayAt, shared with the
+// viewer via stageFrame), the per-feature decision is stage.ts's
+// calendarLit, and the baked month (src/lightingCalendar.ts,
+// October 2026) is pinned for integrity — row count, sequential
+// dates, a kind on every day, a real name on every "other" day,
+// and the type counts the pre-registered month-selection rule in
+// EXP-040.md records （粋 10 / 雅 8 / other 13, specials 4 =
+// 12.9% <= 25%).
+const tl040 = vm.runInNewContext(recipeCode + '\n' + stageCode + '\n({stageFrame, calendarDayAt, calendarLit, RECIPES});');
+const exp040 = performances.find(r => r.id === 'exp040-two-colours');
+assert.ok(exp040, 'exp040-two-colours performance exists');
+assert.deepEqual(JSON.parse(JSON.stringify(exp040.performance.calendar)), { dayCount: 31, towerThresholdM: 100 });
+assert.equal(exp040.performance.clouds, 'off');
+assert.equal(exp040.time, 'night');
+assert.equal(exp040.performance.voidGround, undefined, 'the photo ground stays (dark days read against it)');
+// The framing is EXP-036's frozen wide verbatim: cameraOverride
+// and every shot are the identical keyframe, so the frame never
+// moves and the day states compare in one fixed picture.
+const key040 = { lng: 139.7671, lat: 35.6812, distance: 2000, heading: 315, pitch: -48 };
+assert.deepEqual(JSON.parse(JSON.stringify(exp040.cameraOverride)), key040, 'cameraOverride is the frozen wide keyframe');
+assert.deepEqual(JSON.parse(JSON.stringify(exp040.performance.shots.map(s => s.camera))), [key040, key040, key040], 'all shots frozen on the wide keyframe');
+assert.deepEqual(JSON.parse(JSON.stringify(exp040.performance.shots.map(s => s.durationSec))), [8, 8, 8]);
+assert.deepEqual(JSON.parse(JSON.stringify(exp040.cameraOverride)), JSON.parse(JSON.stringify(exp036.cameraOverride)), 'framing verbatim from EXP-036');
+// The calendar flag is this recipe's alone.
+for (const r of tl040.RECIPES) {
+  if (r.id === 'exp040-two-colours') continue;
+  assert.equal(r.performance?.calendar, undefined, `${r.id} must not set calendar`);
+}
+// Day clock: 31 hard cuts tile the 24 s loop exactly — day k
+// starts at k x 24/31 s (no crossfade, no gap), the last day
+// runs to the seam, and the wrap returns to day 0.
+const daySec040 = 24 / 31;
+for (let k = 0; k < 31; k++) {
+  const at = tl040.calendarDayAt(k * daySec040, 24, 31);
+  assert.equal(at.index, k, `day ${k} starts at its nominal second`);
+  assert.ok(at.dayElapsed >= 0 && at.dayElapsed < 1e-6, `day ${k} elapsed ~0 at its start`);
+  assert.equal(tl040.calendarDayAt(k * daySec040 + daySec040 / 2, 24, 31).index, k, `day ${k} holds mid-day`);
+  if (k > 0) assert.equal(tl040.calendarDayAt(k * daySec040 - 0.01, 24, 31).index, k - 1, `day ${k} does not start early`);
+}
+assert.equal(tl040.calendarDayAt(23.999, 24, 31).index, 30, 'the last day runs to the seam');
+assert.equal(tl040.calendarDayAt(24, 24, 31).index, 0, 'the clock wraps to day 0');
+// Stage state: stageFrame publishes the day index through the
+// month in order and wraps at the seam; control recipes expose
+// no calendar state.
+for (let k = 0; k < 31; k++) assert.equal(tl040.stageFrame(exp040, k * daySec040 + 0.1).calendarIndex, k, `stage day ${k}`);
+assert.equal(tl040.stageFrame(exp040, 24).calendarIndex, 0, 'loop wrap returns to Oct 1');
+assert.equal(tl040.stageFrame(exp036, 5).calendarIndex, undefined, 'control recipe exposes no calendar index');
+assert.equal(tl040.stageFrame(exp039, 5).calendarElapsed, undefined, 'control recipe exposes no calendar clock');
+// Per-feature law (stage.ts's calendarLit) on REAL census
+// features (EXP-033 census scratch, EXP-040.md): the stratum
+// boundary is the measured one — the lowest >=100 m building is
+// 100.1 m, the highest below is 99.9 m.
+assert.equal(tl040.calendarLit('miyabi', 235.2, 100), true, 'the 235.2 m tower (bldg_25d370de) is in the stratum');
+assert.equal(tl040.calendarLit('miyabi', 100.1, 100), true, 'the lowest >=100 m building (bldg_90245bdd, 100.1 m) lights');
+assert.equal(tl040.calendarLit('miyabi', 99.9, 100), false, 'the highest <100 m building (bldg_142417a7, 99.9 m) stays dark');
+assert.equal(tl040.calendarLit('miyabi', 18.6, 100), false, 'Tokyo Station (18.6 m) stays dark on 雅 days');
+assert.equal(tl040.calendarLit('miyabi', null, 100), false, 'no measured height never enters the stratum');
+assert.equal(tl040.calendarLit('miyabi', undefined, 100), false, 'missing height never enters the stratum');
+// 粋 days light EVERY building — including the height-less ones
+// (the asymmetry EXP-040.md specifies: full portrait vs stratum).
+assert.equal(tl040.calendarLit('iki', 18.6, 100), true, 'Tokyo Station lights on 粋 days');
+assert.equal(tl040.calendarLit('iki', null, 100), true, 'height-less buildings light on 粋 days');
+assert.equal(tl040.calendarLit('iki', 235.2, 100), true, 'the tallest tower lights on 粋 days');
+// Other days light NOTHING, whatever the building.
+for (const h of [235.2, 100.1, 18.6, null]) assert.equal(tl040.calendarLit('other', h, 100), false, `other day: ${h} stays dark`);
+// The baked table: integrity pins (EXP-040.md). The module is
+// evaluated directly, like EXP-039's volumeCells.
+const calCode = stripTypeScriptTypes(read('src/lightingCalendar.ts')).replaceAll('export ', '');
+const calMod = vm.runInNewContext(calCode + '\n({LIGHTING_CALENDAR_2026_10, LIGHTING_CALENDAR_META});');
+const table040 = calMod.LIGHTING_CALENDAR_2026_10;
+const meta040 = calMod.LIGHTING_CALENDAR_META;
+assert.equal(meta040.sourceUrl, 'https://www.tokyo-skytree.jp/enjoy/lighting/', 'the resolved official schedule URL is pinned');
+assert.equal(meta040.retrieved, '2026-12-02', 'the retrieval date is pinned');
+assert.equal(meta040.year, 2026); assert.equal(meta040.month, 10);
+assert.equal(table040.length, 31, 'one row per day of October 2026');
+assert.equal(table040.length, meta040.daysInMonth, 'row count == days in month');
+for (let d = 0; d < 31; d++) {
+  const row = table040[d];
+  assert.equal(row.date, `2026-10-${String(d + 1).padStart(2, '0')}`, `row ${d} is Oct ${d + 1}, in order`);
+  assert.ok(['iki', 'miyabi', 'other'].includes(row.kind), `row ${d} has a kind`);
+  if (row.kind === 'other') assert.ok(typeof row.name === 'string' && row.name.length > 0, `other day ${row.date} names its real lighting`);
+}
+const counts040 = { iki: 0, miyabi: 0, other: 0 };
+for (const row of table040) counts040[row.kind]++;
+assert.deepEqual(counts040, { iki: 10, miyabi: 8, other: 13 }, 'type counts match the selection-rule record');
+assert.deepEqual(JSON.parse(JSON.stringify(meta040.counts)), counts040, 'module header counts match the table');
+// The selection rule itself （粋 >= 8, 雅 >= 8, 幟+special >= 2,
+// specials <= 25%): the special days are exactly the four
+// officially announced ones; the other nine "other" days are 幟.
+const specials040 = table040.filter(r => r.kind === 'other' && r.name !== '幟');
+assert.deepEqual(JSON.parse(JSON.stringify(specials040.map(r => r.date))), ['2026-10-01', '2026-10-28', '2026-10-29', '2026-10-31'], 'the four announced special days');
+assert.equal(table040.filter(r => r.kind === 'other' && r.name === '幟').length, 9, 'nine 幟 days');
+assert.ok(counts040.iki >= 8 && counts040.miyabi >= 8 && counts040.other >= 2, 'selection rule: minima');
+assert.ok(specials040.length / table040.length <= 0.25, 'selection rule: specials <= 25%');
+// Rotation spot checks (the anchor reconstruction, EXP-040.md):
+// Oct 3 is the month's first 粋 day, Oct 23 a 幟 day, Oct 30 粋.
+assert.equal(table040[2].kind, 'iki', 'Oct 3 = 粋');
+assert.equal(table040[3].kind, 'miyabi', 'Oct 4 = 雅');
+assert.deepEqual(JSON.parse(JSON.stringify(table040[22])), { date: '2026-10-23', kind: 'other', name: '幟' }, 'Oct 23 = 幟');
+assert.equal(table040[29].kind, 'iki', 'Oct 30 = 粋');
+// Viewer wiring: the tick reads the baked table, the style keys
+// on the shared calendarLit law, the lit set is counted
+// truthfully, and the captions carry the doc's exact honesty
+// strings (the real name on dark days + the standing subtitle).
+assert.ok(viewer.includes('LIGHTING_CALENDAR_2026_10'), 'viewer reads the baked calendar table');
+assert.ok(viewer.includes('calendarLit(calendarKindNow'), 'viewer keys features on the stage.ts law');
+assert.ok(viewer.includes('calendarLitSet'), 'viewer counts the lit set truthfully');
+assert.ok(viewer.includes('の日。本作は二色だけのため消灯で描く'), 'dark-day caption names the real lighting and the omission');
+assert.ok(viewer.includes('東京スカイツリー ライティング暦'), 'standing subtitle names the calendar');
+assert.ok(viewer.includes('スカイツリー通常ライティング'), 'regular-day captions name the regular lightings');
+console.log('PASS: EXP-040 two colours (day clock pinned, calendarLit anchors = the census boundary, baked table integrity + selection rule pinned, controls untouched)');
