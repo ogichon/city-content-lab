@@ -607,6 +607,86 @@
       "codeVersion": "0.1.0"
     },
     {
+      "id": "exp029-vanishing",
+      "experiment": "EXP-029",
+      "title": "消える棟（試作）/ データが欠けたものだけが消える",
+      "place": "tokyo",
+      "time": "night",
+      "mode": "standard",
+      "cameraOverride": {
+        "lng": 139.7705,
+        "lat": 35.6745,
+        "distance": 1500,
+        "heading": 305,
+        "pitch": -47
+      },
+      "performance": {
+        "loop": true,
+        "clouds": "off",
+        "audit": {
+          "steps": [
+            {
+              "label": "用途が不明・記録なし",
+              "from": 0.08,
+              "hide": 0.2
+            },
+            {
+              "label": "階数が記録なし",
+              "from": 0.28,
+              "hide": 0.4
+            },
+            {
+              "label": "高さが記録なし",
+              "from": 0.48,
+              "hide": 0.6
+            },
+            {
+              "label": "詳細記録が丸ごとない",
+              "from": 0.68,
+              "hide": 0.8
+            }
+          ]
+        },
+        "shots": [
+          {
+            "camera": {
+              "lng": 139.7725,
+              "lat": 35.6715,
+              "distance": 1250,
+              "heading": 322,
+              "pitch": -44
+            },
+            "durationSec": 8,
+            "ease": "inout"
+          },
+          {
+            "camera": {
+              "lng": 139.769,
+              "lat": 35.676,
+              "distance": 1700,
+              "heading": 288,
+              "pitch": -50
+            },
+            "durationSec": 8,
+            "ease": "inout"
+          },
+          {
+            "camera": {
+              "lng": 139.7705,
+              "lat": 35.6745,
+              "distance": 1500,
+              "heading": 305,
+              "pitch": -47
+            },
+            "durationSec": 8,
+            "ease": "out"
+          }
+        ]
+      },
+      "seed": 42,
+      "codeVersion": "0.1.0"
+    },
+    {
       "id": "exp021-breath-core",
       "experiment": "EXP-021",
       "title": "BREATHING CITY（試作）/ 街は自分の時間で呼吸する",
