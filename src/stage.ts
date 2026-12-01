@@ -21,6 +21,63 @@ export function landingTimeSec(height: number, g = 9.8): number {
   return Math.sqrt((2 * height) / g);
 }
 
+// EXP-032: the sight corridor to Tokyo Station. The geometry is pure
+// and shared between viewer.ts (per-feature evaluation) and the
+// tests, the landingTimeSec pattern — no double implementation.
+// Coordinates are local metres relative to the corridor target (the
+// station feature's real centroid), using the viewer's own
+// equirectangular constants (111320 x cos(lat), 110540 — the same
+// formula threshold() and the EXP-028 front use). The camera
+// derivation follows the conventions stage.ts already uses for the
+// EXP-027 band: the camera height above the target plane is
+// distance x sin|pitch|, its ground point sits one horizontal
+// distance (distance x cos|pitch|) behind the target along the
+// heading's view direction (heading = the azimuth the camera LOOKS
+// toward, (sin H, cos H) in (east, north) — the convention EXP-029's
+// footprint table verified numerically).
+export interface SightLine {
+  camE: number; camN: number; viewE: number; viewN: number; axisLen: number; camH: number;
+}
+export function sightLineFromCamera(
+  camera: { lng: number; lat: number; distance: number; heading: number; pitch: number },
+  targetLng: number, targetLat: number,
+): SightLine {
+  const kx = 111320 * Math.cos(targetLat * Math.PI / 180);
+  const h = camera.heading * Math.PI / 180;
+  const viewE = Math.sin(h), viewN = Math.cos(h);
+  const camH = camera.distance * Math.sin(Math.abs(camera.pitch) * Math.PI / 180);
+  const horiz = camera.distance * Math.cos(Math.abs(camera.pitch) * Math.PI / 180);
+  const tgtE = (camera.lng - targetLng) * kx, tgtN = (camera.lat - targetLat) * 110540;
+  const camE = tgtE - viewE * horiz, camN = tgtN - viewN * horiz;
+  return { camE, camN, viewE, viewN, axisLen: Math.hypot(tgtE - camE, tgtN - camN), camH };
+}
+
+// One feature against the sight volume: along = distance from the
+// camera along the axis, perp = signed perpendicular distance from
+// the axis, lineH = the sight line's height at that along (linear
+// from the camera height to the target height — the station's real
+// roofline). A building BLOCKS iff it lies strictly between camera
+// and target, its centroid falls within halfWidth of the axis, and
+// its real measured height rises above the sight line there. A
+// building with no measured height can never block (it cannot be
+// shown to rise above the line); a feature with no centroid returns
+// null (never blocks, never counted).
+export function corridorClass(
+  sight: SightLine, targetLng: number, targetLat: number, targetHeight: number, halfWidth: number,
+  x: unknown, y: unknown, height: unknown,
+): { along: number; perp: number; lineH: number; blocks: boolean } | null {
+  if (typeof x !== "number" || !Number.isFinite(x) || typeof y !== "number" || !Number.isFinite(y)) return null;
+  const kx = 111320 * Math.cos(targetLat * Math.PI / 180);
+  const relE = (x - targetLng) * kx - sight.camE;
+  const relN = (y - targetLat) * 110540 - sight.camN;
+  const along = relE * sight.viewE + relN * sight.viewN;
+  const perp = relE * sight.viewN - relN * sight.viewE;
+  const lineH = sight.camH + (targetHeight - sight.camH) * (along / sight.axisLen);
+  const blocks = along > 0 && along < sight.axisLen && Math.abs(perp) <= halfWidth
+    && typeof height === "number" && Number.isFinite(height) && height > lineH;
+  return { along, perp, lineH, blocks };
+}
+
 // ?stage=<recipeId> is the sole autoplay convention. Each shot is a travel
 // from the preceding target (initially effectiveCamera) to base + overrides.
 export function stageFrame(recipe: Recipe, elapsedSec: number) {
@@ -136,11 +193,30 @@ export function stageFrame(recipe: Recipe, elapsedSec: number) {
         dropCycle = Math.floor(elapsed / performance.drop.cycleSec);
         dropElapsed = elapsed % performance.drop.cycleSec;
       }
+      // EXP-032: the sight corridor's phases. Pure functions of the
+      // loop ratio, the audit pattern (1e-9 epsilon on the decimal
+      // boundaries): phase 0 occluded (nothing flagged, nothing
+      // hidden), phase 1 the blockers flag amber in camera-distance
+      // order, phase 2 the corridor opens (blockers hide
+      // nearest-first), phase 3 the hold on the revealed station.
+      // corridorProgress is the progress WITHIN the current phase.
+      // Recipes without performance.corridor get undefined and the
+      // viewer never touches the corridor state.
+      let corridorPhase: number | undefined;
+      let corridorProgress: number | undefined;
+      if (performance.corridor) {
+        const ratio = elapsed / total;
+        const { flagFrom, openFrom, holdFrom } = performance.corridor;
+        if (ratio >= holdFrom - 1e-9) { corridorPhase = 3; corridorProgress = Math.min(1, (ratio - holdFrom) / (1 - holdFrom)); }
+        else if (ratio >= openFrom - 1e-9) { corridorPhase = 2; corridorProgress = (ratio - openFrom) / (holdFrom - openFrom); }
+        else if (ratio >= flagFrom - 1e-9) { corridorPhase = 1; corridorProgress = (ratio - flagFrom) / (openFrom - flagFrom); }
+        else { corridorPhase = 0; corridorProgress = ratio / flagFrom; }
+      }
       // EXP-017: stage choreography is authoritative for lift too. The old
       // extra orbit (+1.2 deg/s) and distance breathing compounded with the
       // shot interpolation and pushed the camera into the lifted slab field,
       // so they are no longer applied during performances.
-      return { camera, shotIndex: i, progress: performance.progressCurve === "tide" ? 0.5 - 0.5 * Math.cos(2 * Math.PI * (elapsed / total)) : elapsed / total, waterLevel: performance.water ? waterLevelAt(performance.water, elapsed / total) : 0, sunDate, bandHeight, frontRadius, frontPlace, auditStep, auditGoneThrough, auditLabel, lookIndex, lookBlend, lookLabel, dropElapsed, dropCycle, playing: !finished };
+      return { camera, shotIndex: i, progress: performance.progressCurve === "tide" ? 0.5 - 0.5 * Math.cos(2 * Math.PI * (elapsed / total)) : elapsed / total, waterLevel: performance.water ? waterLevelAt(performance.water, elapsed / total) : 0, sunDate, bandHeight, frontRadius, frontPlace, auditStep, auditGoneThrough, auditLabel, lookIndex, lookBlend, lookLabel, dropElapsed, dropCycle, corridorPhase, corridorProgress, playing: !finished };
     }
     remaining -= shot.durationSec;
     from = to;

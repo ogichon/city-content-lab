@@ -828,6 +828,72 @@
       "codeVersion": "0.1.0"
     },
     {
+      "id": "exp032-corridor",
+      "experiment": "EXP-032",
+      "title": "見える分だけ（試作）/ 東京駅を遮る建物だけが消える",
+      "place": "tokyo",
+      "time": "night",
+      "mode": "standard",
+      "cameraOverride": {
+        "lng": 139.7672512,
+        "lat": 35.6813235,
+        "distance": 1200,
+        "heading": 270,
+        "pitch": -2
+      },
+      "performance": {
+        "loop": true,
+        "clouds": "off",
+        "corridor": {
+          "targetLng": 139.7672512,
+          "targetLat": 35.6813235,
+          "targetHeight": 18.6,
+          "halfWidth": 30,
+          "stationId": "bldg_ee9399f7-2000-42f7-b2d3-1442504b4374",
+          "flagFrom": 0.25,
+          "openFrom": 0.46,
+          "holdFrom": 0.79
+        },
+        "shots": [
+          {
+            "camera": {
+              "lng": 139.7672512,
+              "lat": 35.6813235,
+              "distance": 1200,
+              "heading": 270,
+              "pitch": -2
+            },
+            "durationSec": 8,
+            "ease": "inout"
+          },
+          {
+            "camera": {
+              "lng": 139.7672512,
+              "lat": 35.6813235,
+              "distance": 1200,
+              "heading": 270,
+              "pitch": -2
+            },
+            "durationSec": 8,
+            "ease": "inout"
+          },
+          {
+            "camera": {
+              "lng": 139.7672512,
+              "lat": 35.6813235,
+              "distance": 1200,
+              "heading": 270,
+              "pitch": -2
+            },
+            "durationSec": 8,
+            "ease": "inout"
+          }
+        ]
+      },
+      "seed": 42,
+      "codeVersion": "0.1.0"
+    },
+    {
       "id": "exp021-breath-core",
       "experiment": "EXP-021",
       "title": "BREATHING CITY（試作）/ 街は自分の時間で呼吸する",

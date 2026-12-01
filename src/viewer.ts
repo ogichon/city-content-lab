@@ -1,4 +1,4 @@
-import { stageFrame, landingTimeSec } from "./stage";
+import { stageFrame, landingTimeSec, sightLineFromCamera, corridorClass } from "./stage";
 import ThreeView, { Color } from "@navaramap/three";
 import { DefaultPlugin, type DefaultDescriptions } from "@navaramap/three-default-plugin";
 import { getRecipe, getRecipeOrNull, RECIPES, PLACES, TIMES, MATERIALS, seededRank, effectiveCamera } from "./recipes";
@@ -58,6 +58,19 @@ async function main() {
   let dropCycleNow = 0;
   const dropLandedSet = new Set<string>();
   let dropCaptionShown = "";
+  // EXP-032: corridor state. corridorPhaseNow / corridorProgressNow
+  // are published by the stage tick from stage.ts's pure functions
+  // (the audit/drop pattern). corridorBlockerSet counts DISTINCT
+  // features the sight test classified as blockers, corridorHiddenSet
+  // those currently hidden (EXP-029 truthful counting: keyed by gml
+  // id when present, else by centroid). The sight geometry itself is
+  // built once from the recipe camera (corridorSight, below) — the
+  // corridor is defined from this one frozen camera.
+  let corridorPhaseNow = 0;
+  let corridorProgressNow = 0;
+  const corridorBlockerSet = new Set<string>();
+  const corridorHiddenSet = new Set<string>();
+  let corridorCaptionShown = "";
   let waterPlane: any;
   let waterPlaneLevel = Number.NaN;
   let startedAt = 0;
@@ -118,6 +131,14 @@ async function main() {
   const place = PLACES[recipe.place];
   const time = TIMES[recipe.time];
   const camera = effectiveCamera(recipe);
+  // EXP-032: the sight line is derived from the recipe camera itself
+  // (stage.ts's sightLineFromCamera — the derivation is cited in
+  // EXP-032.md and anchored by the tests), so the corridor constants
+  // in the recipe are only the target (the station's real centroid
+  // and roofline), the half-width and the station's gml:id.
+  const corridorSight = recipe.performance?.corridor
+    ? sightLineFromCamera(camera, recipe.performance.corridor.targetLng, recipe.performance.corridor.targetLat)
+    : undefined;
   const orbit = { ...camera };
   const container = document.getElementById("app")!;
   const play = document.getElementById("play") as HTMLButtonElement;
@@ -314,6 +335,65 @@ async function main() {
         return { color: new Color().setHex(0x141c2c), emissive: new Color().setHex(0xdde3ff), emissiveIntensity: 1.8, metalness: 0, roughness: 1, opacity: 1, show: true };
       }
       return { color: new Color().setHex(0x141c2c), emissive: new Color().setHex(0xffa64d), emissiveIntensity: 0.7, metalness: 0, roughness: 1, opacity: 1, show: true };
+    }
+    if (recipe.performance?.corridor) {
+      // EXP-032: the sight corridor. One rule — only the buildings
+      // that block the view of Tokyo Station disappear. The sight
+      // test is stage.ts's corridorClass (shared with the tests):
+      // a building blocks iff its real centroid lies within
+      // halfWidth of the camera->station axis, strictly between
+      // camera and station, and its real measured height rises
+      // above the sight line to the station's roofline there.
+      // Everything else — buildings below the line, buildings off
+      // the axis, buildings behind the station, buildings with no
+      // measured height — is never touched. The phases come from
+      // the stage tick (stage.ts, pure functions of the loop
+      // ratio): phase 0 the occluded city stands whole; phase 1
+      // the blockers flag amber in camera-distance order (a
+      // blocker's flag window sweeps with its rank along the axis,
+      // so the audience sees WHAT blocks, nearest first); phase 2
+      // the corridor opens — blockers hide nearest-first via the
+      // proven per-feature show:false path (EXP-021 growth /
+      // EXP-023 waterHide / EXP-029 audit), each flashing amber
+      // just before it goes; phase 3 holds on the revealed
+      // station. The station alone (identified by its real gml:id)
+      // receives the warm lift from phase 2 on — EXP-031's settled
+      // value (0xffa64d x 0.7, just under the bloom threshold) —
+      // because the disappearance must CREATE a view, not a hole:
+      // that is the design's answer to EXP-021/029, where vanished
+      // buildings left photo-ground holes indistinguishable from
+      // roads. Here the carved corridor terminates on a lit,
+      // identifiable building, framed by the standing neighbours.
+      // Truthful counting (EXP-029 pattern): blockers and hidden
+      // blockers register as distinct features (gml id, else
+      // centroid) as the style evaluates them.
+      const c = recipe.performance.corridor;
+      const cls = corridorClass(corridorSight!, c.targetLng, c.targetLat, c.targetHeight, c.halfWidth, p?._x, p?._y, p?.["bldg:measuredHeight"]);
+      const dark = { color: new Color().setHex(0x141c2c), emissive: new Color().setHex(0x000000), emissiveIntensity: 0, metalness: 0, roughness: 1, opacity: 1, show: true };
+      const gmlId = p?.["gml:id"];
+      const key = typeof gmlId === "string" && gmlId ? `g:${gmlId}` : finite(p?._x) && finite(p?._y) ? `c:${p?._x},${p?._y}` : null;
+      if (cls?.blocks) {
+        if (key) corridorBlockerSet.add(key);
+        const rank = cls.along / corridorSight!.axisLen;
+        if (corridorPhaseNow === 1) {
+          const start = rank * 0.75;
+          return corridorProgressNow >= start && corridorProgressNow <= start + 0.25
+            ? { color: new Color().setHex(0x141c2c), emissive: new Color().setHex(0xff9d1c), emissiveIntensity: 1.2, metalness: 0, roughness: 1, opacity: 1, show: true }
+            : dark;
+        }
+        if (corridorPhaseNow === 3 || (corridorPhaseNow === 2 && rank <= corridorProgressNow)) {
+          if (key) corridorHiddenSet.add(key);
+          return { color: new Color().setHex(0x141c2c), emissive: new Color().setHex(0x000000), emissiveIntensity: 0, metalness: 0, roughness: 1, opacity: 1, show: false };
+        }
+        if (corridorPhaseNow === 2 && rank - corridorProgressNow <= 0.05) {
+          return { color: new Color().setHex(0x141c2c), emissive: new Color().setHex(0xff9d1c), emissiveIntensity: 1.2, metalness: 0, roughness: 1, opacity: 1, show: true };
+        }
+        return dark;
+      }
+      if (gmlId === c.stationId && corridorPhaseNow >= 2) {
+        return { color: new Color().setHex(0x141c2c), emissive: new Color().setHex(0xffa64d), emissiveIntensity: 0.7, metalness: 0, roughness: 1, opacity: 1, show: true };
+      }
+      return dark;
     }
     if (recipe.performance?.audit) {
       // EXP-029: the vanishing audit. One rule — only buildings whose
@@ -602,7 +682,7 @@ async function main() {
   let probeSecs = 0;
   const renderProbeText = () => {
     const el = document.getElementById("stage-probe");
-    if (el) el.textContent = `probe ${probeSecs}s f${probeState.frames} ${stageStarted ? "run" : "wait"} · ${probeState.text}${(stageState as any).waterLevel !== undefined ? ` · w${((stageState as any).waterLevel as number).toFixed(1)}` : ""}${(stageState as any).bandHeight !== undefined ? ` · band${Math.round((stageState as any).bandHeight as number)}m` : ""}${(stageState as any).frontRadius !== undefined ? ` · front${Math.round((stageState as any).frontRadius as number)}m${(stageState as any).frontPlace ? ` ${(stageState as any).frontPlace}` : ""}` : ""}${(stageState as any).auditLabel !== undefined ? ` · audit ${(stageState as any).auditLabel} · 消去 用途${(stageState as any).auditVanishedCounts?.[1] ?? 0} 高さ${(stageState as any).auditVanishedCounts?.[3] ?? 0} 詳細${(stageState as any).auditVanishedCounts?.[4] ?? 0}` : ""}${(stageState as any).lookLabel !== undefined ? ` · look ${(stageState as any).lookLabel}` : ""}${(stageState as any).dropElapsed !== undefined ? ` · drop ${((stageState as any).dropElapsed as number).toFixed(1)}s landed ${(stageState as any).dropLanded ?? 0}` : ""}`;
+    if (el) el.textContent = `probe ${probeSecs}s f${probeState.frames} ${stageStarted ? "run" : "wait"} · ${probeState.text}${(stageState as any).waterLevel !== undefined ? ` · w${((stageState as any).waterLevel as number).toFixed(1)}` : ""}${(stageState as any).bandHeight !== undefined ? ` · band${Math.round((stageState as any).bandHeight as number)}m` : ""}${(stageState as any).frontRadius !== undefined ? ` · front${Math.round((stageState as any).frontRadius as number)}m${(stageState as any).frontPlace ? ` ${(stageState as any).frontPlace}` : ""}` : ""}${(stageState as any).auditLabel !== undefined ? ` · audit ${(stageState as any).auditLabel} · 消去 用途${(stageState as any).auditVanishedCounts?.[1] ?? 0} 高さ${(stageState as any).auditVanishedCounts?.[3] ?? 0} 詳細${(stageState as any).auditVanishedCounts?.[4] ?? 0}` : ""}${(stageState as any).lookLabel !== undefined ? ` · look ${(stageState as any).lookLabel}` : ""}${(stageState as any).dropElapsed !== undefined ? ` · drop ${((stageState as any).dropElapsed as number).toFixed(1)}s landed ${(stageState as any).dropLanded ?? 0}` : ""}${(stageState as any).corridorPhase !== undefined ? ` · corridor p${(stageState as any).corridorPhase} blockers ${(stageState as any).corridorBlockers ?? 0} hidden ${(stageState as any).corridorHidden ?? 0}` : ""}`;
   };
   if (stage) {
     try { (view as any).on("postRender", probeHandler); } catch (error) { probeState.text = `on-err ${(error as any)?.name ?? "unknown"}`; }
@@ -693,6 +773,47 @@ async function main() {
           renderProbeText();
         }
       }
+      if (frame.corridorPhase !== undefined) {
+        // EXP-032: publish the corridor phase from stage.ts's pure
+        // state and refresh so the style re-evaluates under the new
+        // phase (same pattern as the audit/front/drop ticks).
+        // Captions are composed here and rewritten only when the
+        // text changes (the EXP-030 discipline); the probe line is
+        // repainted in the same tick so it cannot lag the caption.
+        // Loop boundary (the EXP-031 drop-cycle discipline): when
+        // the phase wraps back to 0, clear the hidden set BEFORE
+        // refresh() — otherwise, from loop 2 onward, phases 0/1
+        // would publish last loop's final hidden count in the probe
+        // and the phase-2 caption would start from a stale total.
+        // (The pageshow reset also clears it, but that only runs on
+        // navigation.) First loop is unaffected: corridorPhaseNow
+        // starts at 0, so no wrap is detected.
+        if (frame.corridorPhase !== corridorPhaseNow && (frame.corridorPhase === 0 || frame.corridorPhase < corridorPhaseNow)) {
+          corridorHiddenSet.clear();
+        }
+        corridorPhaseNow = frame.corridorPhase;
+        corridorProgressNow = frame.corridorProgress ?? 0;
+        (stageState as any).corridorPhase = frame.corridorPhase;
+        refresh();
+        (stageState as any).corridorBlockers = corridorBlockerSet.size;
+        (stageState as any).corridorHidden = corridorHiddenSet.size;
+        const total032 = corridorBlockerSet.size;
+        const hidden032 = corridorHiddenSet.size;
+        const phaseText032 = [
+          `視線を遮る ${total032}棟 — 東京駅は見えない`,
+          `遮る棟を照らす — ${total032}棟`,
+          `回廊が開く — 消去 ${hidden032}/${total032}棟`,
+          `東京駅 — 遮っていた ${total032}棟が消えた`,
+        ][frame.corridorPhase];
+        const captionText = `${recipe.title} / ${phaseText032}`;
+        if (captionText !== corridorCaptionShown) {
+          corridorCaptionShown = captionText;
+          (stageState as any).caption = captionText;
+          const captionEl = document.querySelector("#stage-caption");
+          if (captionEl) captionEl.textContent = captionText;
+          renderProbeText();
+        }
+      }
       if (frame.auditStep !== undefined) {
         // EXP-029: same per-frame pattern as water/band/front —
         // publish the audit step state, re-evaluate feature styles
@@ -768,7 +889,7 @@ async function main() {
       stop(); stageStarted = false; stageReady = true;
       Object.assign(stageState, { playing: false, shotIndex: 0, progress: 0 });
       document.getElementById("stage-caption")?.classList.remove("playing");
-      view.setCamera(camera); progress = -1; waterLevel = 0; bandLevel = 100000; frontRadius = -1; auditStepNow = 0; auditGoneThrough = 0; for (const s of auditClassSets) s.clear(); lookIndexNow = 0; lookBlendNow = 0; lookLabelShown = ""; dropElapsedNow = -1; dropCycleNow = 0; dropLandedSet.clear(); dropCaptionShown = "";
+      view.setCamera(camera); progress = -1; waterLevel = 0; bandLevel = 100000; frontRadius = -1; auditStepNow = 0; auditGoneThrough = 0; for (const s of auditClassSets) s.clear(); lookIndexNow = 0; lookBlendNow = 0; lookLabelShown = ""; dropElapsedNow = -1; dropCycleNow = 0; dropLandedSet.clear(); dropCaptionShown = ""; corridorPhaseNow = 0; corridorProgressNow = 0; corridorBlockerSet.clear(); corridorHiddenSet.clear(); corridorCaptionShown = "";
       if (waterPlane) {
         waterPlaneLevel = 0;
         try { waterPlane.update({ geodetic: { height: WATER_GROUND_DATUM } } as any); }
