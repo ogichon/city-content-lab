@@ -1,4 +1,4 @@
-import { stageFrame, landingTimeSec, storeysTimeSec, sightLineFromCamera, corridorClass, recordClassOf } from "./stage";
+import { stageFrame, landingTimeSec, storeysTimeSec, sightLineFromCamera, corridorClass, recordClassOf, withinRadius } from "./stage";
 import ThreeView, { Color } from "@navaramap/three";
 import { DefaultPlugin, type DefaultDescriptions } from "@navaramap/three-default-plugin";
 import { getRecipe, getRecipeOrNull, RECIPES, PLACES, TIMES, MATERIALS, seededRank, effectiveCamera } from "./recipes";
@@ -104,6 +104,26 @@ async function main() {
   let floorsAxisNow = "storeys";
   const floorsLitSet = new Set<string>();
   let floorsCaptionShown = "";
+  // EXP-035: radius state. radiusCenterNow is the stage camera's
+  // own ground point and radiusElapsedNow the loop-relative
+  // elapsed, published by the stage tick from stage.ts's pure
+  // functions (the drop pattern); radiusCenterNow undefined /
+  // radiusElapsedNow = -1 means no radius frame is running, so the
+  // gate is closed and everything is dark. radiusLitSet counts
+  // DISTINCT features evaluated inside the disc in the CURRENT
+  // tick (the tick clears it before every refresh — it is a
+  // current-state count, not a cumulative one). radiusEnteredMap
+  // remembers, per feature (gml id, else centroid — the EXP-029
+  // key pattern), the loop elapsed at which it last entered the
+  // disc, so the style can flash it for flashSec after entry; an
+  // entry stamped in a previous loop reads as long-settled after
+  // the wrap (elapsed - enteredAt < 0), so buildings that stay
+  // inside across the seam never re-flash.
+  let radiusElapsedNow = -1;
+  let radiusCenterNow: { lng: number; lat: number } | undefined;
+  const radiusLitSet = new Set<string>();
+  const radiusEnteredMap = new Map<string, number>();
+  let radiusCaptionShown = "";
   let waterPlane: any;
   let waterPlaneLevel = Number.NaN;
   let startedAt = 0;
@@ -594,6 +614,57 @@ async function main() {
       }
       return { color: new Color().setHex(0x141c2c), emissive: new Color().setHex(0xffa64d), emissiveIntensity: 0.7, metalness: 0, roughness: 1, opacity: 1, show: true };
     }
+    if (recipe.performance?.radius) {
+      // EXP-035: the camera-relative gate. One rule — light reaches
+      // only within a fixed radius of the camera: a building is lit
+      // only while the HORIZONTAL distance between its real
+      // centroid and the stage camera's own ground point is within
+      // radiusM (stage.ts's withinRadius, shared with the tests;
+      // the centre is stage.ts's radiusCenter, derived from the
+      // interpolated stage camera — never re-interpolated here).
+      // The gate is BINARY (no annulus/ghost band — the boundary
+      // reads as the wave of entry flashes itself; see EXP-035.md):
+      // outside, the dark base mass (0x141c2c, the EXP-027/028/031
+      // unlit value); at the moment of ENTRY, a flashSec flash with
+      // the EXP-028/031 values (0xdde3ff x 1.8 — at an instant the
+      // blowout is the event, and the selective bloom carries the
+      // halo); while inside, a steady warm emissive (0xffa64d
+      // x 0.7, the EXP-031 settled value, just under the bloom
+      // threshold); on exit, straight back to the dark mass.
+      // Entry is a per-feature state transition (radiusEnteredMap):
+      // a feature evaluated inside whose key has no entry stamp —
+      // or whose stamp predates its last exit — is stamped with
+      // the current loop elapsed; leaving the disc deletes the
+      // stamp. A stamp from a previous loop makes elapsed -
+      // enteredAt negative after the wrap, which reads as settled,
+      // so a building that stays inside across the loop seam never
+      // re-flashes. Buildings without a centroid are never inside
+      // (withinRadius is false) and stay dark.
+      // Truthful counting: a feature registers in radiusLitSet
+      // while it evaluates inside; the tick clears the set before
+      // every refresh, so the published count is the number of
+      // distinct features inside in the current tick.
+      const rad = recipe.performance.radius;
+      const dark = { color: new Color().setHex(0x141c2c), emissive: new Color().setHex(0x000000), emissiveIntensity: 0, metalness: 0, roughness: 1, opacity: 1, show: true };
+      const x = p?._x, y = p?._y;
+      const inside = radiusCenterNow !== undefined && withinRadius(radiusCenterNow.lng, radiusCenterNow.lat, x, y, rad.radiusM);
+      const gmlId = p?.["gml:id"];
+      const key = typeof gmlId === "string" && gmlId ? `g:${gmlId}` : finite(x) && finite(y) ? `c:${x},${y}` : null;
+      if (!inside) {
+        if (key) radiusEnteredMap.delete(key);
+        return dark;
+      }
+      if (key) {
+        radiusLitSet.add(key);
+        if (!radiusEnteredMap.has(key)) radiusEnteredMap.set(key, radiusElapsedNow);
+      }
+      const enteredAt = key ? radiusEnteredMap.get(key)! : radiusElapsedNow;
+      const sinceEntry = radiusElapsedNow - enteredAt;
+      if (sinceEntry >= 0 && sinceEntry <= rad.flashSec) {
+        return { color: new Color().setHex(0x141c2c), emissive: new Color().setHex(0xdde3ff), emissiveIntensity: 1.8, metalness: 0, roughness: 1, opacity: 1, show: true };
+      }
+      return { color: new Color().setHex(0x141c2c), emissive: new Color().setHex(0xffa64d), emissiveIntensity: 0.7, metalness: 0, roughness: 1, opacity: 1, show: true };
+    }
     if (recipe.performance?.looks) {
       // EXP-030: the looks cycle. One rule — the camera and the
       // instant are fixed; only the interpretation changes. This is
@@ -813,7 +884,7 @@ async function main() {
   let probeSecs = 0;
   const renderProbeText = () => {
     const el = document.getElementById("stage-probe");
-    if (el) el.textContent = `probe ${probeSecs}s f${probeState.frames} ${stageStarted ? "run" : "wait"} · ${probeState.text}${(stageState as any).waterLevel !== undefined ? ` · w${((stageState as any).waterLevel as number).toFixed(1)}` : ""}${(stageState as any).bandHeight !== undefined ? ` · band${Math.round((stageState as any).bandHeight as number)}m` : ""}${(stageState as any).frontRadius !== undefined ? ` · front${Math.round((stageState as any).frontRadius as number)}m${(stageState as any).frontPlace ? ` ${(stageState as any).frontPlace}` : ""}` : ""}${(stageState as any).auditLabel !== undefined ? ` · audit ${(stageState as any).auditLabel} · 消去 用途${(stageState as any).auditVanishedCounts?.[1] ?? 0} 高さ${(stageState as any).auditVanishedCounts?.[3] ?? 0} 詳細${(stageState as any).auditVanishedCounts?.[4] ?? 0}` : ""}${(stageState as any).lookLabel !== undefined ? ` · look ${(stageState as any).lookLabel}` : ""}${(stageState as any).dropElapsed !== undefined ? ` · drop ${((stageState as any).dropElapsed as number).toFixed(1)}s landed ${(stageState as any).dropLanded ?? 0}` : ""}${(stageState as any).corridorPhase !== undefined ? ` · corridor p${(stageState as any).corridorPhase} blockers ${(stageState as any).corridorBlockers ?? 0} hidden ${(stageState as any).corridorHidden ?? 0}` : ""}${(stageState as any).recordElapsed !== undefined ? ` · record ${((stageState as any).recordElapsed as number).toFixed(1)}s 完全${(stageState as any).recordCounts?.[0] ?? 0} 部分${(stageState as any).recordCounts?.[1] ?? 0} 詳細なし${(stageState as any).recordCounts?.[2] ?? 0}` : ""}${(stageState as any).floorsElapsed !== undefined ? ` · floors ${(stageState as any).floorsAxis ?? ""} ${((stageState as any).floorsElapsed as number).toFixed(1)}s lit ${(stageState as any).floorsLit ?? 0}` : ""}`;
+    if (el) el.textContent = `probe ${probeSecs}s f${probeState.frames} ${stageStarted ? "run" : "wait"} · ${probeState.text}${(stageState as any).waterLevel !== undefined ? ` · w${((stageState as any).waterLevel as number).toFixed(1)}` : ""}${(stageState as any).bandHeight !== undefined ? ` · band${Math.round((stageState as any).bandHeight as number)}m` : ""}${(stageState as any).frontRadius !== undefined ? ` · front${Math.round((stageState as any).frontRadius as number)}m${(stageState as any).frontPlace ? ` ${(stageState as any).frontPlace}` : ""}` : ""}${(stageState as any).auditLabel !== undefined ? ` · audit ${(stageState as any).auditLabel} · 消去 用途${(stageState as any).auditVanishedCounts?.[1] ?? 0} 高さ${(stageState as any).auditVanishedCounts?.[3] ?? 0} 詳細${(stageState as any).auditVanishedCounts?.[4] ?? 0}` : ""}${(stageState as any).lookLabel !== undefined ? ` · look ${(stageState as any).lookLabel}` : ""}${(stageState as any).dropElapsed !== undefined ? ` · drop ${((stageState as any).dropElapsed as number).toFixed(1)}s landed ${(stageState as any).dropLanded ?? 0}` : ""}${(stageState as any).corridorPhase !== undefined ? ` · corridor p${(stageState as any).corridorPhase} blockers ${(stageState as any).corridorBlockers ?? 0} hidden ${(stageState as any).corridorHidden ?? 0}` : ""}${(stageState as any).recordElapsed !== undefined ? ` · record ${((stageState as any).recordElapsed as number).toFixed(1)}s 完全${(stageState as any).recordCounts?.[0] ?? 0} 部分${(stageState as any).recordCounts?.[1] ?? 0} 詳細なし${(stageState as any).recordCounts?.[2] ?? 0}` : ""}${(stageState as any).floorsElapsed !== undefined ? ` · floors ${(stageState as any).floorsAxis ?? ""} ${((stageState as any).floorsElapsed as number).toFixed(1)}s lit ${(stageState as any).floorsLit ?? 0}` : ""}${(stageState as any).radiusElapsed !== undefined ? ` · radius ${((stageState as any).radiusElapsed as number).toFixed(1)}s lit ${(stageState as any).radiusLit ?? 0}` : ""}`;
   };
   if (stage) {
     try { (view as any).on("postRender", probeHandler); } catch (error) { probeState.text = `on-err ${(error as any)?.name ?? "unknown"}`; }
@@ -1019,6 +1090,32 @@ async function main() {
           renderProbeText();
         }
       }
+      if (frame.radiusCenter !== undefined) {
+        // EXP-035: same per-frame pattern as the drop tick —
+        // publish the gate centre (the stage camera's ground point,
+        // derived in stage.ts from the interpolated camera) and the
+        // loop clock, clear the lit set BEFORE refresh() so the
+        // count describes the current tick's evaluations, then
+        // publish the count the style evaluations actually produced
+        // and compose the caption (the rule + the radius + the
+        // honest lit count). The caption is rewritten only when the
+        // composed text changes, and the probe repaints in the same
+        // tick (EXP-030 session-2 sync discipline).
+        radiusCenterNow = frame.radiusCenter;
+        radiusElapsedNow = frame.radiusElapsed ?? 0;
+        (stageState as any).radiusElapsed = frame.radiusElapsed;
+        radiusLitSet.clear();
+        refresh();
+        (stageState as any).radiusLit = radiusLitSet.size;
+        const captionText = `${recipe.title} / 灯りはカメラから半径 ${recipe.performance!.radius!.radiusM}m まで · 点灯 ${radiusLitSet.size}棟`;
+        if (captionText !== radiusCaptionShown) {
+          radiusCaptionShown = captionText;
+          (stageState as any).caption = captionText;
+          const captionEl = document.getElementById("stage-caption");
+          if (captionEl) captionEl.textContent = captionText;
+          renderProbeText();
+        }
+      }
       if (frame.auditStep !== undefined) {
         // EXP-029: same per-frame pattern as water/band/front —
         // publish the audit step state, re-evaluate feature styles
@@ -1094,7 +1191,7 @@ async function main() {
       stop(); stageStarted = false; stageReady = true;
       Object.assign(stageState, { playing: false, shotIndex: 0, progress: 0 });
       document.getElementById("stage-caption")?.classList.remove("playing");
-      view.setCamera(camera); progress = -1; waterLevel = 0; bandLevel = 100000; frontRadius = -1; auditStepNow = 0; auditGoneThrough = 0; for (const s of auditClassSets) s.clear(); lookIndexNow = 0; lookBlendNow = 0; lookLabelShown = ""; dropElapsedNow = -1; dropCycleNow = 0; dropLandedSet.clear(); dropCaptionShown = ""; corridorPhaseNow = 0; corridorProgressNow = 0; corridorBlockerSet.clear(); corridorHiddenSet.clear(); corridorCaptionShown = ""; recordElapsedNow = -1; recordCycleNow = 0; for (const s of recordClassSets) s.clear(); recordCaptionShown = ""; floorsElapsedNow = -1; floorsCycleNow = 0; floorsAxisNow = "storeys"; floorsLitSet.clear(); floorsCaptionShown = "";
+      view.setCamera(camera); progress = -1; waterLevel = 0; bandLevel = 100000; frontRadius = -1; auditStepNow = 0; auditGoneThrough = 0; for (const s of auditClassSets) s.clear(); lookIndexNow = 0; lookBlendNow = 0; lookLabelShown = ""; dropElapsedNow = -1; dropCycleNow = 0; dropLandedSet.clear(); dropCaptionShown = ""; corridorPhaseNow = 0; corridorProgressNow = 0; corridorBlockerSet.clear(); corridorHiddenSet.clear(); corridorCaptionShown = ""; recordElapsedNow = -1; recordCycleNow = 0; for (const s of recordClassSets) s.clear(); recordCaptionShown = ""; floorsElapsedNow = -1; floorsCycleNow = 0; floorsAxisNow = "storeys"; floorsLitSet.clear(); floorsCaptionShown = ""; radiusElapsedNow = -1; radiusCenterNow = undefined; radiusLitSet.clear(); radiusEnteredMap.clear(); radiusCaptionShown = "";
       if (waterPlane) {
         waterPlaneLevel = 0;
         try { waterPlane.update({ geodetic: { height: WATER_GROUND_DATUM } } as any); }

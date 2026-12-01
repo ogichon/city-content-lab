@@ -93,6 +93,46 @@ export function corridorClass(
   return { along, perp, lineH, blocks };
 }
 
+// EXP-035: the camera-relative gate. The lit region is a disc of
+// radius R on the ground plane centred on the camera's own ground
+// point (the point on the ground directly below the camera). The
+// derivation is the sightLineFromCamera one above, with the target
+// set to the camera's own target: camera height above the target
+// plane is distance x sin|pitch|, and the ground point sits one
+// horizontal distance (distance x cos|pitch|) behind the target
+// along the heading's view direction (heading = the azimuth the
+// camera LOOKS toward, (sin H, cos H) in (east, north)). Pure and
+// shared between stage.ts's stageFrame (which derives the centre
+// from the INTERPOLATED stage camera — the viewer never duplicates
+// the interpolation), viewer.ts and the tests.
+export function cameraGroundPoint(
+  camera: { lng: number; lat: number; distance: number; heading: number; pitch: number },
+): { lng: number; lat: number; height: number; horiz: number } {
+  const kx = 111320 * Math.cos(camera.lat * Math.PI / 180);
+  const h = camera.heading * Math.PI / 180;
+  const viewE = Math.sin(h), viewN = Math.cos(h);
+  const height = camera.distance * Math.sin(Math.abs(camera.pitch) * Math.PI / 180);
+  const horiz = camera.distance * Math.cos(Math.abs(camera.pitch) * Math.PI / 180);
+  return { lng: camera.lng - (viewE * horiz) / kx, lat: camera.lat - (viewN * horiz) / 110540, height, horiz };
+}
+
+// One feature against the disc: the HORIZONTAL (ground-projected)
+// distance between the camera ground point and the feature's real
+// centroid, with the viewer's own equirectangular constants (the
+// threshold() / EXP-028 front formula). Horizontal, not 3D: at the
+// stage framings the camera flies 1,072-1,149 m up, so a 3D gate
+// with any radius below the altitude would light nothing at all,
+// and a larger 3D radius would project to a ground radius that
+// varies with altitude — not a fixed radius on the city (the
+// arithmetic is in EXP-035.md). A feature with no centroid is
+// never inside.
+export function withinRadius(centerLng: number, centerLat: number, x: unknown, y: unknown, radiusM: number): boolean {
+  if (typeof x !== "number" || !Number.isFinite(x) || typeof y !== "number" || !Number.isFinite(y)) return false;
+  const dx = (x - centerLng) * 111320 * Math.cos(centerLat * Math.PI / 180);
+  const dy = (y - centerLat) * 110540;
+  return dx * dx + dy * dy <= radiusM * radiusM;
+}
+
 // EXP-033: record completeness classes. One rule — a building's
 // presence on screen is decided only by the completeness of its real
 // PLATEAU record. The classification is a pure function of the five
@@ -286,11 +326,27 @@ export function stageFrame(recipe: Recipe, elapsedSec: number) {
         floorsElapsed = elapsed % performance.floors.cycleSec;
         floorsAxis = floorsCycle % 2 === 0 ? "storeys" : "height";
       }
+      // EXP-035: the camera-relative gate's centre. radiusCenter is
+      // the stage camera's own ground point, derived HERE from the
+      // already-interpolated camera (cameraGroundPoint), so the
+      // disc the viewer draws is centred exactly where this frame's
+      // camera puts it — the viewer never re-interpolates.
+      // radiusElapsed is the loop-relative elapsed (the flash clock
+      // the viewer's per-feature entry state compares against).
+      // Recipes without performance.radius get undefined for both
+      // and the viewer never touches the radius state.
+      let radiusCenter: { lng: number; lat: number } | undefined;
+      let radiusElapsed: number | undefined;
+      if (performance.radius) {
+        const ground = cameraGroundPoint(camera);
+        radiusCenter = { lng: ground.lng, lat: ground.lat };
+        radiusElapsed = elapsed;
+      }
       // EXP-017: stage choreography is authoritative for lift too. The old
       // extra orbit (+1.2 deg/s) and distance breathing compounded with the
       // shot interpolation and pushed the camera into the lifted slab field,
       // so they are no longer applied during performances.
-      return { camera, shotIndex: i, progress: performance.progressCurve === "tide" ? 0.5 - 0.5 * Math.cos(2 * Math.PI * (elapsed / total)) : elapsed / total, waterLevel: performance.water ? waterLevelAt(performance.water, elapsed / total) : 0, sunDate, bandHeight, frontRadius, frontPlace, auditStep, auditGoneThrough, auditLabel, lookIndex, lookBlend, lookLabel, dropElapsed, dropCycle, corridorPhase, corridorProgress, recordElapsed, recordCycle, floorsElapsed, floorsCycle, floorsAxis, playing: !finished };
+      return { camera, shotIndex: i, progress: performance.progressCurve === "tide" ? 0.5 - 0.5 * Math.cos(2 * Math.PI * (elapsed / total)) : elapsed / total, waterLevel: performance.water ? waterLevelAt(performance.water, elapsed / total) : 0, sunDate, bandHeight, frontRadius, frontPlace, auditStep, auditGoneThrough, auditLabel, lookIndex, lookBlend, lookLabel, dropElapsed, dropCycle, corridorPhase, corridorProgress, recordElapsed, recordCycle, floorsElapsed, floorsCycle, floorsAxis, radiusCenter, radiusElapsed, playing: !finished };
     }
     remaining -= shot.durationSec;
     from = to;
