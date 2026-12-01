@@ -381,6 +381,24 @@ export interface Recipe {
     // words in the caption, never as pixels. Existing recipes
     // never set this, so their behaviour is unchanged.
     calendar?: { dayCount: number; towerThresholdM: number };
+    // EXP-045 opt-in (viewer.ts / stage.ts). tochoCalendar is
+    // the in-field calendar: the loop plays ONE real month of
+    // the Tokyo Metropolitan Government Building's special
+    // light-up diary — the baked day table in
+    // src/tochoCalendar.ts (provenance fixed in its header) —
+    // in dayCount equal HARD day cuts (stage.ts's calendarDayAt,
+    // the same pure clock as EXP-040). The day's kind decides
+    // the portrait (stage.ts's tochoLit): on a special day only
+    // the real tower stratum at/above towerThresholdM of
+    // measured height lights (the anchor, 都庁第一本庁舎 itself,
+    // is in the stratum by its own 226.0 m record); on a
+    // no-record day nothing lights and the caption says the
+    // diary carries no programme — never that the real building
+    // is dark. The lit colour is always the same porcelain; the
+    // programmes' real colours appear only as words in the
+    // caption. Existing recipes never set this, so their
+    // behaviour is unchanged.
+    tochoCalendar?: { dayCount: number; towerThresholdM: number };
     // EXP-029 opt-in (viewer.ts / stage.ts). audit is the vanishing
     // audit: over the stage loop, buildings whose PLATEAU record is
     // incomplete are flagged (amber) and then removed, in audit order.
@@ -894,6 +912,46 @@ export const RECIPES: Recipe[] = [
   // criterion (iii) in EXP-040.md judges exactly that. Night,
   // clouds off.
   { id: "exp040-two-colours", experiment: "EXP-040", title: "二色だけ（試作）/ 色は磁器と闇の2色だけ、切替は実在のライトアップ暦", place: "tokyo", time: "night", mode: "standard", cameraOverride: { lng: 139.7671, lat: 35.6812, distance: 2000, heading: 315, pitch: -48 }, performance: { loop: true, clouds: "off", calendar: { dayCount: 31, towerThresholdM: 100 }, shots: [{ camera: { lng: 139.7671, lat: 35.6812, distance: 2000, heading: 315, pitch: -48 }, durationSec: 8, ease: "inout" }, { camera: { lng: 139.7671, lat: 35.6812, distance: 2000, heading: 315, pitch: -48 }, durationSec: 8, ease: "inout" }, { camera: { lng: 139.7671, lat: 35.6812, distance: 2000, heading: 315, pitch: -48 }, durationSec: 8, ease: "inout" }] }, seed: 42, codeVersion: CODE_VERSION },
+  // EXP-045: the Tocho calendar (second-queue theme M3, see
+  // EXP-045.md). One rule — 新宿の街は、都庁が色づく日にだけ
+  // 塔の層が灯る. EXP-040's inverse: the driving calendar's
+  // building stands INSIDE the field — 東京都庁第一本庁舎 is a
+  // gml:name'd feature of the Shinjuku tileset (recorded height
+  // 226.0 m, the field's tallest, at the framing's target) and
+  // lights as part of the stratum its own diary drives, with no
+  // special case in the code. The baked month is October 2025
+  // (src/tochoCalendar.ts; provenance + method + the DATA
+  // PARTIAL adaptation in its header): special 16 days / none
+  // 15 days / 6 programmes — the month the design's
+  // pre-registered selection rule adopts (2025-03, 2025-09,
+  // 2026-09 and 2026-11 fail it; the table is in EXP-045.md).
+  // The 24 s loop plays the month in hard day cuts (24/31 =
+  // 0.77 s per day, stage.ts's calendarDayAt — no crossfade:
+  // days are discrete). Special days: only the real >=100 m
+  // tower stratum lights, in the one porcelain (the EXP-029
+  // survivor lift, 0xbfc9d9 x 0.75) — the stratum is 36
+  // buildings within 1000 m of Tocho in the EXP-045 census of
+  // the actual tileset, and the 100 m threshold sits in the
+  // field's real empty band (highest below: 96.6 m; lowest
+  // above: 101.5 m). No-record days: nothing lights, and the
+  // caption says 特別ライトアップの記録がない日 — a statement
+  // about the diary, never about the real building (which
+  // carries projection mapping, and a standing Ukraine-colours
+  // light-up, on ordinary nights — EXP-045.md). The
+  // programmes' real colours （グリーン / シルバーとグリーン /
+  // ピンク＆ブルー / さくら色 / 緑色 / 青色） appear only as
+  // words in the caption, never as pixels. Non-lit buildings
+  // are the dark mass 0x141c2c (the EXP-031 value). Framing:
+  // PLACES tocho's target / heading 40 / pitch -46 verbatim,
+  // distance widened to 1600 m on the census measurement (the
+  // >=100 m stratum's 90% radius around Tocho is 765 m, so the
+  // 560 m place default would crop the stratum the piece is
+  // about; all three shots frozen on the same keyframe — the
+  // state comparison is the content, the EXP-030/036/040
+  // freeze contract). The ground stays the photo (no
+  // voidGround): on no-record days the photo ground is what
+  // the dark city stands against. Night, clouds off.
+  { id: "exp045-tocho-calendar", experiment: "EXP-045", title: "都庁の暦（試作）/ 新宿の街は、都庁が色づく日にだけ塔の層が灯る", place: "tocho", time: "night", mode: "standard", cameraOverride: { lng: 139.6917, lat: 35.6896, distance: 1600, heading: 40, pitch: -46 }, performance: { loop: true, clouds: "off", tochoCalendar: { dayCount: 31, towerThresholdM: 100 }, shots: [{ camera: { lng: 139.6917, lat: 35.6896, distance: 1600, heading: 40, pitch: -46 }, durationSec: 8, ease: "inout" }, { camera: { lng: 139.6917, lat: 35.6896, distance: 1600, heading: 40, pitch: -46 }, durationSec: 8, ease: "inout" }, { camera: { lng: 139.6917, lat: 35.6896, distance: 1600, heading: 40, pitch: -46 }, durationSec: 8, ease: "inout" }] }, seed: 42, codeVersion: CODE_VERSION },
   // EXP-042: the combination. One rule — inside the camera's
   // radius of 800 m, only the usage of the moment is lit
   // (EXP-035's travelling disc x EXP-036's rotation, both proven;

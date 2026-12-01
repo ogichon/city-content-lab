@@ -1618,6 +1618,66 @@
       "codeVersion": "0.1.0"
     },
     {
+      "id": "exp045-tocho-calendar",
+      "experiment": "EXP-045",
+      "title": "都庁の暦（試作）/ 新宿の街は、都庁が色づく日にだけ塔の層が灯る",
+      "place": "tocho",
+      "time": "night",
+      "mode": "standard",
+      "cameraOverride": {
+        "lng": 139.6917,
+        "lat": 35.6896,
+        "distance": 1600,
+        "heading": 40,
+        "pitch": -46
+      },
+      "performance": {
+        "loop": true,
+        "clouds": "off",
+        "tochoCalendar": {
+          "dayCount": 31,
+          "towerThresholdM": 100
+        },
+        "shots": [
+          {
+            "camera": {
+              "lng": 139.6917,
+              "lat": 35.6896,
+              "distance": 1600,
+              "heading": 40,
+              "pitch": -46
+            },
+            "durationSec": 8,
+            "ease": "inout"
+          },
+          {
+            "camera": {
+              "lng": 139.6917,
+              "lat": 35.6896,
+              "distance": 1600,
+              "heading": 40,
+              "pitch": -46
+            },
+            "durationSec": 8,
+            "ease": "inout"
+          },
+          {
+            "camera": {
+              "lng": 139.6917,
+              "lat": 35.6896,
+              "distance": 1600,
+              "heading": 40,
+              "pitch": -46
+            },
+            "durationSec": 8,
+            "ease": "inout"
+          }
+        ]
+      },
+      "seed": 42,
+      "codeVersion": "0.1.0"
+    },
+    {
       "id": "exp042-radius-usage",
       "experiment": "EXP-042",
       "title": "半径の中の用途（試作）/ 半径800mの中で、その時刻の用途だけが灯る",

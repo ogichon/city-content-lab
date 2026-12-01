@@ -1,4 +1,4 @@
-import { stageFrame, landingTimeSec, storeysTimeSec, sightLineFromCamera, corridorClass, recordClassOf, withinRadius, skylineStateAt, volumeOf, brightnessForLog, volumeClassOf, volumeClassMoved, calendarLit } from "./stage";
+import { stageFrame, landingTimeSec, storeysTimeSec, sightLineFromCamera, corridorClass, recordClassOf, withinRadius, skylineStateAt, volumeOf, brightnessForLog, volumeClassOf, volumeClassMoved, calendarLit, tochoLit } from "./stage";
 import ThreeView, { Color } from "@navaramap/three";
 import { DefaultPlugin, type DefaultDescriptions } from "@navaramap/three-default-plugin";
 import { getRecipe, getRecipeOrNull, RECIPES, PLACES, TIMES, MATERIALS, seededRank, effectiveCamera } from "./recipes";
@@ -8,6 +8,7 @@ import { VOLUME_RIDGE_META } from "./volumeCells";
 import { StoreysRidgeDesc } from "./storeysRidgeMesh";
 import { STOREYS_RIDGE_META } from "./storeysCells";
 import { LIGHTING_CALENDAR_2026_10, LIGHTING_CALENDAR_META } from "./lightingCalendar";
+import { TOCHO_CALENDAR_2025_10, TOCHO_CALENDAR_META } from "./tochoCalendar";
 
 const status = (message: string) => { document.getElementById("status")!.textContent = message; (window as any).__status = message; };
 const finite = (n: unknown): n is number => typeof n === "number" && Number.isFinite(n);
@@ -277,6 +278,23 @@ async function main() {
   let calendarKindNow: string | undefined;
   const calendarLitSet = new Set<string>();
   let calendarCaptionShown = "";
+  // EXP-045: Tocho calendar state — the same pattern as EXP-040's
+  // calendar state above, for the second baked table
+  // (src/tochoCalendar.ts). tochoIndexNow is the current day's
+  // position in the baked month and tochoKindNow that day's kind
+  // (special / none), published by the stage tick from stage.ts's
+  // calendarDayAt (the one pure clock both calendars share);
+  // tochoIndexNow = -1 / tochoKindNow undefined means no Tocho
+  // calendar frame is running, so nothing is lit. tochoLitSet
+  // counts DISTINCT features lit on the current day (the same
+  // truthful keying as calendarLitSet); the tick clears it when
+  // the day index changes, before refresh() re-registers the new
+  // day's evaluations. tochoCaptionShown tracks the caption text
+  // so the tick only rewrites the DOM when the readout changes.
+  let tochoIndexNow = -1;
+  let tochoKindNow: string | undefined;
+  const tochoLitSet = new Set<string>();
+  let tochoCaptionShown = "";
   let waterPlane: any;
   let waterPlaneLevel = Number.NaN;
   let startedAt = 0;
@@ -1117,6 +1135,43 @@ async function main() {
       if (key) calendarLitSet.add(key);
       return { color: new Color().setHex(0x141c2c), emissive: new Color().setHex(0xbfc9d9), emissiveIntensity: 0.75, metalness: 0, roughness: 1, opacity: 1, show: true };
     }
+    if (recipe.performance?.tochoCalendar) {
+      // EXP-045: the Tocho calendar. One rule — 新宿の街は、
+      // 都庁が色づく日にだけ塔の層が灯る. EXP-040's inverse: the
+      // calendar's building stands INSIDE the field. The stage
+      // tick publishes tochoKindNow (the day's kind, looked up
+      // in the baked table src/tochoCalendar.ts — October 2025)
+      // and refresh() re-evaluates this callback, exactly the
+      // EXP-040 calendar pattern; the per-feature decision is
+      // stage.ts's tochoLit (shared with the tests): on a
+      // special day only the real >= towerThresholdM tower
+      // stratum lights — including the anchor itself,
+      // 東京都庁第一本庁舎 (gml:name'd in this tileset, recorded
+      // height 226.0 m, the field's tallest), which enters the
+      // stratum by its own record with no special case; a
+      // building with no measured height never enters the
+      // stratum. On a no-record day nothing lights: the diary
+      // carries no dated programme, which is a statement about
+      // the record, not about the real building's night
+      // (EXP-045.md). The lit value is THE one porcelain of the
+      // lab (the EXP-029 survivor lift, 0xbfc9d9 x 0.75), the
+      // unlit value the dark base mass (0x141c2c) — structural
+      // separation only; the programmes' real colours NEVER
+      // appear as pixels, only as words in the caption. There
+      // is no flash and no third state: the day cut is the
+      // event, and within a day the portrait is steady.
+      // Truthful counting (EXP-029 pattern): a lit feature
+      // registers in tochoLitSet, keyed by gml id when present,
+      // else by centroid; the tick clears the set when the day
+      // index changes, before refresh.
+      const tc = recipe.performance.tochoCalendar;
+      const dark = { color: new Color().setHex(0x141c2c), emissive: new Color().setHex(0x000000), emissiveIntensity: 0, metalness: 0, roughness: 1, opacity: 1, show: true };
+      if (tochoKindNow === undefined || !tochoLit(tochoKindNow, p?.["bldg:measuredHeight"], tc.towerThresholdM)) return dark;
+      const gmlId = p?.["gml:id"];
+      const key = typeof gmlId === "string" && gmlId ? `g:${gmlId}` : finite(p?._x) && finite(p?._y) ? `c:${p?._x},${p?._y}` : null;
+      if (key) tochoLitSet.add(key);
+      return { color: new Color().setHex(0x141c2c), emissive: new Color().setHex(0xbfc9d9), emissiveIntensity: 0.75, metalness: 0, roughness: 1, opacity: 1, show: true };
+    }
     if (recipe.performance?.looks) {
       // EXP-030: the looks cycle. One rule — the camera and the
       // instant are fixed; only the interpretation changes. This is
@@ -1393,7 +1448,7 @@ async function main() {
   let probeSecs = 0;
   const renderProbeText = () => {
     const el = document.getElementById("stage-probe");
-    if (el) el.textContent = `probe ${probeSecs}s f${probeState.frames} ${stageStarted ? "run" : "wait"} · ${probeState.text}${(stageState as any).waterLevel !== undefined ? ` · w${((stageState as any).waterLevel as number).toFixed(1)}` : ""}${(stageState as any).bandHeight !== undefined ? ` · band${Math.round((stageState as any).bandHeight as number)}m` : ""}${(stageState as any).frontRadius !== undefined ? ` · front${Math.round((stageState as any).frontRadius as number)}m${(stageState as any).frontPlace ? ` ${(stageState as any).frontPlace}` : ""}` : ""}${(stageState as any).auditLabel !== undefined ? ` · audit ${(stageState as any).auditLabel} · 消去 用途${(stageState as any).auditVanishedCounts?.[1] ?? 0} 高さ${(stageState as any).auditVanishedCounts?.[3] ?? 0} 詳細${(stageState as any).auditVanishedCounts?.[4] ?? 0}` : ""}${(stageState as any).lookLabel !== undefined ? ` · look ${(stageState as any).lookLabel}` : ""}${(stageState as any).dropElapsed !== undefined ? ` · drop ${((stageState as any).dropElapsed as number).toFixed(1)}s landed ${(stageState as any).dropLanded ?? 0}` : ""}${(stageState as any).corridorPhase !== undefined ? ` · corridor p${(stageState as any).corridorPhase} blockers ${(stageState as any).corridorBlockers ?? 0} hidden ${(stageState as any).corridorHidden ?? 0}` : ""}${(stageState as any).recordElapsed !== undefined ? ` · record ${((stageState as any).recordElapsed as number).toFixed(1)}s 完全${(stageState as any).recordCounts?.[0] ?? 0} 部分${(stageState as any).recordCounts?.[1] ?? 0} 詳細なし${(stageState as any).recordCounts?.[2] ?? 0}` : ""}${(stageState as any).floorsElapsed !== undefined ? ` · floors ${(stageState as any).floorsAxis ?? ""} ${((stageState as any).floorsElapsed as number).toFixed(1)}s lit ${(stageState as any).floorsLit ?? 0}` : ""}${(stageState as any).radiusElapsed !== undefined ? ` · radius ${((stageState as any).radiusElapsed as number).toFixed(1)}s lit ${(stageState as any).radiusLit ?? 0}` : ""}${(stageState as any).usageCategory !== undefined ? ` · usage ${(stageState as any).usageCategory} ${((stageState as any).usageElapsed as number).toFixed(1)}s lit ${(stageState as any).usageLit ?? 0}` : ""}${(stageState as any).ruCategory !== undefined ? ` · ru ${(stageState as any).ruCategory} ${((stageState as any).ruPhaseElapsed as number).toFixed(1)}s lit ${(stageState as any).ruLit ?? 0}` : ""}${(stageState as any).skylineThreshold !== undefined ? ` · skyline ${Math.round((stageState as any).skylineThreshold as number)}m lit ${(stageState as any).skylineLit ?? 0}` : ""}${(stageState as any).volumeLabel !== undefined ? ` · volume ${(stageState as any).volumeLabel} w${((stageState as any).volumeWeight as number).toFixed(2)} pop ${(stageState as any).volumePop ?? 0}` : ""}${(stageState as any).volumeClassLabel !== undefined ? ` · vclass ${(stageState as any).volumeClassLabel} pop ${(stageState as any).vclassPop ?? 0}` : ""}${(stageState as any).calendarKind !== undefined ? ` · calendar ${(stageState as any).calendarDate} ${(stageState as any).calendarKind} lit ${(stageState as any).calendarLit ?? 0}` : ""}`;
+    if (el) el.textContent = `probe ${probeSecs}s f${probeState.frames} ${stageStarted ? "run" : "wait"} · ${probeState.text}${(stageState as any).waterLevel !== undefined ? ` · w${((stageState as any).waterLevel as number).toFixed(1)}` : ""}${(stageState as any).bandHeight !== undefined ? ` · band${Math.round((stageState as any).bandHeight as number)}m` : ""}${(stageState as any).frontRadius !== undefined ? ` · front${Math.round((stageState as any).frontRadius as number)}m${(stageState as any).frontPlace ? ` ${(stageState as any).frontPlace}` : ""}` : ""}${(stageState as any).auditLabel !== undefined ? ` · audit ${(stageState as any).auditLabel} · 消去 用途${(stageState as any).auditVanishedCounts?.[1] ?? 0} 高さ${(stageState as any).auditVanishedCounts?.[3] ?? 0} 詳細${(stageState as any).auditVanishedCounts?.[4] ?? 0}` : ""}${(stageState as any).lookLabel !== undefined ? ` · look ${(stageState as any).lookLabel}` : ""}${(stageState as any).dropElapsed !== undefined ? ` · drop ${((stageState as any).dropElapsed as number).toFixed(1)}s landed ${(stageState as any).dropLanded ?? 0}` : ""}${(stageState as any).corridorPhase !== undefined ? ` · corridor p${(stageState as any).corridorPhase} blockers ${(stageState as any).corridorBlockers ?? 0} hidden ${(stageState as any).corridorHidden ?? 0}` : ""}${(stageState as any).recordElapsed !== undefined ? ` · record ${((stageState as any).recordElapsed as number).toFixed(1)}s 完全${(stageState as any).recordCounts?.[0] ?? 0} 部分${(stageState as any).recordCounts?.[1] ?? 0} 詳細なし${(stageState as any).recordCounts?.[2] ?? 0}` : ""}${(stageState as any).floorsElapsed !== undefined ? ` · floors ${(stageState as any).floorsAxis ?? ""} ${((stageState as any).floorsElapsed as number).toFixed(1)}s lit ${(stageState as any).floorsLit ?? 0}` : ""}${(stageState as any).radiusElapsed !== undefined ? ` · radius ${((stageState as any).radiusElapsed as number).toFixed(1)}s lit ${(stageState as any).radiusLit ?? 0}` : ""}${(stageState as any).usageCategory !== undefined ? ` · usage ${(stageState as any).usageCategory} ${((stageState as any).usageElapsed as number).toFixed(1)}s lit ${(stageState as any).usageLit ?? 0}` : ""}${(stageState as any).ruCategory !== undefined ? ` · ru ${(stageState as any).ruCategory} ${((stageState as any).ruPhaseElapsed as number).toFixed(1)}s lit ${(stageState as any).ruLit ?? 0}` : ""}${(stageState as any).skylineThreshold !== undefined ? ` · skyline ${Math.round((stageState as any).skylineThreshold as number)}m lit ${(stageState as any).skylineLit ?? 0}` : ""}${(stageState as any).volumeLabel !== undefined ? ` · volume ${(stageState as any).volumeLabel} w${((stageState as any).volumeWeight as number).toFixed(2)} pop ${(stageState as any).volumePop ?? 0}` : ""}${(stageState as any).volumeClassLabel !== undefined ? ` · vclass ${(stageState as any).volumeClassLabel} pop ${(stageState as any).vclassPop ?? 0}` : ""}${(stageState as any).calendarKind !== undefined ? ` · calendar ${(stageState as any).calendarDate} ${(stageState as any).calendarKind} lit ${(stageState as any).calendarLit ?? 0}` : ""}${(stageState as any).tochoKind !== undefined ? ` · tocho ${(stageState as any).tochoDate} ${(stageState as any).tochoKind} lit ${(stageState as any).tochoLit ?? 0}` : ""}`;
   };
   if (stage) {
     try { (view as any).on("postRender", probeHandler); } catch (error) { probeState.text = `on-err ${(error as any)?.name ?? "unknown"}`; }
@@ -1911,6 +1966,54 @@ async function main() {
           }
         }
       }
+      if (frame.tochoIndex !== undefined) {
+        // EXP-045: same per-frame pattern as the EXP-040 calendar
+        // tick above — resolve the day entry from the baked table
+        // (src/tochoCalendar.ts; the table is the piece's claim,
+        // the tick reads it, never re-derives it), reset the lit
+        // count when the day index changes BEFORE refresh()
+        // re-registers the new day's evaluations, re-evaluate
+        // feature styles, then publish the count the style
+        // evaluations actually produced and compose the caption
+        // readout. The caption always shows the advancing date;
+        // on a special day it names that day's REAL programme(s)
+        // and their published colours — as words — and the
+        // measured lit count; on a no-record day it says the
+        // diary carries no programme and the stratum stays dark,
+        // which is a statement about the record, never a claim
+        // that the real building is unlit (EXP-045.md). Every
+        // caption carries the standing subtitle naming the
+        // calendar and the rule. The caption is rewritten only
+        // when the composed text changes, and the probe repaints
+        // in the same tick (EXP-030 session-2 sync discipline).
+        const day045 = TOCHO_CALENDAR_2025_10[frame.tochoIndex];
+        if (frame.tochoIndex !== tochoIndexNow) {
+          tochoIndexNow = frame.tochoIndex;
+          tochoLitSet.clear();
+        }
+        tochoKindNow = day045?.kind;
+        (stageState as any).tochoIndex = frame.tochoIndex;
+        (stageState as any).tochoElapsed = frame.tochoElapsed;
+        (stageState as any).tochoDate = day045?.date;
+        (stageState as any).tochoKind = day045?.kind;
+        (stageState as any).tochoProgrammes = day045?.programmes?.map(pr => pr.name);
+        refresh();
+        (stageState as any).tochoLit = tochoLitSet.size;
+        if (day045) {
+          const dateLabel = `${TOCHO_CALENDAR_META.month}月${frame.tochoIndex + 1}日`;
+          const stateText = day045.kind === "special"
+            ? `${dateLabel} — 都庁第一本庁舎ライトアップ ${day045.programmes!.map(pr => `『${pr.name}』（${pr.colour}）`).join("・")} の日 · ${recipe.performance!.tochoCalendar!.towerThresholdM}m以上の塔層が灯る ${tochoLitSet.size}棟`
+            : `${dateLabel} — 特別ライトアップの記録がない日 · 塔層は灯らない`;
+          const captionText = `${recipe.title} / ${stateText} ／ 都庁舎ライトアップ暦 ${TOCHO_CALENDAR_META.year}年${TOCHO_CALENDAR_META.month}月 — 街は都庁が色づく日にだけ塔層が灯る`;
+          if (captionText !== tochoCaptionShown) {
+            tochoCaptionShown = captionText;
+            (stageState as any).caption = captionText;
+            const captionEl = document.getElementById("stage-caption");
+            if (captionEl) captionEl.textContent = captionText;
+            renderProbeText();
+          }
+        }
+      }
       if (frame.auditStep !== undefined) {
         // EXP-029: same per-frame pattern as water/band/front —
         // publish the audit step state, re-evaluate feature styles
@@ -1986,7 +2089,7 @@ async function main() {
       stop(); stageStarted = false; stageReady = true;
       Object.assign(stageState, { playing: false, shotIndex: 0, progress: 0 });
       document.getElementById("stage-caption")?.classList.remove("playing");
-      view.setCamera(camera); progress = -1; waterLevel = 0; bandLevel = 100000; frontRadius = -1; auditStepNow = 0; auditGoneThrough = 0; for (const s of auditClassSets) s.clear(); lookIndexNow = 0; lookBlendNow = 0; lookLabelShown = ""; dropElapsedNow = -1; dropCycleNow = 0; dropLandedSet.clear(); dropCaptionShown = ""; corridorPhaseNow = 0; corridorProgressNow = 0; corridorBlockerSet.clear(); corridorHiddenSet.clear(); corridorCaptionShown = ""; recordElapsedNow = -1; recordCycleNow = 0; for (const s of recordClassSets) s.clear(); recordCaptionShown = ""; floorsElapsedNow = -1; floorsCycleNow = 0; floorsAxisNow = "storeys"; floorsLitSet.clear(); floorsCaptionShown = ""; radiusElapsedNow = -1; radiusCenterNow = undefined; radiusLitSet.clear(); radiusEnteredMap.clear(); radiusCaptionShown = ""; usageIndexNow = -1; usageElapsedNow = -1; usageCategoryNow = undefined; usageLitSet.clear(); usageCaptionShown = ""; ruElapsedNow = -1; ruCenterNow = undefined; ruIndexNow = -1; ruPhaseElapsedNow = -1; ruCategoryNow = undefined; ruLitSet.clear(); ruEnteredMap.clear(); ruCaptionShown = ""; skylineIndexNow = -1; skylineElapsedNow = -1; skylineThresholdNow = undefined; skylineLitSet.clear(); skylineCaptionShown = ""; volumeWeightNow = undefined; volumeLabelNow = undefined; volumePopSet.clear(); volumeCaptionShown = ""; volumeClassCycleNow = undefined; volumeClassElapsedNow = 0; for (const s of volClassSets) s.clear(); for (const s of heightClassSets) s.clear(); vclassPopSet.clear(); volumeClassCaptionShown = ""; calendarIndexNow = -1; calendarKindNow = undefined; calendarLitSet.clear(); calendarCaptionShown = "";
+      view.setCamera(camera); progress = -1; waterLevel = 0; bandLevel = 100000; frontRadius = -1; auditStepNow = 0; auditGoneThrough = 0; for (const s of auditClassSets) s.clear(); lookIndexNow = 0; lookBlendNow = 0; lookLabelShown = ""; dropElapsedNow = -1; dropCycleNow = 0; dropLandedSet.clear(); dropCaptionShown = ""; corridorPhaseNow = 0; corridorProgressNow = 0; corridorBlockerSet.clear(); corridorHiddenSet.clear(); corridorCaptionShown = ""; recordElapsedNow = -1; recordCycleNow = 0; for (const s of recordClassSets) s.clear(); recordCaptionShown = ""; floorsElapsedNow = -1; floorsCycleNow = 0; floorsAxisNow = "storeys"; floorsLitSet.clear(); floorsCaptionShown = ""; radiusElapsedNow = -1; radiusCenterNow = undefined; radiusLitSet.clear(); radiusEnteredMap.clear(); radiusCaptionShown = ""; usageIndexNow = -1; usageElapsedNow = -1; usageCategoryNow = undefined; usageLitSet.clear(); usageCaptionShown = ""; ruElapsedNow = -1; ruCenterNow = undefined; ruIndexNow = -1; ruPhaseElapsedNow = -1; ruCategoryNow = undefined; ruLitSet.clear(); ruEnteredMap.clear(); ruCaptionShown = ""; skylineIndexNow = -1; skylineElapsedNow = -1; skylineThresholdNow = undefined; skylineLitSet.clear(); skylineCaptionShown = ""; volumeWeightNow = undefined; volumeLabelNow = undefined; volumePopSet.clear(); volumeCaptionShown = ""; volumeClassCycleNow = undefined; volumeClassElapsedNow = 0; for (const s of volClassSets) s.clear(); for (const s of heightClassSets) s.clear(); vclassPopSet.clear(); volumeClassCaptionShown = ""; calendarIndexNow = -1; calendarKindNow = undefined; calendarLitSet.clear(); calendarCaptionShown = ""; tochoIndexNow = -1; tochoKindNow = undefined; tochoLitSet.clear(); tochoCaptionShown = "";
       if (waterPlane) {
         waterPlaneLevel = 0;
         try { waterPlane.update({ geodetic: { height: WATER_GROUND_DATUM } } as any); }
