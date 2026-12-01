@@ -315,7 +315,7 @@ scene.cycles.use_denoising = True
 scene.render.resolution_x = int(argval("--width", "1920"))
 scene.render.resolution_y = int(argval("--height-px", "1080"))
 scene.render.fps = 24
-scene.frame_start = 1
+scene.frame_start = int(argval("--frame-start", "1"))
 scene.frame_end = N_FRAMES
 
 if argval("--device", "CPU") == "GPU":
