@@ -21,6 +21,21 @@ export function landingTimeSec(height: number, g = 9.8): number {
   return Math.sqrt((2 * height) / g);
 }
 
+// EXP-034: the counting clock. A building ignites secPerFloor
+// seconds per recorded floor — t = secPerFloor x storeysAboveGround.
+// Floors have no physical clock (nothing falls), so the honest
+// clock for the storeys axis is a uniform tick per floor: counting,
+// not falling. Pure, shared between viewer.ts and the tests, the
+// landingTimeSec pattern. The recipe's secPerFloor (0.2) was chosen
+// from the measured distribution (EXP-034.md): the near field's
+// maximum (42 floors) ignites at 8.4 s, isolated 0.8 s after the
+// 37-38-floor tower group, and the wide field's maximum (54
+// floors) at 10.8 s — inside the 12 s cycle, with the tail
+// non-empty in every second.
+export function storeysTimeSec(storeys: number, secPerFloor: number): number {
+  return storeys * secPerFloor;
+}
+
 // EXP-032: the sight corridor to Tokyo Station. The geometry is pure
 // and shared between viewer.ts (per-feature evaluation) and the
 // tests, the landingTimeSec pattern — no double implementation.
@@ -252,11 +267,30 @@ export function stageFrame(recipe: Recipe, elapsedSec: number) {
         recordCycle = Math.floor(elapsed / performance.record.cycleSec);
         recordElapsed = elapsed % performance.record.cycleSec;
       }
+      // EXP-034: the two-ruler clock. Pure functions of elapsed, the
+      // EXP-031 drop pattern: the loop is divided into cycles of
+      // cycleSec; floorsElapsed is the seconds since this cycle's
+      // start and floorsCycle counts the cycles. floorsAxis names
+      // the ruler the cycle reads by — even cycles read by recorded
+      // storeys ("storeys"), odd cycles re-read the same city by
+      // measured height ("height"). The ignition laws themselves
+      // live in the pure functions above (storeysTimeSec /
+      // landingTimeSec) and are applied per feature in viewer.ts.
+      // Recipes without performance.floors get undefined and the
+      // viewer never touches the floors state.
+      let floorsElapsed: number | undefined;
+      let floorsCycle: number | undefined;
+      let floorsAxis: string | undefined;
+      if (performance.floors) {
+        floorsCycle = Math.floor(elapsed / performance.floors.cycleSec);
+        floorsElapsed = elapsed % performance.floors.cycleSec;
+        floorsAxis = floorsCycle % 2 === 0 ? "storeys" : "height";
+      }
       // EXP-017: stage choreography is authoritative for lift too. The old
       // extra orbit (+1.2 deg/s) and distance breathing compounded with the
       // shot interpolation and pushed the camera into the lifted slab field,
       // so they are no longer applied during performances.
-      return { camera, shotIndex: i, progress: performance.progressCurve === "tide" ? 0.5 - 0.5 * Math.cos(2 * Math.PI * (elapsed / total)) : elapsed / total, waterLevel: performance.water ? waterLevelAt(performance.water, elapsed / total) : 0, sunDate, bandHeight, frontRadius, frontPlace, auditStep, auditGoneThrough, auditLabel, lookIndex, lookBlend, lookLabel, dropElapsed, dropCycle, corridorPhase, corridorProgress, recordElapsed, recordCycle, playing: !finished };
+      return { camera, shotIndex: i, progress: performance.progressCurve === "tide" ? 0.5 - 0.5 * Math.cos(2 * Math.PI * (elapsed / total)) : elapsed / total, waterLevel: performance.water ? waterLevelAt(performance.water, elapsed / total) : 0, sunDate, bandHeight, frontRadius, frontPlace, auditStep, auditGoneThrough, auditLabel, lookIndex, lookBlend, lookLabel, dropElapsed, dropCycle, corridorPhase, corridorProgress, recordElapsed, recordCycle, floorsElapsed, floorsCycle, floorsAxis, playing: !finished };
     }
     remaining -= shot.durationSec;
     from = to;

@@ -1,4 +1,4 @@
-import { stageFrame, landingTimeSec, sightLineFromCamera, corridorClass, recordClassOf } from "./stage";
+import { stageFrame, landingTimeSec, storeysTimeSec, sightLineFromCamera, corridorClass, recordClassOf } from "./stage";
 import ThreeView, { Color } from "@navaramap/three";
 import { DefaultPlugin, type DefaultDescriptions } from "@navaramap/three-default-plugin";
 import { getRecipe, getRecipeOrNull, RECIPES, PLACES, TIMES, MATERIALS, seededRank, effectiveCamera } from "./recipes";
@@ -87,6 +87,23 @@ async function main() {
   let recordCycleNow = 0;
   const recordClassSets: Array<Set<string>> = [new Set(), new Set(), new Set()];
   let recordCaptionShown = "";
+  // EXP-034: floors state. floorsElapsedNow is the seconds since
+  // the current cycle's start and floorsAxisNow the cycle's ruler
+  // ("storeys" on even cycles, "height" on odd cycles), published
+  // by the stage tick from stage.ts's pure functions, the drop
+  // pattern; floorsElapsedNow = -1 means no cycle is running, so
+  // nothing has ignited. floorsLitSet counts DISTINCT features
+  // that have ignited in the current cycle (EXP-029 truthful
+  // counting: keyed by gml id when present, else by centroid);
+  // the tick clears it when the cycle index changes, before
+  // refresh() re-registers the new cycle's ignitions.
+  // floorsCaptionShown tracks the caption text so the tick only
+  // rewrites the DOM when the composed readout actually changes.
+  let floorsElapsedNow = -1;
+  let floorsCycleNow = 0;
+  let floorsAxisNow = "storeys";
+  const floorsLitSet = new Set<string>();
+  let floorsCaptionShown = "";
   let waterPlane: any;
   let waterPlaneLevel = Number.NaN;
   let startedAt = 0;
@@ -532,6 +549,51 @@ async function main() {
         ? { color: new Color().setHex(0x8b98ab), emissive: new Color().setHex(0x000000), emissiveIntensity: 0, metalness: 0, roughness: 1, opacity: 0.4, show: true }
         : dark;
     }
+    if (recipe.performance?.floors) {
+      // EXP-034: the two rulers. One rule — buildings light in the
+      // order of their real recorded storeys; the next cycle
+      // re-reads the same city by real measured height. The stage
+      // tick publishes floorsElapsedNow / floorsAxisNow (stage.ts's
+      // pure functions) and refresh() re-evaluates this callback,
+      // exactly the EXP-031 drop pattern — this branch is the drop
+      // branch with the ignition law keyed on the cycle's axis:
+      // "storeys" cycles use stage.ts's storeysTimeSec (a uniform
+      // tick per floor — counting), "height" cycles reuse
+      // landingTimeSec (the EXP-031 fall). Encoding is EXP-031's
+      // verbatim: before ignition the dark base mass (0x141c2c);
+      // at the moment, a flashSec flash with the EXP-028/031 values
+      // (0xdde3ff x 1.8, selective bloom carries the halo); after
+      // that a steady warm emissive (0xffa64d x 0.7, just under the
+      // bloom threshold) for the rest of the cycle. A building
+      // whose value on the cycle's axis is unrecorded never ignites
+      // in that cycle — in storeys cycles that is the no-detail
+      // set (EXP-033's NONE buildings, including the district's
+      // tallest tower at 235.2 m, which then falls LAST in the
+      // height cycle); the caption says which axis is dark-blind.
+      // The record is read as recorded: a 202.3 m tower with one
+      // recorded floor ignites at 0.2 s in a storeys cycle — that
+      // is the data's honesty, not a bug (EXP-034.md).
+      // Truthful counting (EXP-029 pattern): a feature registers
+      // in floorsLitSet once its ignition moment has passed, keyed
+      // by gml id when present, else by centroid; the tick clears
+      // the set at each cycle boundary, before refresh.
+      const fl = recipe.performance.floors;
+      const axisValue = floorsAxisNow === "storeys" ? p?.["bldg:storeysAboveGround"] : p?.["bldg:measuredHeight"];
+      if (!finite(axisValue)) {
+        return { color: new Color().setHex(0x141c2c), emissive: new Color().setHex(0x000000), emissiveIntensity: 0, metalness: 0, roughness: 1, opacity: 1, show: true };
+      }
+      const igniteAt = floorsAxisNow === "storeys" ? storeysTimeSec(axisValue, fl.secPerFloor) : landingTimeSec(axisValue, fl.g);
+      if (floorsElapsedNow < igniteAt) {
+        return { color: new Color().setHex(0x141c2c), emissive: new Color().setHex(0x000000), emissiveIntensity: 0, metalness: 0, roughness: 1, opacity: 1, show: true };
+      }
+      const gmlId = p?.["gml:id"];
+      const key = typeof gmlId === "string" && gmlId ? `g:${gmlId}` : finite(p?._x) && finite(p?._y) ? `c:${p?._x},${p?._y}` : null;
+      if (key) floorsLitSet.add(key);
+      if (floorsElapsedNow - igniteAt <= fl.flashSec) {
+        return { color: new Color().setHex(0x141c2c), emissive: new Color().setHex(0xdde3ff), emissiveIntensity: 1.8, metalness: 0, roughness: 1, opacity: 1, show: true };
+      }
+      return { color: new Color().setHex(0x141c2c), emissive: new Color().setHex(0xffa64d), emissiveIntensity: 0.7, metalness: 0, roughness: 1, opacity: 1, show: true };
+    }
     if (recipe.performance?.looks) {
       // EXP-030: the looks cycle. One rule — the camera and the
       // instant are fixed; only the interpretation changes. This is
@@ -751,7 +813,7 @@ async function main() {
   let probeSecs = 0;
   const renderProbeText = () => {
     const el = document.getElementById("stage-probe");
-    if (el) el.textContent = `probe ${probeSecs}s f${probeState.frames} ${stageStarted ? "run" : "wait"} · ${probeState.text}${(stageState as any).waterLevel !== undefined ? ` · w${((stageState as any).waterLevel as number).toFixed(1)}` : ""}${(stageState as any).bandHeight !== undefined ? ` · band${Math.round((stageState as any).bandHeight as number)}m` : ""}${(stageState as any).frontRadius !== undefined ? ` · front${Math.round((stageState as any).frontRadius as number)}m${(stageState as any).frontPlace ? ` ${(stageState as any).frontPlace}` : ""}` : ""}${(stageState as any).auditLabel !== undefined ? ` · audit ${(stageState as any).auditLabel} · 消去 用途${(stageState as any).auditVanishedCounts?.[1] ?? 0} 高さ${(stageState as any).auditVanishedCounts?.[3] ?? 0} 詳細${(stageState as any).auditVanishedCounts?.[4] ?? 0}` : ""}${(stageState as any).lookLabel !== undefined ? ` · look ${(stageState as any).lookLabel}` : ""}${(stageState as any).dropElapsed !== undefined ? ` · drop ${((stageState as any).dropElapsed as number).toFixed(1)}s landed ${(stageState as any).dropLanded ?? 0}` : ""}${(stageState as any).corridorPhase !== undefined ? ` · corridor p${(stageState as any).corridorPhase} blockers ${(stageState as any).corridorBlockers ?? 0} hidden ${(stageState as any).corridorHidden ?? 0}` : ""}${(stageState as any).recordElapsed !== undefined ? ` · record ${((stageState as any).recordElapsed as number).toFixed(1)}s 完全${(stageState as any).recordCounts?.[0] ?? 0} 部分${(stageState as any).recordCounts?.[1] ?? 0} 詳細なし${(stageState as any).recordCounts?.[2] ?? 0}` : ""}`;
+    if (el) el.textContent = `probe ${probeSecs}s f${probeState.frames} ${stageStarted ? "run" : "wait"} · ${probeState.text}${(stageState as any).waterLevel !== undefined ? ` · w${((stageState as any).waterLevel as number).toFixed(1)}` : ""}${(stageState as any).bandHeight !== undefined ? ` · band${Math.round((stageState as any).bandHeight as number)}m` : ""}${(stageState as any).frontRadius !== undefined ? ` · front${Math.round((stageState as any).frontRadius as number)}m${(stageState as any).frontPlace ? ` ${(stageState as any).frontPlace}` : ""}` : ""}${(stageState as any).auditLabel !== undefined ? ` · audit ${(stageState as any).auditLabel} · 消去 用途${(stageState as any).auditVanishedCounts?.[1] ?? 0} 高さ${(stageState as any).auditVanishedCounts?.[3] ?? 0} 詳細${(stageState as any).auditVanishedCounts?.[4] ?? 0}` : ""}${(stageState as any).lookLabel !== undefined ? ` · look ${(stageState as any).lookLabel}` : ""}${(stageState as any).dropElapsed !== undefined ? ` · drop ${((stageState as any).dropElapsed as number).toFixed(1)}s landed ${(stageState as any).dropLanded ?? 0}` : ""}${(stageState as any).corridorPhase !== undefined ? ` · corridor p${(stageState as any).corridorPhase} blockers ${(stageState as any).corridorBlockers ?? 0} hidden ${(stageState as any).corridorHidden ?? 0}` : ""}${(stageState as any).recordElapsed !== undefined ? ` · record ${((stageState as any).recordElapsed as number).toFixed(1)}s 完全${(stageState as any).recordCounts?.[0] ?? 0} 部分${(stageState as any).recordCounts?.[1] ?? 0} 詳細なし${(stageState as any).recordCounts?.[2] ?? 0}` : ""}${(stageState as any).floorsElapsed !== undefined ? ` · floors ${(stageState as any).floorsAxis ?? ""} ${((stageState as any).floorsElapsed as number).toFixed(1)}s lit ${(stageState as any).floorsLit ?? 0}` : ""}`;
   };
   if (stage) {
     try { (view as any).on("postRender", probeHandler); } catch (error) { probeState.text = `on-err ${(error as any)?.name ?? "unknown"}`; }
@@ -923,6 +985,40 @@ async function main() {
           renderProbeText();
         }
       }
+      if (frame.floorsElapsed !== undefined) {
+        // EXP-034: same per-frame pattern as the drop tick —
+        // publish the floors clock and the cycle's ruler, reset the
+        // lit count at the cycle boundary BEFORE refresh()
+        // re-registers the new cycle's ignitions, re-evaluate
+        // feature styles, then publish the count the style
+        // evaluations actually produced and compose the caption
+        // readout (the ruler's name + elapsed seconds + lit count
+        // — the caption names the axis so the audience knows which
+        // ruler is blind to what). The caption is rewritten only
+        // when the composed text changes, and the probe repaints
+        // in the same tick (EXP-030 session-2 sync discipline).
+        floorsElapsedNow = frame.floorsElapsed;
+        floorsAxisNow = frame.floorsAxis ?? "storeys";
+        if (frame.floorsCycle !== undefined && frame.floorsCycle !== floorsCycleNow) {
+          floorsCycleNow = frame.floorsCycle;
+          floorsLitSet.clear();
+        }
+        (stageState as any).floorsElapsed = frame.floorsElapsed;
+        (stageState as any).floorsCycle = frame.floorsCycle;
+        (stageState as any).floorsAxis = frame.floorsAxis;
+        refresh();
+        (stageState as any).floorsLit = floorsLitSet.size;
+        const captionText = frame.floorsAxis === "height"
+          ? `${recipe.title} / 高さで読み直す ${frame.floorsElapsed.toFixed(1)}秒 · 点火 ${floorsLitSet.size}棟（高さ不明の棟は光らない）`
+          : `${recipe.title} / 階数で読む ${frame.floorsElapsed.toFixed(1)}秒 · 点火 ${floorsLitSet.size}棟（階数不明の棟は光らない）`;
+        if (captionText !== floorsCaptionShown) {
+          floorsCaptionShown = captionText;
+          (stageState as any).caption = captionText;
+          const captionEl = document.getElementById("stage-caption");
+          if (captionEl) captionEl.textContent = captionText;
+          renderProbeText();
+        }
+      }
       if (frame.auditStep !== undefined) {
         // EXP-029: same per-frame pattern as water/band/front —
         // publish the audit step state, re-evaluate feature styles
@@ -998,7 +1094,7 @@ async function main() {
       stop(); stageStarted = false; stageReady = true;
       Object.assign(stageState, { playing: false, shotIndex: 0, progress: 0 });
       document.getElementById("stage-caption")?.classList.remove("playing");
-      view.setCamera(camera); progress = -1; waterLevel = 0; bandLevel = 100000; frontRadius = -1; auditStepNow = 0; auditGoneThrough = 0; for (const s of auditClassSets) s.clear(); lookIndexNow = 0; lookBlendNow = 0; lookLabelShown = ""; dropElapsedNow = -1; dropCycleNow = 0; dropLandedSet.clear(); dropCaptionShown = ""; corridorPhaseNow = 0; corridorProgressNow = 0; corridorBlockerSet.clear(); corridorHiddenSet.clear(); corridorCaptionShown = ""; recordElapsedNow = -1; recordCycleNow = 0; for (const s of recordClassSets) s.clear(); recordCaptionShown = "";
+      view.setCamera(camera); progress = -1; waterLevel = 0; bandLevel = 100000; frontRadius = -1; auditStepNow = 0; auditGoneThrough = 0; for (const s of auditClassSets) s.clear(); lookIndexNow = 0; lookBlendNow = 0; lookLabelShown = ""; dropElapsedNow = -1; dropCycleNow = 0; dropLandedSet.clear(); dropCaptionShown = ""; corridorPhaseNow = 0; corridorProgressNow = 0; corridorBlockerSet.clear(); corridorHiddenSet.clear(); corridorCaptionShown = ""; recordElapsedNow = -1; recordCycleNow = 0; for (const s of recordClassSets) s.clear(); recordCaptionShown = ""; floorsElapsedNow = -1; floorsCycleNow = 0; floorsAxisNow = "storeys"; floorsLitSet.clear(); floorsCaptionShown = "";
       if (waterPlane) {
         waterPlaneLevel = 0;
         try { waterPlane.update({ geodetic: { height: WATER_GROUND_DATUM } } as any); }
