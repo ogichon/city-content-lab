@@ -280,6 +280,42 @@ export function ridgeExtrudeAt(elapsedSec: number, totalSec: number, riseAtSec: 
   return { extrude: 0, phase: "flat" };
 }
 
+// EXP-040: the calendar clock. One rule — the loop plays ONE
+// real month of Tokyo Skytree's lighting calendar in equal HARD
+// day cuts: day k owns [k x total/dayCount, (k+1) x total/dayCount)
+// of the loop, with no crossfade (days are discrete; a fade would
+// blur the calendar — the EXP-036 phase grammar). Returns the day
+// index within the month and the seconds since that day began.
+// Pure, shared between viewer.ts (via stageFrame) and the tests.
+export function calendarDayAt(elapsedSec: number, totalSec: number, dayCount: number): { index: number; dayElapsed: number } {
+  const t = ((elapsedSec % totalSec) + totalSec) % totalSec;
+  const daySec = totalSec / dayCount;
+  // 1e-9 epsilon on the day quotient: decimal boundaries like
+  // 3 x (24/31) land a hair below 3 in binary floating point;
+  // without it a day would start one tick late at its exact
+  // nominal second (the EXP-029 audit pattern).
+  const index = Math.min(dayCount - 1, Math.floor(t / daySec + 1e-9));
+  return { index, dayElapsed: Math.max(0, t - index * daySec) };
+}
+
+// EXP-040: one feature against the day's state. The separation is
+// STRUCTURAL ONLY (the EXP-030 lesson — zero hue difference): on a
+// 粋 (iki) day every building is lit, whatever its record; on a 雅
+// (miyabi) day only the real tower stratum is lit — a building
+// whose real bldg:measuredHeight is at or above the recipe's
+// threshold; a building with no measured height can never enter
+// the stratum, so it stays dark on 雅 days while lighting on 粋
+// days (the asymmetry is specified in EXP-040.md and is NOT
+// narrated in the captions). On any other day （幟 / a special
+// lighting) nothing lights: the calendar ordered a colour this
+// piece does not draw, and the city answers with darkness. Pure,
+// shared between viewer.ts and the tests.
+export function calendarLit(kind: string, height: unknown, thresholdM: number): boolean {
+  if (kind === "iki") return true;
+  if (kind === "miyabi") return typeof height === "number" && Number.isFinite(height) && height >= thresholdM;
+  return false;
+}
+
 // ?stage=<recipeId> is the sole autoplay convention. Each shot is a travel
 // from the preceding target (initially effectiveCamera) to base + overrides.
 export function stageFrame(recipe: Recipe, elapsedSec: number) {
@@ -535,11 +571,27 @@ export function stageFrame(recipe: Recipe, elapsedSec: number) {
         ridgeExtrude = ridge.extrude;
         ridgePhase = ridge.phase;
       }
+      // EXP-040: the calendar. calendarDayAt (above) is the single
+      // pure clock: calendarIndex is the current day's position in
+      // the baked month (src/lightingCalendar.ts) and
+      // calendarElapsed the seconds since that day began. The day
+      // ENTRY itself (date / kind / real name) is looked up by the
+      // viewer in the baked table — stage.ts stays table-free, the
+      // usagePhaseAt pattern (the clock here, the data with the
+      // consumer). Recipes without performance.calendar get
+      // undefined and the viewer never touches the calendar state.
+      let calendarIndex: number | undefined;
+      let calendarElapsed: number | undefined;
+      if (performance.calendar) {
+        const day = calendarDayAt(elapsed, total, performance.calendar.dayCount);
+        calendarIndex = day.index;
+        calendarElapsed = day.dayElapsed;
+      }
       // EXP-017: stage choreography is authoritative for lift too. The old
       // extra orbit (+1.2 deg/s) and distance breathing compounded with the
       // shot interpolation and pushed the camera into the lifted slab field,
       // so they are no longer applied during performances.
-      return { camera, shotIndex: i, progress: performance.progressCurve === "tide" ? 0.5 - 0.5 * Math.cos(2 * Math.PI * (elapsed / total)) : elapsed / total, waterLevel: performance.water ? waterLevelAt(performance.water, elapsed / total) : 0, sunDate, bandHeight, frontRadius, frontPlace, auditStep, auditGoneThrough, auditLabel, lookIndex, lookBlend, lookLabel, dropElapsed, dropCycle, corridorPhase, corridorProgress, recordElapsed, recordCycle, floorsElapsed, floorsCycle, floorsAxis, radiusCenter, radiusElapsed, usageIndex, usageElapsed, usageCategory, skylineIndex, skylineElapsed, skylineThreshold, volumeCycle, volumeWeight, volumeLabel, ridgeExtrude, ridgePhase, playing: !finished };
+      return { camera, shotIndex: i, progress: performance.progressCurve === "tide" ? 0.5 - 0.5 * Math.cos(2 * Math.PI * (elapsed / total)) : elapsed / total, waterLevel: performance.water ? waterLevelAt(performance.water, elapsed / total) : 0, sunDate, bandHeight, frontRadius, frontPlace, auditStep, auditGoneThrough, auditLabel, lookIndex, lookBlend, lookLabel, dropElapsed, dropCycle, corridorPhase, corridorProgress, recordElapsed, recordCycle, floorsElapsed, floorsCycle, floorsAxis, radiusCenter, radiusElapsed, usageIndex, usageElapsed, usageCategory, skylineIndex, skylineElapsed, skylineThreshold, volumeCycle, volumeWeight, volumeLabel, ridgeExtrude, ridgePhase, calendarIndex, calendarElapsed, playing: !finished };
     }
     remaining -= shot.durationSec;
     from = to;

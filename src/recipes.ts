@@ -298,6 +298,21 @@ export interface Recipe {
     // from fallAtSec. Existing recipes never set this, so their
     // behaviour is unchanged.
     volumeRidge?: { riseAtSec: number; riseSec: number; fallAtSec: number; fallSec: number };
+    // EXP-040 opt-in (viewer.ts / stage.ts). calendar is the real-
+    // calendar clock: the loop plays ONE real month of Tokyo
+    // Skytree's lighting calendar — the baked day table in
+    // src/lightingCalendar.ts (provenance fixed in its header) —
+    // in dayCount equal HARD day cuts (stage.ts's calendarDayAt,
+    // shared with the tests; no crossfade — days are discrete).
+    // The day's kind decides the portrait (stage.ts's calendarLit):
+    // 粋 days light every building, 雅 days light only the real
+    // tower stratum at/above towerThresholdM of measured height,
+    // and 幟 / special days light nothing — the caption names that
+    // day's real lighting instead. The lit colour is always the
+    // same porcelain; the calendar's own colours appear only as
+    // words in the caption, never as pixels. Existing recipes
+    // never set this, so their behaviour is unchanged.
+    calendar?: { dayCount: number; towerThresholdM: number };
     // EXP-029 opt-in (viewer.ts / stage.ts). audit is the vanishing
     // audit: over the stage loop, buildings whose PLATEAU record is
     // incomplete are flagged (amber) and then removed, in audit order.
@@ -724,6 +739,41 @@ export const RECIPES: Recipe[] = [
   // retained spike take. Design, measurement and CHECK
   // criteria: EXP-039.md.
   { id: "exp039-volume-ridge", experiment: "EXP-039", title: "体積の稜線 / 高さは体積だけが決める", place: "tokyo", time: "night", mode: "standard", cameraOverride: { lng: 139.7671, lat: 35.6812, distance: 7600, heading: 315, pitch: -45 }, performance: { loop: true, clouds: "off", voidGround: true, volumeRidge: { riseAtSec: 5, riseSec: 1.5, fallAtSec: 19, fallSec: 1.5 }, shots: [{ camera: { lng: 139.7671, lat: 35.6812, distance: 7600, heading: 315, pitch: -45 }, durationSec: 8, ease: "inout" }, { camera: { lng: 139.76742, lat: 35.68416, distance: 1700, heading: 315, pitch: -48 }, durationSec: 8, ease: "out" }, { camera: { lng: 139.7671, lat: 35.6812, distance: 7600, heading: 315, pitch: -45 }, durationSec: 8, ease: "out" }] }, seed: 42, codeVersion: CODE_VERSION },
+  // EXP-040: two colours only (theme-bank T1, see EXP-040.md).
+  // One rule — the city's colours are only the porcelain light
+  // and the dark mass; WHICH portrait the city takes each day,
+  // and on which days it goes dark, is decided by Tokyo Skytree's
+  // REAL lighting calendar. The baked month is October 2026
+  // (src/lightingCalendar.ts; provenance + method in its header):
+  // 粋 10 days / 雅 8 days / other 13 days （幟 9 + specials 4 =
+  // 12.9% special) — the nearest month satisfying the design's
+  // pre-registered selection rule (Dec / Nov / Sep 2026 were
+  // evaluated and fail it; the table is in EXP-040.md). The 24 s
+  // loop plays the month in hard day cuts (24/31 = 0.77 s per
+  // day, stage.ts's calendarDayAt — no crossfade: days are
+  // discrete). 粋 days: every building lit porcelain (the
+  // EXP-029 survivor lift, 0xbfc9d9 x 0.75) and the Imperial
+  // Palace void reads as a dark hole in the lit sea. 雅 days:
+  // only the real >=100 m tower stratum lights (same porcelain —
+  // structural separation, zero hue difference; the stratum is
+  // 157 buildings in the <=3000 m census field, 112 within
+  // 2000 m). 幟 and special days: the city is fully dark and the
+  // caption names that day's REAL lighting (ピンクリボン on
+  // Oct 1, ソラカラちゃん on Oct 28, the two Halloween designs
+  // on Oct 29/31, 幟 on the nine Nobori days) — nothing is faked
+  // or recoloured, and the calendar's colours appear only as
+  // words. Buildings ARE drawn (unlike EXP-039): this piece
+  // lights the real buildings; non-lit buildings are the dark
+  // mass 0x141c2c (the EXP-031 value). The framing is EXP-036's
+  // frozen wide VERBATIM (2000 m / 315 deg / -48 deg in the
+  // cameraOverride AND all three shots — the state comparison is
+  // the content, so the camera never moves, the EXP-030/036
+  // freeze contract). The ground stays the photo (no voidGround):
+  // on dark days the photo ground's after-image is what the
+  // "extinguished city" reading stands or falls on — CHECK
+  // criterion (iii) in EXP-040.md judges exactly that. Night,
+  // clouds off.
+  { id: "exp040-two-colours", experiment: "EXP-040", title: "二色だけ（試作）/ 色は磁器と闇の2色だけ、切替は実在のライトアップ暦", place: "tokyo", time: "night", mode: "standard", cameraOverride: { lng: 139.7671, lat: 35.6812, distance: 2000, heading: 315, pitch: -48 }, performance: { loop: true, clouds: "off", calendar: { dayCount: 31, towerThresholdM: 100 }, shots: [{ camera: { lng: 139.7671, lat: 35.6812, distance: 2000, heading: 315, pitch: -48 }, durationSec: 8, ease: "inout" }, { camera: { lng: 139.7671, lat: 35.6812, distance: 2000, heading: 315, pitch: -48 }, durationSec: 8, ease: "inout" }, { camera: { lng: 139.7671, lat: 35.6812, distance: 2000, heading: 315, pitch: -48 }, durationSec: 8, ease: "inout" }] }, seed: 42, codeVersion: CODE_VERSION },
   { id: "exp021-breath-core", experiment: "EXP-021", title: "BREATHING CITY（試作）/ 街は自分の時間で呼吸する", place: "tokyo", time: "sunset", mode: "growth", growthOrder: "center-out", cameraOverride: { lng: 139.7585, lat: 35.6858, distance: 2100, heading: 320, pitch: -52 }, performance: { loop: true, progressCurve: "tide", shots: [{ camera: { lng: 139.7585, lat: 35.6858, distance: 2100, heading: 320, pitch: -52 }, durationSec: 24, ease: "inout" }, { camera: { lng: 139.7585, lat: 35.6858, distance: 1300, heading: 285, pitch: -38 }, durationSec: 24, ease: "inout" }] }, seed: 42, codeVersion: CODE_VERSION },
   { id: "exp021-breath-nocloud", experiment: "EXP-021", title: "BREATHING CITY（雲なし診断）/ 街は自分の時間で呼吸する", place: "tokyo", time: "sunset", mode: "growth", growthOrder: "center-out", cameraOverride: { lng: 139.7585, lat: 35.6858, distance: 2100, heading: 320, pitch: -52 }, performance: { loop: true, progressCurve: "tide", clouds: "off", shots: [{ camera: { lng: 139.7585, lat: 35.6858, distance: 2100, heading: 320, pitch: -52 }, durationSec: 24, ease: "inout" }, { camera: { lng: 139.7585, lat: 35.6858, distance: 1300, heading: 285, pitch: -38 }, durationSec: 24, ease: "inout" }] }, seed: 42, codeVersion: CODE_VERSION },
   { id: "exp003-porcelain", experiment: "EXP-003", title: "MATERIAL TOKYO / 陶器", place: "tokyo", time: "sunset", mode: "material", group: "controlled", material: "porcelain", seed: 1, codeVersion: CODE_VERSION },
