@@ -1,5 +1,5 @@
 import { defineConfig } from "vite";
-import { copyFileSync, cpSync, existsSync } from "node:fs";
+import { copyFileSync, cpSync, existsSync, mkdirSync } from "node:fs";
 import { resolve } from "node:path";
 
 // @navaramap/three ships runtime wasm assets next to its dist JS and
@@ -16,6 +16,10 @@ const RUNTIME_ASSET_DIRS = ["cloud", "noise", "water"];
 const copyRuntimeAssets = {
   name: "copy-navara-runtime-assets",
   closeBundle() {
+    // closeBundle can run before vite has created the output dir
+    // (rolldown-vite ordering race) — create dist/assets ourselves,
+    // otherwise copyFileSync fails with ENOENT on the destination.
+    mkdirSync(resolve("dist/assets"), { recursive: true });
     for (const name of RUNTIME_ASSETS) {
       const src = resolve("node_modules/@navaramap/three/dist/assets", name);
       if (existsSync(src)) {
