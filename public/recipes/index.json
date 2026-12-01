@@ -765,6 +765,102 @@
       "codeVersion": "0.1.0"
     },
     {
+      "id": "exp048-front-ring",
+      "experiment": "EXP-048",
+      "title": "前線の輪 / 光は一瞬、音は遅れる — 輪は音の前線そのもの",
+      "place": "tokyo",
+      "time": "night",
+      "mode": "standard",
+      "cameraOverride": {
+        "lng": 139.7671,
+        "lat": 35.6812,
+        "distance": 2100,
+        "heading": 314,
+        "pitch": -47
+      },
+      "performance": {
+        "loop": true,
+        "clouds": "off",
+        "front": {
+          "speed": 343,
+          "flashSec": 0.45,
+          "cycleSec": 12,
+          "places": [
+            {
+              "at": 0,
+              "label": "東京駅"
+            },
+            {
+              "at": 300,
+              "label": "丸の内・大手町"
+            },
+            {
+              "at": 650,
+              "label": "皇居外苑・京橋"
+            },
+            {
+              "at": 950,
+              "label": "日本橋・銀座"
+            },
+            {
+              "at": 1400,
+              "label": "神田・日比谷"
+            },
+            {
+              "at": 2000,
+              "label": "築地・虎ノ門"
+            },
+            {
+              "at": 2600,
+              "label": "秋葉原・月島"
+            }
+          ]
+        },
+        "frontRing": {
+          "bandWidth": 60,
+          "height": 15,
+          "bandScale": 0.04
+        },
+        "shots": [
+          {
+            "camera": {
+              "lng": 139.776,
+              "lat": 35.6735,
+              "distance": 2800,
+              "heading": 130,
+              "pitch": -46
+            },
+            "durationSec": 8,
+            "ease": "inout"
+          },
+          {
+            "camera": {
+              "lng": 139.7671,
+              "lat": 35.6812,
+              "distance": 1650,
+              "heading": 322,
+              "pitch": -48
+            },
+            "durationSec": 8,
+            "ease": "inout"
+          },
+          {
+            "camera": {
+              "lng": 139.776,
+              "lat": 35.6735,
+              "distance": 2800,
+              "heading": 130,
+              "pitch": -46
+            },
+            "durationSec": 8,
+            "ease": "out"
+          }
+        ]
+      },
+      "seed": 42,
+      "codeVersion": "0.1.0"
+    },
+    {
       "id": "exp029-vanishing",
       "experiment": "EXP-029",
       "title": "消える棟（試作）/ データが欠けたものだけが消える",
