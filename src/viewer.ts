@@ -382,6 +382,25 @@ async function main() {
   const plugin = new DefaultPlugin(); view.addPlugin(plugin);
   status("WASM初期化中…"); await view.init();
   (window as any).__view = view;
+  if (recipe.performance?.shadowDiag) {
+    // D1 diagnostic (EXP-026 appendix): enable the SDK's shadow map
+    // debug viewers (ThreeView.shadowMapViewersEnabled, dist
+    // index.d.ts:11422-11426 — a plain boolean property on the view).
+    // When on (and the renderer's shadowMap is enabled — this view is
+    // constructed with shadow: true), the SDK draws one 100x100
+    // thumbnail per CSM cascade in a vertical stack at the left edge
+    // (positions (0, 100*i)), inside the canvas, so a screenshot shows
+    // the cascade depth maps themselves. The getter is read back and
+    // published so the stage probe / window.__stage prove the setter
+    // took effect; the 1 s interval below additionally surfaces the
+    // live viewer count. Diagnostic only — no other recipe sets the
+    // flag, and nothing here touches the colour or shadow passes.
+    (stageState as any).shadowDiag = true;
+    try {
+      (view as any).shadowMapViewersEnabled = true;
+      (stageState as any).shadowViewersEnabled = !!(view as any).shadowMapViewersEnabled;
+    } catch (error) { console.warn("shadow map viewers unavailable", error); }
+  }
   const scene = plugin.addDefaultPhotorealScene();
   if (recipe.performance?.sunFix) {
     // EXP-023 round 3, fix 1 (diagnostic opt-in): with applyColor left at
@@ -1492,7 +1511,7 @@ async function main() {
   let probeSecs = 0;
   const renderProbeText = () => {
     const el = document.getElementById("stage-probe");
-    if (el) el.textContent = `probe ${probeSecs}s f${probeState.frames} ${stageStarted ? "run" : "wait"} · ${probeState.text}${(stageState as any).waterLevel !== undefined ? ` · w${((stageState as any).waterLevel as number).toFixed(1)}` : ""}${(stageState as any).bandHeight !== undefined ? ` · band${Math.round((stageState as any).bandHeight as number)}m` : ""}${(stageState as any).frontRadius !== undefined ? ` · front${Math.round((stageState as any).frontRadius as number)}m${(stageState as any).frontPlace ? ` ${(stageState as any).frontPlace}` : ""}` : ""}${(stageState as any).auditLabel !== undefined ? ` · audit ${(stageState as any).auditLabel} · 消去 用途${(stageState as any).auditVanishedCounts?.[1] ?? 0} 高さ${(stageState as any).auditVanishedCounts?.[3] ?? 0} 詳細${(stageState as any).auditVanishedCounts?.[4] ?? 0}` : ""}${(stageState as any).lookLabel !== undefined ? ` · look ${(stageState as any).lookLabel}` : ""}${(stageState as any).dropElapsed !== undefined ? ` · drop ${((stageState as any).dropElapsed as number).toFixed(1)}s landed ${(stageState as any).dropLanded ?? 0}` : ""}${(stageState as any).corridorPhase !== undefined ? ` · corridor p${(stageState as any).corridorPhase} blockers ${(stageState as any).corridorBlockers ?? 0} hidden ${(stageState as any).corridorHidden ?? 0}` : ""}${(stageState as any).recordElapsed !== undefined ? ` · record ${((stageState as any).recordElapsed as number).toFixed(1)}s 完全${(stageState as any).recordCounts?.[0] ?? 0} 部分${(stageState as any).recordCounts?.[1] ?? 0} 詳細なし${(stageState as any).recordCounts?.[2] ?? 0}` : ""}${(stageState as any).floorsElapsed !== undefined ? ` · floors ${(stageState as any).floorsAxis ?? ""} ${((stageState as any).floorsElapsed as number).toFixed(1)}s lit ${(stageState as any).floorsLit ?? 0}` : ""}${(stageState as any).radiusElapsed !== undefined ? ` · radius ${((stageState as any).radiusElapsed as number).toFixed(1)}s lit ${(stageState as any).radiusLit ?? 0}` : ""}${(stageState as any).usageCategory !== undefined ? ` · usage ${(stageState as any).usageCategory} ${((stageState as any).usageElapsed as number).toFixed(1)}s lit ${(stageState as any).usageLit ?? 0}` : ""}${(stageState as any).ruCategory !== undefined ? ` · ru ${(stageState as any).ruCategory} ${((stageState as any).ruPhaseElapsed as number).toFixed(1)}s lit ${(stageState as any).ruLit ?? 0}` : ""}${(stageState as any).skylineThreshold !== undefined ? ` · skyline ${Math.round((stageState as any).skylineThreshold as number)}m lit ${(stageState as any).skylineLit ?? 0}` : ""}${(stageState as any).volumeLabel !== undefined ? ` · volume ${(stageState as any).volumeLabel} w${((stageState as any).volumeWeight as number).toFixed(2)} pop ${(stageState as any).volumePop ?? 0}` : ""}${(stageState as any).volumeClassLabel !== undefined ? ` · vclass ${(stageState as any).volumeClassLabel} pop ${(stageState as any).vclassPop ?? 0}` : ""}${(stageState as any).calendarKind !== undefined ? ` · calendar ${(stageState as any).calendarDate} ${(stageState as any).calendarKind} lit ${(stageState as any).calendarLit ?? 0}` : ""}${(stageState as any).tochoKind !== undefined ? ` · tocho ${(stageState as any).tochoDate} ${(stageState as any).tochoKind} lit ${(stageState as any).tochoLit ?? 0}` : ""}`;
+    if (el) el.textContent = `probe ${probeSecs}s f${probeState.frames} ${stageStarted ? "run" : "wait"} · ${probeState.text}${(stageState as any).waterLevel !== undefined ? ` · w${((stageState as any).waterLevel as number).toFixed(1)}` : ""}${(stageState as any).bandHeight !== undefined ? ` · band${Math.round((stageState as any).bandHeight as number)}m` : ""}${(stageState as any).frontRadius !== undefined ? ` · front${Math.round((stageState as any).frontRadius as number)}m${(stageState as any).frontPlace ? ` ${(stageState as any).frontPlace}` : ""}` : ""}${(stageState as any).auditLabel !== undefined ? ` · audit ${(stageState as any).auditLabel} · 消去 用途${(stageState as any).auditVanishedCounts?.[1] ?? 0} 高さ${(stageState as any).auditVanishedCounts?.[3] ?? 0} 詳細${(stageState as any).auditVanishedCounts?.[4] ?? 0}` : ""}${(stageState as any).lookLabel !== undefined ? ` · look ${(stageState as any).lookLabel}` : ""}${(stageState as any).dropElapsed !== undefined ? ` · drop ${((stageState as any).dropElapsed as number).toFixed(1)}s landed ${(stageState as any).dropLanded ?? 0}` : ""}${(stageState as any).corridorPhase !== undefined ? ` · corridor p${(stageState as any).corridorPhase} blockers ${(stageState as any).corridorBlockers ?? 0} hidden ${(stageState as any).corridorHidden ?? 0}` : ""}${(stageState as any).recordElapsed !== undefined ? ` · record ${((stageState as any).recordElapsed as number).toFixed(1)}s 完全${(stageState as any).recordCounts?.[0] ?? 0} 部分${(stageState as any).recordCounts?.[1] ?? 0} 詳細なし${(stageState as any).recordCounts?.[2] ?? 0}` : ""}${(stageState as any).floorsElapsed !== undefined ? ` · floors ${(stageState as any).floorsAxis ?? ""} ${((stageState as any).floorsElapsed as number).toFixed(1)}s lit ${(stageState as any).floorsLit ?? 0}` : ""}${(stageState as any).radiusElapsed !== undefined ? ` · radius ${((stageState as any).radiusElapsed as number).toFixed(1)}s lit ${(stageState as any).radiusLit ?? 0}` : ""}${(stageState as any).usageCategory !== undefined ? ` · usage ${(stageState as any).usageCategory} ${((stageState as any).usageElapsed as number).toFixed(1)}s lit ${(stageState as any).usageLit ?? 0}` : ""}${(stageState as any).ruCategory !== undefined ? ` · ru ${(stageState as any).ruCategory} ${((stageState as any).ruPhaseElapsed as number).toFixed(1)}s lit ${(stageState as any).ruLit ?? 0}` : ""}${(stageState as any).skylineThreshold !== undefined ? ` · skyline ${Math.round((stageState as any).skylineThreshold as number)}m lit ${(stageState as any).skylineLit ?? 0}` : ""}${(stageState as any).volumeLabel !== undefined ? ` · volume ${(stageState as any).volumeLabel} w${((stageState as any).volumeWeight as number).toFixed(2)} pop ${(stageState as any).volumePop ?? 0}` : ""}${(stageState as any).volumeClassLabel !== undefined ? ` · vclass ${(stageState as any).volumeClassLabel} pop ${(stageState as any).vclassPop ?? 0}` : ""}${(stageState as any).calendarKind !== undefined ? ` · calendar ${(stageState as any).calendarDate} ${(stageState as any).calendarKind} lit ${(stageState as any).calendarLit ?? 0}` : ""}${(stageState as any).tochoKind !== undefined ? ` · tocho ${(stageState as any).tochoDate} ${(stageState as any).tochoKind} lit ${(stageState as any).tochoLit ?? 0}` : ""}${(stageState as any).shadowDiag ? ` · shadowdiag viewers ${(stageState as any).shadowViewerCount ?? "?"} enabled ${(stageState as any).shadowViewersEnabled ? "on" : "off"}` : ""}`;
   };
   if (stage) {
     try { (view as any).on("postRender", probeHandler); } catch (error) { probeState.text = `on-err ${(error as any)?.name ?? "unknown"}`; }
@@ -1506,6 +1525,20 @@ async function main() {
       // showed wait at 26s), so the watchdog now counts this interval's own
       // ticks — the heartbeat that provably runs.
       if (!stageStarted && probeSecs >= 5) beginStage();
+      if (recipe.performance?.shadowDiag) {
+        // D1 diagnostic: refresh the shadow-viewer readback each second
+        // and surface the live cascade-viewer count. The count reads
+        // the SDK's internal viewers array (view.shadowMapViewers —
+        // not part of the public .d.ts surface), so it is read
+        // defensively: if a future bundle renames the internal, the
+        // field simply stays undefined and the on-screen thumbnails
+        // remain the primary evidence (see EXP-026.md appendix).
+        try {
+          (stageState as any).shadowViewersEnabled = !!(view as any).shadowMapViewersEnabled;
+          const viewers = (view as any).shadowMapViewers?.viewers;
+          if (Array.isArray(viewers)) (stageState as any).shadowViewerCount = viewers.length;
+        } catch (error) { /* diagnostic readback only; never break the probe */ }
+      }
       renderProbeText();
     }, 1000);
   }

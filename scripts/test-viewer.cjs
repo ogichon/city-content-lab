@@ -68,7 +68,7 @@ const stageCode = stripTypeScriptTypes(read('src/stage.ts')).replace(/^import .*
 const recipeCode = stripTypeScriptTypes(recipes).replaceAll('export ', '');
 const timeline = vm.runInNewContext(recipeCode + '\n' + stageCode + '\n({stageFrame, RECIPES, PLACES});');
 const performances = timeline.RECIPES.filter(r => r.performance);
-assert.equal(performances.length, 35);
+assert.equal(performances.length, 36);
 for (const recipe of performances.filter(r => r.performance.progressCurve !== 'tide' && !r.performance.water)) {
   assert.equal(recipe.performance.shots.length, 3);
   const total = recipe.performance.shots.reduce((n, shot) => {
@@ -1742,3 +1742,51 @@ assert.ok(viewer.includes('performance.looks.structural'), 'viewer resolves stru
 assert.ok(viewer.includes('def.stratum && finite(height) && height >= def.stratum.thresholdM'), 'stratum resolved per feature on real measured height');
 assert.ok(viewer.includes('frame.lookLine'), 'caption composes the structural definition');
 console.log('PASS: EXP-047 structural looks (set pinned, no-hue audit, >=2-axis separation per adjacent pair, freeze contract, lookLine published, EXP-030 untouched)');
+
+// D1 contract (EXP-026 appendix): the shadow-blocker diagnostic is
+// NOT a piece. exp026-shadow-diag is a verbatim clone of
+// exp026-shadow-only (same field, sun, sweep, invisibility) plus
+// performance.shadowDiag — a viewer-side-only flag that enables the
+// SDK's shadow map debug viewers so a real-Chrome session can
+// discriminate the EXP-026 blocker (building depth in the cascade
+// maps => receive-side; empty maps => caster-side). stage.ts never
+// reads the flag, so the stage timeline must be identical to the
+// original piece's, and no other recipe may set it.
+const exp026orig = performances.find(r => r.id === 'exp026-shadow-only');
+const exp026diag = performances.find(r => r.id === 'exp026-shadow-diag');
+assert.ok(exp026orig, 'exp026-shadow-only performance exists');
+assert.ok(exp026diag, 'exp026-shadow-diag performance exists');
+assert.ok(exp026diag.title.includes('診断用'), 'the diagnostic is labelled as a diagnostic in its title');
+// Clone fidelity: everything except id/title/shadowDiag is the
+// original's, field for field.
+for (const field of ['experiment', 'place', 'time', 'mode', 'seed']) assert.deepEqual(exp026diag[field], exp026orig[field], `diag clone keeps ${field}`);
+assert.deepEqual(JSON.parse(JSON.stringify(exp026diag.cameraOverride)), JSON.parse(JSON.stringify(exp026orig.cameraOverride)), 'diag clone keeps cameraOverride');
+const diagPerf = JSON.parse(JSON.stringify(exp026diag.performance));
+assert.equal(diagPerf.shadowDiag, true, 'diag sets shadowDiag');
+delete diagPerf.shadowDiag;
+assert.deepEqual(diagPerf, JSON.parse(JSON.stringify(exp026orig.performance)), 'diag performance = original performance + shadowDiag, nothing else');
+// Isolation: exactly one recipe in the whole set carries the flag,
+// and the original piece does not.
+assert.deepEqual(JSON.parse(JSON.stringify(timeline.RECIPES.filter(r => r.performance?.shadowDiag).map(r => r.id))), ['exp026-shadow-diag'], 'shadowDiag is set on the diagnostic recipe alone');
+assert.equal(exp026orig.performance.shadowDiag, undefined, 'exp026-shadow-only does not set shadowDiag');
+// Timeline parity: the flag is viewer-side only, so stageFrame
+// output (camera, sun sweep, shot, progress) is identical.
+for (const t of [0, 3.7, 8, 12, 19.3, 24, 31.5]) {
+  const a = timeline.stageFrame(exp026orig, t);
+  const b = timeline.stageFrame(exp026diag, t);
+  assert.deepEqual(JSON.parse(JSON.stringify(b.camera)), JSON.parse(JSON.stringify(a.camera)), `diag camera identical at ${t}s`);
+  assert.equal(b.sunDate, a.sunDate, `diag sunDate identical at ${t}s`);
+  assert.equal(b.shotIndex, a.shotIndex, `diag shotIndex identical at ${t}s`);
+  assert.equal(b.progress, a.progress, `diag progress identical at ${t}s`);
+}
+// Viewer wiring: the SDK viewers are enabled only under the flag
+// (the guard precedes the assignment), the readback and the live
+// viewer count are published to the stage state, and the probe
+// line carries the shadowdiag segment.
+assert.ok(viewer.includes('recipe.performance?.shadowDiag'), 'viewer guards the diagnostic wiring on the flag');
+assert.ok(viewer.includes('shadowMapViewersEnabled = true'), 'viewer enables the SDK shadow map viewers');
+assert.ok(viewer.indexOf('recipe.performance?.shadowDiag') < viewer.indexOf('shadowMapViewersEnabled = true'), 'the flag guard precedes the enabling assignment');
+assert.ok(viewer.includes('shadowViewersEnabled'), 'viewer publishes the enabled readback');
+assert.ok(viewer.includes('shadowViewerCount'), 'viewer publishes the live cascade viewer count');
+assert.ok(viewer.includes('shadowdiag viewers'), 'probe line carries the shadowdiag segment');
+console.log('PASS: D1 shadow diagnostic (verbatim clone + shadowDiag only, flag isolated to one recipe, timeline identical to exp026-shadow-only, viewer wiring guarded)');
