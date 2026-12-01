@@ -33,6 +33,16 @@ async function main() {
   let auditStepNow = 0;
   let auditGoneThrough = 0;
   const auditClassSets: Array<Set<string>> = [new Set(), new Set(), new Set(), new Set(), new Set()];
+  // EXP-030: look state. lookIndexNow is the current look's index in
+  // the recipe's cycle, lookBlendNow the crossfade factor toward the
+  // next look (0 = pure current look, 1 = fully the next). Both are
+  // published by the stage tick from stage.ts's pure functions, the
+  // same pattern as bandLevel / frontRadius / the audit state.
+  // lookLabelShown tracks the caption's current text so the tick only
+  // rewrites the DOM when the dominant interpretation changes.
+  let lookIndexNow = 0;
+  let lookBlendNow = 0;
+  let lookLabelShown = "";
   let waterPlane: any;
   let waterPlaneLevel = Number.NaN;
   let startedAt = 0;
@@ -318,6 +328,37 @@ async function main() {
       }
       return { color: new Color().setHex(0x141c2c), emissive: new Color().setHex(0x000000), emissiveIntensity: 0, metalness: 0, roughness: 1, opacity: 1, show: true };
     }
+    if (recipe.performance?.looks) {
+      // EXP-030: the looks cycle. One rule — the camera and the
+      // instant are fixed; only the interpretation changes. This is
+      // the EXP-003 material branch generalised over time: the stage
+      // tick publishes lookIndexNow / lookBlendNow (pure functions of
+      // elapsed, computed in stage.ts) and refresh() re-evaluates this
+      // callback, exactly the EXP-022 water / EXP-027 band pattern.
+      // The per-feature values interpolate between the two adjacent
+      // MATERIALS entries — colour and emissive through the same
+      // height-graded mix() the static material branch uses (each
+      // material is first graded by the building's real height, then
+      // the two graded results are crossfaded), emissiveIntensity /
+      // metalness / roughness / opacity linearly. The values are the
+      // EXP-003 definitions verbatim; nothing is re-paletted here.
+      const cycle = recipe.performance.looks.cycle;
+      const matA = MATERIALS[cycle[lookIndexNow % cycle.length]];
+      const matB = MATERIALS[cycle[(lookIndexNow + 1) % cycle.length]];
+      const height = p?.["bldg:measuredHeight"];
+      const t = finite(height) ? clamp(height / 240) : 0;
+      const blend = lookBlendNow;
+      const lerp = (a: number, b: number) => a + (b - a) * blend;
+      return {
+        color: new Color().setHex(mix(mix(...matA.color, t), mix(...matB.color, t), blend)),
+        emissive: new Color().setHex(mix(mix(...matA.emissive, t), mix(...matB.emissive, t), blend)),
+        emissiveIntensity: lerp(matA.emissiveIntensity, matB.emissiveIntensity),
+        metalness: lerp(matA.metalness, matB.metalness),
+        roughness: lerp(matA.roughness, matB.roughness),
+        opacity: lerp(matA.opacity, matB.opacity),
+        show: true,
+      };
+    }
     if (recipe.performance?.water) {
       // EXP-022: one porcelain material for every building; a building whose
       // measured height is at or below the current water level reads as
@@ -365,6 +406,11 @@ async function main() {
       metalness: recipe.mode === "material" && recipe.material ? MATERIALS[recipe.material].metalness : 0,
       roughness: recipe.mode === "material" && recipe.material ? MATERIALS[recipe.material].roughness : 1,
       ...(recipe.mode === "material" && recipe.material && MATERIALS[recipe.material].opacity < 1 ? { transparent: true } : {}),
+      // EXP-030 opt-in: a looks performance crossfades through
+      // materials with opacity < 1 (ice 0.82, crystal 0.95), so its
+      // layers need the same transparent treatment the EXP-003
+      // translucent materials get above. Only looks recipes set this.
+      ...(recipe.performance?.looks ? { transparent: true } : {}),
       // EXP-026 opt-in: pure shadow casters. castShadow turns on the tile
       // meshes' shadow casting (the SDK applies the layer model's
       // castShadow to every tile mesh; CCL never set it, so buildings
@@ -481,7 +527,7 @@ async function main() {
       // ticks — the heartbeat that provably runs.
       if (!stageStarted && probeSecs >= 5) beginStage();
       const el = document.getElementById("stage-probe");
-      if (el) el.textContent = `probe ${probeSecs}s f${probeState.frames} ${stageStarted ? "run" : "wait"} · ${probeState.text}${(stageState as any).waterLevel !== undefined ? ` · w${((stageState as any).waterLevel as number).toFixed(1)}` : ""}${(stageState as any).bandHeight !== undefined ? ` · band${Math.round((stageState as any).bandHeight as number)}m` : ""}${(stageState as any).frontRadius !== undefined ? ` · front${Math.round((stageState as any).frontRadius as number)}m${(stageState as any).frontPlace ? ` ${(stageState as any).frontPlace}` : ""}` : ""}${(stageState as any).auditLabel !== undefined ? ` · audit ${(stageState as any).auditLabel} · 消去 用途${(stageState as any).auditVanishedCounts?.[1] ?? 0} 高さ${(stageState as any).auditVanishedCounts?.[3] ?? 0} 詳細${(stageState as any).auditVanishedCounts?.[4] ?? 0}` : ""}`;
+      if (el) el.textContent = `probe ${probeSecs}s f${probeState.frames} ${stageStarted ? "run" : "wait"} · ${probeState.text}${(stageState as any).waterLevel !== undefined ? ` · w${((stageState as any).waterLevel as number).toFixed(1)}` : ""}${(stageState as any).bandHeight !== undefined ? ` · band${Math.round((stageState as any).bandHeight as number)}m` : ""}${(stageState as any).frontRadius !== undefined ? ` · front${Math.round((stageState as any).frontRadius as number)}m${(stageState as any).frontPlace ? ` ${(stageState as any).frontPlace}` : ""}` : ""}${(stageState as any).auditLabel !== undefined ? ` · audit ${(stageState as any).auditLabel} · 消去 用途${(stageState as any).auditVanishedCounts?.[1] ?? 0} 高さ${(stageState as any).auditVanishedCounts?.[3] ?? 0} 詳細${(stageState as any).auditVanishedCounts?.[4] ?? 0}` : ""}${(stageState as any).lookLabel !== undefined ? ` · look ${(stageState as any).lookLabel}` : ""}`;
     }, 1000);
   }
   beginStage = () => {
@@ -550,6 +596,24 @@ async function main() {
         (stageState as any).auditVanishedCounts = auditClassSets.map((s, k) => (goneClsSet.has(k) ? s.size : 0));
         (stageState as any).auditVanished = auditClassSets.reduce((sum, s, k) => sum + (goneClsSet.has(k) ? s.size : 0), 0);
       }
+      if (frame.lookIndex !== undefined) {
+        // EXP-030: same per-frame pattern as water/band/front/audit —
+        // publish the look state and re-evaluate feature styles
+        // against it. The on-screen caption names the current
+        // interpretation; it is rewritten only when the dominant
+        // look changes (blend midpoint), not every tick.
+        lookIndexNow = frame.lookIndex;
+        lookBlendNow = frame.lookBlend ?? 0;
+        (stageState as any).lookIndex = frame.lookIndex;
+        (stageState as any).lookBlend = frame.lookBlend;
+        (stageState as any).lookLabel = frame.lookLabel;
+        if (frame.lookLabel && frame.lookLabel !== lookLabelShown) {
+          lookLabelShown = frame.lookLabel;
+          const captionEl = document.getElementById("stage-caption");
+          if (captionEl) captionEl.textContent = `${recipe.title} / 解釈: ${frame.lookLabel}`;
+        }
+        refresh();
+      }
       if (!frame.playing) stop();
     };
     timer = setInterval(tick, 50); tick();
@@ -583,7 +647,7 @@ async function main() {
       stop(); stageStarted = false; stageReady = true;
       Object.assign(stageState, { playing: false, shotIndex: 0, progress: 0 });
       document.getElementById("stage-caption")?.classList.remove("playing");
-      view.setCamera(camera); progress = -1; waterLevel = 0; bandLevel = 100000; frontRadius = -1; auditStepNow = 0; auditGoneThrough = 0; for (const s of auditClassSets) s.clear();
+      view.setCamera(camera); progress = -1; waterLevel = 0; bandLevel = 100000; frontRadius = -1; auditStepNow = 0; auditGoneThrough = 0; for (const s of auditClassSets) s.clear(); lookIndexNow = 0; lookBlendNow = 0; lookLabelShown = "";
       if (waterPlane) {
         waterPlaneLevel = 0;
         try { waterPlane.update({ geodetic: { height: WATER_GROUND_DATUM } } as any); }
