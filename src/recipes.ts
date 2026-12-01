@@ -158,6 +158,18 @@ export interface Recipe {
     // readout's landmark band by radius (m from the target, ascending).
     // Existing recipes never set this, so their behaviour is unchanged.
     front?: { speed: number; flashSec: number; cycleSec: number; places?: Array<{ at: number; label: string }> };
+    // EXP-031 opt-in (viewer.ts / stage.ts). drop is free fall read as
+    // a clock: every building ignites at the moment an object dropped
+    // from its roof would land, t = sqrt(2h/g) with h = its real
+    // bldg:measuredHeight and g = 9.8 — no time compression, no
+    // reordering, so the landing order IS the district's real height
+    // distribution. At its landing moment a building flashes
+    // (flashSec, the EXP-028 front flash values), then settles to a
+    // steady warm emissive for the rest of the cycle. cycleSec
+    // restarts the drop from a fully dark city. Buildings with no
+    // measured height never land. Existing recipes never set this,
+    // so their behaviour is unchanged.
+    drop?: { g: number; flashSec: number; cycleSec: number };
     // EXP-029 opt-in (viewer.ts / stage.ts). audit is the vanishing
     // audit: over the stage loop, buildings whose PLATEAU record is
     // incomplete are flagged (amber) and then removed, in audit order.
@@ -345,6 +357,28 @@ export const RECIPES: Recipe[] = [
   // read as warm browns; crystal read as opaque lilac). Ice passed
   // CHECK 1 and is deliberately unadapted. Numbers in EXP-030.md.
   { id: "exp030-looks", experiment: "EXP-030", title: "同じ瞬間、別の解釈（試作）/ カメラと時刻は固定、変わるのは解釈だけ", place: "tokyo", time: "golden", mode: "standard", cameraOverride: { lng: 139.7671, lat: 35.6812, distance: 520, heading: 55, pitch: -48 }, performance: { loop: true, clouds: "off", looks: { cycle: ["porcelain", "gold", "ice", "crystal"], adapt: { porcelain: { tShift: 0.35, emissive: [0x2e2a24, 0x4a443c], emissiveIntensity: 0.55 }, gold: { tShift: 0.25, emissiveIntensity: 0.8 }, crystal: { tShift: -0.3, emissiveIntensity: 2.2 } } }, shots: [{ camera: { lng: 139.7671, lat: 35.6812, distance: 520, heading: 55, pitch: -48 }, durationSec: 8, ease: "inout" }, { camera: { lng: 139.7671, lat: 35.6812, distance: 520, heading: 55, pitch: -48 }, durationSec: 8, ease: "inout" }, { camera: { lng: 139.7671, lat: 35.6812, distance: 520, heading: 55, pitch: -48 }, durationSec: 8, ease: "inout" }] }, seed: 42, codeVersion: CODE_VERSION },
+  // EXP-031: the cadence line's sixth piece, theme-bank T5 (see
+  // EXP-031.md). One rule: a building lights at the moment an object
+  // dropped from its roof would land — t = sqrt(2h/g) on its real
+  // bldg:measuredHeight, g = 9.8, NO time compression and no
+  // reordering, so the landing order is this district's real height
+  // distribution read as time. Measured on the actual tilesets
+  // (2026-12-02): within 1,200 m of the station, heights run 3.0 m
+  // (lands 0.78 s) to 235.2 m (lands 6.93 s, the last event, ~0.4 s
+  // after the runner-up tower); 92.7% of measured buildings land by
+  // 3 s, then the towers land one by one. At its landing moment a
+  // building flashes 0.45 s (the EXP-028 front flash), then settles
+  // to a steady warm emissive for the rest of the cycle; buildings
+  // with no measured height (~4-5%) never land and stay dark. The
+  // 24 s loop holds two 12 s drop cycles (landings 0-6.93 s + a
+  // settled hold), each starting from a fully dark city: cycle A in
+  // the near framing (Tokyo Station / Marunouchi, EXP-028's verified
+  // 1650 m keyframe), cycle B in the wide framing (EXP-029's verified
+  // target, holding Marunouchi + Ginza + Tsukiji). The loop seam
+  // cuts wide -> near exactly at the next cycle's first flashes
+  // (EXP-028's flash-synced seam). Clouds off: no light that is not
+  // a landing.
+  { id: "exp031-seconds", experiment: "EXP-031", title: "秒で読む街（試作）/ 建物は屋根からの落下時刻に光る", place: "tokyo", time: "night", mode: "standard", cameraOverride: { lng: 139.7671, lat: 35.6812, distance: 1650, heading: 322, pitch: -48 }, performance: { loop: true, clouds: "off", drop: { g: 9.8, flashSec: 0.45, cycleSec: 12 }, shots: [{ camera: { lng: 139.7671, lat: 35.6812, distance: 1450, heading: 316, pitch: -47 }, durationSec: 8, ease: "inout" }, { camera: { lng: 139.7728, lat: 35.6718, distance: 2100, heading: 315, pitch: -48 }, durationSec: 8, ease: "out" }, { camera: { lng: 139.7728, lat: 35.6718, distance: 2100, heading: 315, pitch: -48 }, durationSec: 8, ease: "out" }] }, seed: 42, codeVersion: CODE_VERSION },
   { id: "exp021-breath-core", experiment: "EXP-021", title: "BREATHING CITY（試作）/ 街は自分の時間で呼吸する", place: "tokyo", time: "sunset", mode: "growth", growthOrder: "center-out", cameraOverride: { lng: 139.7585, lat: 35.6858, distance: 2100, heading: 320, pitch: -52 }, performance: { loop: true, progressCurve: "tide", shots: [{ camera: { lng: 139.7585, lat: 35.6858, distance: 2100, heading: 320, pitch: -52 }, durationSec: 24, ease: "inout" }, { camera: { lng: 139.7585, lat: 35.6858, distance: 1300, heading: 285, pitch: -38 }, durationSec: 24, ease: "inout" }] }, seed: 42, codeVersion: CODE_VERSION },
   { id: "exp021-breath-nocloud", experiment: "EXP-021", title: "BREATHING CITY（雲なし診断）/ 街は自分の時間で呼吸する", place: "tokyo", time: "sunset", mode: "growth", growthOrder: "center-out", cameraOverride: { lng: 139.7585, lat: 35.6858, distance: 2100, heading: 320, pitch: -52 }, performance: { loop: true, progressCurve: "tide", clouds: "off", shots: [{ camera: { lng: 139.7585, lat: 35.6858, distance: 2100, heading: 320, pitch: -52 }, durationSec: 24, ease: "inout" }, { camera: { lng: 139.7585, lat: 35.6858, distance: 1300, heading: 285, pitch: -38 }, durationSec: 24, ease: "inout" }] }, seed: 42, codeVersion: CODE_VERSION },
   { id: "exp003-porcelain", experiment: "EXP-003", title: "MATERIAL TOKYO / 陶器", place: "tokyo", time: "sunset", mode: "material", group: "controlled", material: "porcelain", seed: 1, codeVersion: CODE_VERSION },

@@ -767,6 +767,67 @@
       "codeVersion": "0.1.0"
     },
     {
+      "id": "exp031-seconds",
+      "experiment": "EXP-031",
+      "title": "秒で読む街（試作）/ 建物は屋根からの落下時刻に光る",
+      "place": "tokyo",
+      "time": "night",
+      "mode": "standard",
+      "cameraOverride": {
+        "lng": 139.7671,
+        "lat": 35.6812,
+        "distance": 1650,
+        "heading": 322,
+        "pitch": -48
+      },
+      "performance": {
+        "loop": true,
+        "clouds": "off",
+        "drop": {
+          "g": 9.8,
+          "flashSec": 0.45,
+          "cycleSec": 12
+        },
+        "shots": [
+          {
+            "camera": {
+              "lng": 139.7671,
+              "lat": 35.6812,
+              "distance": 1450,
+              "heading": 316,
+              "pitch": -47
+            },
+            "durationSec": 8,
+            "ease": "inout"
+          },
+          {
+            "camera": {
+              "lng": 139.7728,
+              "lat": 35.6718,
+              "distance": 2100,
+              "heading": 315,
+              "pitch": -48
+            },
+            "durationSec": 8,
+            "ease": "out"
+          },
+          {
+            "camera": {
+              "lng": 139.7728,
+              "lat": 35.6718,
+              "distance": 2100,
+              "heading": 315,
+              "pitch": -48
+            },
+            "durationSec": 8,
+            "ease": "out"
+          }
+        ]
+      },
+      "seed": 42,
+      "codeVersion": "0.1.0"
+    },
+    {
       "id": "exp021-breath-core",
       "experiment": "EXP-021",
       "title": "BREATHING CITY（試作）/ 街は自分の時間で呼吸する",

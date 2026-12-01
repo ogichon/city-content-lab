@@ -12,6 +12,15 @@ export function waterLevelAt(water: { maxHeight: number }, ratio: number): numbe
   return water.maxHeight * (1 - smoothstep((ratio - 0.65) / 0.35));
 }
 
+// EXP-031: the free-fall clock. An object dropped from rest at height
+// h reaches the ground at t = sqrt(2h/g). Pure and exact — the piece
+// applies no time compression and no reordering, so this function is
+// the whole law: the viewer ignites each building at landingTimeSec
+// of its real bldg:measuredHeight.
+export function landingTimeSec(height: number, g = 9.8): number {
+  return Math.sqrt((2 * height) / g);
+}
+
 // ?stage=<recipeId> is the sole autoplay convention. Each shot is a travel
 // from the preceding target (initially effectiveCamera) to base + overrides.
 export function stageFrame(recipe: Recipe, elapsedSec: number) {
@@ -113,11 +122,25 @@ export function stageFrame(recipe: Recipe, elapsedSec: number) {
         const dominant = lookBlend < 0.5 ? cycle[lookIndex] : cycle[(lookIndex + 1) % cycle.length];
         lookLabel = MATERIALS[dominant].label;
       }
+      // EXP-031: the free-fall drop. Pure functions of elapsed: the
+      // loop is divided into drop cycles of cycleSec; dropElapsed is
+      // the seconds since this cycle's release (every cycle starts
+      // from a fully dark city) and dropCycle counts the cycles.
+      // The landing law itself (which building lands when) lives in
+      // viewer.ts, keyed on each feature's real measured height via
+      // landingTimeSec. Recipes without performance.drop get
+      // undefined and the viewer never touches the drop state.
+      let dropElapsed: number | undefined;
+      let dropCycle: number | undefined;
+      if (performance.drop) {
+        dropCycle = Math.floor(elapsed / performance.drop.cycleSec);
+        dropElapsed = elapsed % performance.drop.cycleSec;
+      }
       // EXP-017: stage choreography is authoritative for lift too. The old
       // extra orbit (+1.2 deg/s) and distance breathing compounded with the
       // shot interpolation and pushed the camera into the lifted slab field,
       // so they are no longer applied during performances.
-      return { camera, shotIndex: i, progress: performance.progressCurve === "tide" ? 0.5 - 0.5 * Math.cos(2 * Math.PI * (elapsed / total)) : elapsed / total, waterLevel: performance.water ? waterLevelAt(performance.water, elapsed / total) : 0, sunDate, bandHeight, frontRadius, frontPlace, auditStep, auditGoneThrough, auditLabel, lookIndex, lookBlend, lookLabel, playing: !finished };
+      return { camera, shotIndex: i, progress: performance.progressCurve === "tide" ? 0.5 - 0.5 * Math.cos(2 * Math.PI * (elapsed / total)) : elapsed / total, waterLevel: performance.water ? waterLevelAt(performance.water, elapsed / total) : 0, sunDate, bandHeight, frontRadius, frontPlace, auditStep, auditGoneThrough, auditLabel, lookIndex, lookBlend, lookLabel, dropElapsed, dropCycle, playing: !finished };
     }
     remaining -= shot.durationSec;
     from = to;

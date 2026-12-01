@@ -1,4 +1,4 @@
-import { stageFrame } from "./stage";
+import { stageFrame, landingTimeSec } from "./stage";
 import ThreeView, { Color } from "@navaramap/three";
 import { DefaultPlugin, type DefaultDescriptions } from "@navaramap/three-default-plugin";
 import { getRecipe, getRecipeOrNull, RECIPES, PLACES, TIMES, MATERIALS, seededRank, effectiveCamera } from "./recipes";
@@ -43,6 +43,21 @@ async function main() {
   let lookIndexNow = 0;
   let lookBlendNow = 0;
   let lookLabelShown = "";
+  // EXP-031: drop state. dropElapsedNow is the seconds since the
+  // current cycle's release (published by the stage tick from
+  // stage.ts's pure functions, the same pattern as frontRadius);
+  // -1 means no cycle is running, so nothing has landed.
+  // dropLandedSet counts DISTINCT features that have landed in the
+  // current cycle (EXP-029 audit pattern: keyed by gml id when
+  // present, else by centroid), so the readout can report a truthful
+  // landed count. The tick clears it when the cycle index changes,
+  // before refresh() re-registers the new cycle's landings.
+  // dropCaptionShown tracks the caption text so the tick only
+  // rewrites the DOM when the composed readout actually changes.
+  let dropElapsedNow = -1;
+  let dropCycleNow = 0;
+  const dropLandedSet = new Set<string>();
+  let dropCaptionShown = "";
   let waterPlane: any;
   let waterPlaneLevel = Number.NaN;
   let startedAt = 0;
@@ -255,6 +270,50 @@ async function main() {
       return lit
         ? { color: new Color().setHex(0x141c2c), emissive: new Color().setHex(0xdde3ff), emissiveIntensity: 1.8, metalness: 0, roughness: 1, opacity: 1, show: true }
         : { color: new Color().setHex(0x141c2c), emissive: new Color().setHex(0x000000), emissiveIntensity: 0, metalness: 0, roughness: 1, opacity: 1, show: true };
+    }
+    if (recipe.performance?.drop) {
+      // EXP-031: the free-fall drop. One rule — a building lights at
+      // the moment an object dropped from its roof would land:
+      // t = sqrt(2h/g) on its real bldg:measuredHeight (stage.ts's
+      // landingTimeSec, g from the recipe). No time compression, no
+      // reordering: the landing order is the district's real height
+      // distribution itself. The stage tick publishes dropElapsedNow
+      // (seconds since this cycle's release) and refresh()
+      // re-evaluates this callback, exactly the EXP-028 front
+      // pattern. Before its landing moment a building is the dark
+      // base mass (0x141c2c, the EXP-027/028 unlit value); AT the
+      // moment it flashes for flashSec with the EXP-028 front flash
+      // values (0xdde3ff x 1.8 — at an instant the blowout IS the
+      // impact, and the selective bloom carries the halo); after
+      // that it SETTLES to a steady warm emissive for the rest of
+      // the cycle, because landed things stay. Settled: 0xffa64d
+      // (Rec.709 luma ~0.70) x 0.7 = ~0.49 pre-exposure — just under
+      // the 0.55 selective-bloom threshold, so the settled city is
+      // lit but calm, clearly apart from both the dark base and the
+      // 1.8 flash in hue and intensity (EXP-027 measured a SUSTAINED
+      // 1.15 amber blowing toward cream under the night stack; 0.7
+      // stays well below that). Buildings with no measured height
+      // never land: they stay dark for the whole piece, and the
+      // caption says so.
+      // Truthful counting (EXP-029 pattern): a feature registers in
+      // dropLandedSet once its landing moment has passed, keyed by
+      // gml id when present, else by centroid; the tick clears the
+      // set at each cycle boundary, before refresh.
+      const height = p?.["bldg:measuredHeight"];
+      if (!finite(height)) {
+        return { color: new Color().setHex(0x141c2c), emissive: new Color().setHex(0x000000), emissiveIntensity: 0, metalness: 0, roughness: 1, opacity: 1, show: true };
+      }
+      const landAt = landingTimeSec(height, recipe.performance.drop.g);
+      if (dropElapsedNow < landAt) {
+        return { color: new Color().setHex(0x141c2c), emissive: new Color().setHex(0x000000), emissiveIntensity: 0, metalness: 0, roughness: 1, opacity: 1, show: true };
+      }
+      const gmlId = p?.["gml:id"];
+      const key = typeof gmlId === "string" && gmlId ? `g:${gmlId}` : finite(p?._x) && finite(p?._y) ? `c:${p?._x},${p?._y}` : null;
+      if (key) dropLandedSet.add(key);
+      if (dropElapsedNow - landAt <= recipe.performance.drop.flashSec) {
+        return { color: new Color().setHex(0x141c2c), emissive: new Color().setHex(0xdde3ff), emissiveIntensity: 1.8, metalness: 0, roughness: 1, opacity: 1, show: true };
+      }
+      return { color: new Color().setHex(0x141c2c), emissive: new Color().setHex(0xffa64d), emissiveIntensity: 0.7, metalness: 0, roughness: 1, opacity: 1, show: true };
     }
     if (recipe.performance?.audit) {
       // EXP-029: the vanishing audit. One rule — only buildings whose
@@ -543,7 +602,7 @@ async function main() {
   let probeSecs = 0;
   const renderProbeText = () => {
     const el = document.getElementById("stage-probe");
-    if (el) el.textContent = `probe ${probeSecs}s f${probeState.frames} ${stageStarted ? "run" : "wait"} · ${probeState.text}${(stageState as any).waterLevel !== undefined ? ` · w${((stageState as any).waterLevel as number).toFixed(1)}` : ""}${(stageState as any).bandHeight !== undefined ? ` · band${Math.round((stageState as any).bandHeight as number)}m` : ""}${(stageState as any).frontRadius !== undefined ? ` · front${Math.round((stageState as any).frontRadius as number)}m${(stageState as any).frontPlace ? ` ${(stageState as any).frontPlace}` : ""}` : ""}${(stageState as any).auditLabel !== undefined ? ` · audit ${(stageState as any).auditLabel} · 消去 用途${(stageState as any).auditVanishedCounts?.[1] ?? 0} 高さ${(stageState as any).auditVanishedCounts?.[3] ?? 0} 詳細${(stageState as any).auditVanishedCounts?.[4] ?? 0}` : ""}${(stageState as any).lookLabel !== undefined ? ` · look ${(stageState as any).lookLabel}` : ""}`;
+    if (el) el.textContent = `probe ${probeSecs}s f${probeState.frames} ${stageStarted ? "run" : "wait"} · ${probeState.text}${(stageState as any).waterLevel !== undefined ? ` · w${((stageState as any).waterLevel as number).toFixed(1)}` : ""}${(stageState as any).bandHeight !== undefined ? ` · band${Math.round((stageState as any).bandHeight as number)}m` : ""}${(stageState as any).frontRadius !== undefined ? ` · front${Math.round((stageState as any).frontRadius as number)}m${(stageState as any).frontPlace ? ` ${(stageState as any).frontPlace}` : ""}` : ""}${(stageState as any).auditLabel !== undefined ? ` · audit ${(stageState as any).auditLabel} · 消去 用途${(stageState as any).auditVanishedCounts?.[1] ?? 0} 高さ${(stageState as any).auditVanishedCounts?.[3] ?? 0} 詳細${(stageState as any).auditVanishedCounts?.[4] ?? 0}` : ""}${(stageState as any).lookLabel !== undefined ? ` · look ${(stageState as any).lookLabel}` : ""}${(stageState as any).dropElapsed !== undefined ? ` · drop ${((stageState as any).dropElapsed as number).toFixed(1)}s landed ${(stageState as any).dropLanded ?? 0}` : ""}`;
   };
   if (stage) {
     try { (view as any).on("postRender", probeHandler); } catch (error) { probeState.text = `on-err ${(error as any)?.name ?? "unknown"}`; }
@@ -605,6 +664,34 @@ async function main() {
         (stageState as any).frontRadius = frame.frontRadius;
         (stageState as any).frontPlace = frame.frontPlace;
         refresh();
+      }
+      if (frame.dropElapsed !== undefined) {
+        // EXP-031: same per-frame pattern as water/band/front/audit —
+        // publish the drop clock, reset the landed count at the cycle
+        // boundary BEFORE refresh() re-registers the new cycle's
+        // landings, re-evaluate feature styles, then publish the
+        // count the style evaluations actually produced and compose
+        // the caption readout (elapsed seconds of the current drop +
+        // landed count — the numbers are the piece's title made
+        // visible). The caption is rewritten only when the composed
+        // text changes, and the probe repaints in the same tick
+        // (EXP-030 session-2 sync discipline).
+        dropElapsedNow = frame.dropElapsed;
+        if (frame.dropCycle !== undefined && frame.dropCycle !== dropCycleNow) {
+          dropCycleNow = frame.dropCycle;
+          dropLandedSet.clear();
+        }
+        (stageState as any).dropElapsed = frame.dropElapsed;
+        (stageState as any).dropCycle = frame.dropCycle;
+        refresh();
+        (stageState as any).dropLanded = dropLandedSet.size;
+        const captionText = `${recipe.title} / 落下 ${frame.dropElapsed.toFixed(1)}秒 · 着地 ${dropLandedSet.size}棟（高さ不明の棟は着地しない）`;
+        if (captionText !== dropCaptionShown) {
+          dropCaptionShown = captionText;
+          const captionEl = document.getElementById("stage-caption");
+          if (captionEl) captionEl.textContent = captionText;
+          renderProbeText();
+        }
       }
       if (frame.auditStep !== undefined) {
         // EXP-029: same per-frame pattern as water/band/front —
@@ -681,7 +768,7 @@ async function main() {
       stop(); stageStarted = false; stageReady = true;
       Object.assign(stageState, { playing: false, shotIndex: 0, progress: 0 });
       document.getElementById("stage-caption")?.classList.remove("playing");
-      view.setCamera(camera); progress = -1; waterLevel = 0; bandLevel = 100000; frontRadius = -1; auditStepNow = 0; auditGoneThrough = 0; for (const s of auditClassSets) s.clear(); lookIndexNow = 0; lookBlendNow = 0; lookLabelShown = "";
+      view.setCamera(camera); progress = -1; waterLevel = 0; bandLevel = 100000; frontRadius = -1; auditStepNow = 0; auditGoneThrough = 0; for (const s of auditClassSets) s.clear(); lookIndexNow = 0; lookBlendNow = 0; lookLabelShown = ""; dropElapsedNow = -1; dropCycleNow = 0; dropLandedSet.clear(); dropCaptionShown = "";
       if (waterPlane) {
         waterPlaneLevel = 0;
         try { waterPlane.update({ geodetic: { height: WATER_GROUND_DATUM } } as any); }

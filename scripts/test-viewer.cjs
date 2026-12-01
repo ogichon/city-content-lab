@@ -68,7 +68,7 @@ const stageCode = stripTypeScriptTypes(read('src/stage.ts')).replace(/^import .*
 const recipeCode = stripTypeScriptTypes(recipes).replaceAll('export ', '');
 const timeline = vm.runInNewContext(recipeCode + '\n' + stageCode + '\n({stageFrame, RECIPES, PLACES});');
 const performances = timeline.RECIPES.filter(r => r.performance);
-assert.equal(performances.length, 18);
+assert.equal(performances.length, 19);
 for (const recipe of performances.filter(r => r.performance.progressCurve !== 'tide' && !r.performance.water)) {
   assert.equal(recipe.performance.shots.length, 3);
   const total = recipe.performance.shots.reduce((n, shot) => {
@@ -213,3 +213,37 @@ assert.equal(adapt.ice, undefined, 'ice stays unadapted');
 assert.ok(viewer.includes('performance.looks.adapt'), 'viewer resolves looks adaptations');
 assert.ok(viewer.includes('renderProbeText'), 'probe text composition unified for caption sync');
 console.log('PASS: EXP-030 frozen instant (camera/sun invariant, look state phase-only) + session-2 adaptations');
+// EXP-031: the free-fall clock. The landing law is exact physics with
+// no time compression — landingTimeSec(h) = sqrt(2h/9.8) — pinned at
+// the heights measured on the actual tilesets (EXP-031.md): the
+// dataset minimum 3.0 m, the exact 4-second height 78.4 m (= 4.9 x
+// 4^2), and the district maximum 235.2 m (= 4.9 x 48, so its landing
+// time is exactly sqrt(48)). stageFrame's drop outputs are pure
+// functions of elapsed: dropElapsed restarts at each 12 s cycle
+// boundary inside the 24 s loop, dropCycle counts the cycles, the
+// loop wrap restarts cycle 0, and control recipes never expose them.
+const tl031 = vm.runInNewContext(recipeCode + '\n' + stageCode + '\n({landingTimeSec});');
+assert.ok(Math.abs(tl031.landingTimeSec(3.0) - 0.7825) < 1e-3, 'lowest measured building lands at ~0.78s');
+assert.ok(Math.abs(tl031.landingTimeSec(78.4) - 4.0) < 1e-9, 'a 78.4 m building lands at exactly 4.00s');
+assert.ok(Math.abs(tl031.landingTimeSec(235.2) - Math.sqrt(48)) < 1e-9, 'the tallest building (235.2 m) lands at sqrt(48) ~ 6.93s');
+assert.ok(Math.abs(tl031.landingTimeSec(235.2, 9.8) - tl031.landingTimeSec(235.2)) < 1e-12, 'g defaults to 9.8');
+const exp031 = performances.find(r => r.id === 'exp031-seconds');
+assert.ok(exp031, 'exp031-seconds performance exists');
+assert.equal(exp031.performance.drop.g, 9.8);
+assert.equal(exp031.performance.drop.flashSec, 0.45);
+assert.equal(exp031.performance.drop.cycleSec, 12);
+for (const [e, cyc, el] of [[0, 0, 0], [6.93, 0, 6.93], [11.99, 0, 11.99], [12, 1, 0], [18.93, 1, 6.93], [23.5, 1, 11.5], [24, 0, 0], [30.93, 0, 6.93]]) {
+  const frame = timeline.stageFrame(exp031, e);
+  assert.equal(frame.dropCycle, cyc, `drop cycle at ${e}s`);
+  assert.ok(Math.abs(frame.dropElapsed - el) < 1e-9, `drop elapsed at ${e}s`);
+}
+const exp031Once = {...exp031, performance: {...exp031.performance, loop: false}};
+const exp031End = timeline.stageFrame(exp031Once, 30);
+assert.equal(exp031End.playing, false, 'non-loop run finishes');
+assert.equal(exp031End.dropCycle, 2, 'finished hold clamps to the loop end (cycle counter at total/cycleSec)');
+assert.equal(exp031End.dropElapsed, 0, 'finished hold clamps to the loop end (elapsed wrapped to 0)');
+assert.equal(timeline.stageFrame(performances.find(r => r.id === 'exp028-sound-front'), 5).dropElapsed, undefined, 'control recipe exposes no drop state');
+assert.equal(timeline.stageFrame(performances.find(r => r.id === 'exp030-looks'), 5).dropElapsed, undefined, 'control recipe exposes no drop state');
+assert.ok(viewer.includes('landingTimeSec(height, recipe.performance.drop.g)'), 'viewer keys landings on the stage.ts law');
+assert.ok(viewer.includes('dropLandedSet'), 'viewer counts landed features truthfully');
+console.log('PASS: EXP-031 free-fall clock (exact landing law, cycle restart, controls untouched)');
