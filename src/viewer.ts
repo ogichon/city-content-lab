@@ -6,6 +6,7 @@ import { SpikePrismDesc } from "./spikeMesh";
 import { VolumeRidgeDesc } from "./volumeRidgeMesh";
 import { VOLUME_RIDGE_META } from "./volumeCells";
 import { StoreysRidgeDesc } from "./storeysRidgeMesh";
+import { FrontRingDesc } from "./frontRingMesh";
 import { STOREYS_RIDGE_META } from "./storeysCells";
 import { LIGHTING_CALENDAR_2026_10, LIGHTING_CALENDAR_META } from "./lightingCalendar";
 import { TOCHO_CALENDAR_2025_10, TOCHO_CALENDAR_META } from "./tochoCalendar";
@@ -259,6 +260,13 @@ async function main() {
   // come from the aggregation itself (STOREYS_RIDGE_META).
   let storeysMesh: any;
   let storeysCaptionShown = "";
+  // EXP-048 SPIKE: ringMesh is the handle of the custom
+  // FrontRingDesc mesh (undefined until the stage setup adds it,
+  // and forever undefined for every other recipe). The stage
+  // tick's front block hands it the SAME frontRadius it publishes
+  // for the buildings, so the drawn ring and the ignition wave
+  // share one clock by construction.
+  let ringMesh: any;
   // EXP-040: calendar state. calendarIndexNow is the current
   // day's position in the baked month (src/lightingCalendar.ts)
   // and calendarKindNow that day's kind (iki / miyabi / other),
@@ -1424,6 +1432,24 @@ async function main() {
       } as any);
     } catch (error) { console.warn("storeys ridge unavailable", error); }
   }
+  if (stage && recipe.performance?.frontRing) {
+    // EXP-048 SPIKE (throwaway, not the piece): register the
+    // FrontRingDesc (EXP-039's proven mechanism class: custom
+    // MeshDesc + shader uniform + selective bloom) and add the
+    // ring at the recipe target — the strike point, the same
+    // centre the front style measures building distances from —
+    // terrain-referenced at the recipe's float height. The stage
+    // tick drives it through handle.ref.setRadius() with the
+    // front's own published radius. try/catch in the spike's form.
+    try {
+      view.registerMesh("frontRing", FrontRingDesc as any);
+      ringMesh = view.addMesh({
+        geodetic: { lng: camera.lng, lat: camera.lat, height: recipe.performance.frontRing.height, heightReference: "terrain" },
+        effectIds: ["ccl-bloom"],
+        frontRing: { bandWidth: recipe.performance.frontRing.bandWidth },
+      } as any);
+    } catch (error) { console.warn("front ring unavailable", error); }
+  }
   if (fixedProgress !== undefined) { progress = fixedProgress; refresh(); }
   try {
     (view as any).on("idle", () => {
@@ -1586,6 +1612,14 @@ async function main() {
         frontRadius = frame.frontRadius;
         (stageState as any).frontRadius = frame.frontRadius;
         (stageState as any).frontPlace = frame.frontPlace;
+        // EXP-048 SPIKE: the ring rides the SAME published radius
+        // in the SAME tick — coincidence with the ignition wave is
+        // structural, not tuned. ringMesh exists only for the
+        // spike recipe; every other front recipe skips this.
+        if (ringMesh) {
+          try { ringMesh.ref.setRadius(frame.frontRadius); }
+          catch (error) { console.warn("front ring radius unavailable", error); }
+        }
         refresh();
       }
       if (frame.dropElapsed !== undefined) {
@@ -2177,6 +2211,14 @@ async function main() {
         waterPlaneLevel = 0;
         try { waterPlane.update({ geodetic: { height: WATER_GROUND_DATUM } } as any); }
         catch (error) { console.warn("water plane reset unavailable", error); }
+      }
+      if (ringMesh) {
+        // EXP-048 SPIKE: hide the ring until the restarted stage's
+        // tick publishes the front radius again (frontRadius = -1
+        // in the reset chain above is the same state on the
+        // buildings' side).
+        try { ringMesh.ref.setRadius(-1); }
+        catch (error) { console.warn("front ring reset unavailable", error); }
       }
       refresh();
       if ((window as any).__idle) beginStage();

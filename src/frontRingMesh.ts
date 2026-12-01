@@ -1,0 +1,195 @@
+// EXP-048 SPIKE — throwaway mechanism proof, NOT the piece.
+//
+// Question (EXP-048.md, second-queue theme M5): EXP-028『音の前線』
+// deliberately did NOT draw humo Day 11's ring — the sound front was
+// encoded only as the buildings' ignition order — because the
+// custom-mesh mechanism class was then unproven in CCL. EXP-039
+// proved that class (MeshDesc + shader uniforms + selective bloom).
+// This spike asks the narrow question that remains: can a RING be
+// drawn on the ground at the front's radius, expanding at the real
+// 343 m/s, driven per tick by the SAME frontRadius stage.ts already
+// publishes for EXP-028 — so the ring and the ignition wave run in
+// one frame and can be judged together?
+//
+// Form (humo Day 11's ring, as recorded in EXP-028.md): the ring is
+// a BAND, not a line — here 60 m wide, its brightness weighted to
+// the leading edge — floated +15 m above the ground datum, drawn
+// with NO depth test and additive blending, riding the selective
+// bloom. humo's band-internal ripples (700 m spacing over a span-
+// projected band kilometres wide) do not apply at a 60 m band and
+// are not reproduced; his separate sharp leading-edge mesh is
+// folded into this band's edge-weighted profile. One mesh, one
+// uniform: the geometry is a fixed disc (radius 4,200 m — past the
+// 12 s cycle's end at 343 x 12 = 4,116 m and the ~3.1 km data
+// edge); the fragment shader carves the annulus out of it from
+// uRadius, so the geometry is NEVER rebuilt (the volumeRidge
+// pattern: form lives in the shader, the tick moves one number).
+//
+// Placement, honestly: the disc lies in the SDK geodetic tangent
+// plane at the strike point (the recipe target = Tokyo Station,
+// the same centre the viewer's front style measures building
+// distances from), terrain-referenced at the anchor + the recipe's
+// float height (15 m). The plane does NOT follow terrain: away
+// from the anchor the real ground falls away from the tangent
+// plane by earth curvature (~0.7 m at 3 km) plus local terrain
+// height differences, both far below the 15 m float, so the ring
+// stays above the photo ground across the field; buildings (up to
+// ~235 m) DO pierce the ring plane, and because depthTest is off
+// the ring draws over them — humo's form, a geometric wave laid
+// over the city, not a ground-hugging decal. With depthTest and
+// depthWrite both off there is no depth competition at all, so
+// z-fighting is impossible BY CONSTRUCTION; the failure mode to
+// judge in the Chrome proof is not flicker but whether an
+// over-everything additive band still reads as the front's
+// position (EXP-048.md criteria).
+//
+// Colour: the EXP-028 flash tint (0xdde3ff, pale violet-white).
+// The profile peaks at 1.75 at the leading edge — the flash's own
+// emissive order (0xdde3ff x 1.8), comfortably over the ccl-bloom
+// threshold 0.55 — and falls to 0 at the band's trailing edge, so
+// additive black = invisible everywhere else on the disc.
+//
+// Wired in viewer.ts behind the opt-in performance.frontRing flag
+// (recipe exp048-spike-ring only, a verbatim clone of EXP-028's
+// piece plus this flag). No other recipe is affected; EXP-028
+// itself is untouched.
+import {
+  MeshDescWithSelectiveEffect,
+  setupMaterialForMRT,
+  type MeshConfigWithSelectiveEffect,
+  type MeshUpdateWithSelectiveEffect,
+  type ViewContext,
+} from "@navaramap/three";
+import type ThreeView from "@navaramap/three";
+import { AdditiveBlending, BufferAttribute, BufferGeometry, DoubleSide, Mesh, ShaderMaterial, Vector3 } from "three";
+
+type FrontRingOptions = {
+  /** Drawn band width, metres (the front's visible wake). */
+  bandWidth?: number;
+  /** Disc radius, metres. Must exceed the front clock's maximum
+   *  radius (speed x cycleSec = 343 x 12 = 4,116 m for EXP-028). */
+  maxRadius?: number;
+};
+type Description = { frontRing?: FrontRingOptions };
+export type FrontRingConfig = MeshConfigWithSelectiveEffect & Description;
+type FrontRingUpdate = MeshUpdateWithSelectiveEffect & Description;
+
+const DEFAULT_BAND_WIDTH = 60;
+const DEFAULT_MAX_RADIUS = 4200;
+const RIM_SEGMENTS = 256;
+
+const vertexShader = /* glsl */ `
+  varying vec2 vLocal; // local tangent-plane position, metres (x = West, z = North)
+  void main() {
+    vLocal = position.xz;
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  }
+`;
+
+// setupMaterialForMRT appends the G-buffer writes before main()'s
+// closing brace, so keep main() last (humo's discipline, as in
+// volumeRidgeMesh.ts).
+const fragmentShader = /* glsl */ `
+  uniform float uRadius; // the front's radius, metres; < 0 = no front (hidden)
+  uniform float uBandWidth;
+  uniform vec3 uTint;
+  varying vec2 vLocal;
+  void main() {
+    float r = length(vLocal);
+    float d = uRadius - r; // distance behind the leading edge
+    float intensity = 0.0;
+    if (uRadius >= 0.0 && d >= 0.0 && d <= uBandWidth) {
+      // Leading-edge-weighted profile: a soft body falling to the
+      // trailing edge, plus an exponential edge term so the front
+      // itself reads as a sharp line (humo's separate edge mesh,
+      // folded in). Peak = 0.85 + 0.9 = 1.75 at d = 0.
+      float body = pow(1.0 - d / uBandWidth, 1.6);
+      float edge = exp(-d / 9.0);
+      intensity = 0.85 * body + 0.9 * edge;
+    }
+    // Additive blending: black adds nothing, so the disc outside
+    // the band is invisible without any discard.
+    gl_FragColor = vec4(uTint * intensity, 1.0);
+  }
+`;
+
+export class FrontRingDesc extends MeshDescWithSelectiveEffect<FrontRingConfig, FrontRingUpdate, Mesh> {
+  private config: FrontRingConfig;
+  private radius = { value: -1 };
+  private material: ShaderMaterial | undefined;
+
+  constructor(view: ThreeView, ctx: ViewContext, config: FrontRingConfig) {
+    super(view, ctx, config);
+    this.config = config;
+  }
+
+  /** The front driver: the stage tick hands this the SAME
+   *  frontRadius stage.ts publishes for the front performance
+   *  (343 m/s x seconds since the cycle's flash). -1 hides the
+   *  ring (the pre-stage / reset state). One number per tick; the
+   *  geometry never changes (the ridge's setExtrude pattern). */
+  setRadius(v: number): void {
+    this.radius.value = v;
+  }
+
+  createMesh() {
+    const bandWidth = this.config.frontRing?.bandWidth ?? DEFAULT_BAND_WIDTH;
+    const maxRadius = this.config.frontRing?.maxRadius ?? DEFAULT_MAX_RADIUS;
+    // One disc, a triangle fan in the local XZ plane (y = 0). The
+    // fragment shader computes the radius from the interpolated
+    // local position, which is affine-exact across each fan
+    // triangle, so a single fan needs no radial subdivision.
+    const position = new Float32Array((RIM_SEGMENTS + 2) * 3);
+    const index = new Uint32Array(RIM_SEGMENTS * 3);
+    position.set([0, 0, 0], 0);
+    for (let i = 0; i < RIM_SEGMENTS; i++) {
+      const a = (i / RIM_SEGMENTS) * Math.PI * 2;
+      position.set([Math.cos(a) * maxRadius, 0, Math.sin(a) * maxRadius], (i + 1) * 3);
+    }
+    for (let i = 0; i < RIM_SEGMENTS; i++) {
+      index.set([0, i + 1, ((i + 1) % RIM_SEGMENTS) + 1], i * 3);
+    }
+    const geometry = new BufferGeometry();
+    geometry.setAttribute("position", new BufferAttribute(position, 3));
+    geometry.setIndex(new BufferAttribute(index, 1));
+
+    const material = new ShaderMaterial({
+      vertexShader,
+      fragmentShader,
+      uniforms: {
+        uRadius: this.radius,
+        uBandWidth: { value: bandWidth },
+        uTint: { value: new Vector3(0.867, 0.890, 1.0) }, // 0xdde3ff, the EXP-028 flash tint
+      },
+      side: DoubleSide,
+      transparent: true,
+      blending: AdditiveBlending,
+      depthWrite: false,
+      depthTest: false, // humo's form: the wave is drawn over the city, never occluded
+    });
+    // Selective bloom: the same MRT wiring as the ridge — the
+    // shader's colour is written to the emissive buffer as-is, so
+    // the band's bright leading edge blooms on ccl-bloom while its
+    // black remainder contributes nothing.
+    material.defines.USE_SELECTIVE_EFFECT = 1;
+    material.userData.uEffectIdsMask = { value: 0 };
+    material.uniforms.uEffectIdsMask = material.userData.uEffectIdsMask;
+    material.uniforms.uEmissiveColor = { value: new Vector3() };
+    material.uniforms.uEmissiveIntensity = { value: 1 };
+    setupMaterialForMRT(material);
+    this.material = material;
+
+    const mesh = new Mesh(geometry, material);
+    // The disc spans kilometres from the anchor: skip bounds-based
+    // culling (the ridge's discipline).
+    mesh.frustumCulled = false;
+    // Draw late among transparents: the wave lies over the city.
+    mesh.renderOrder = 10;
+    return mesh;
+  }
+
+  override onDestroy(): void {
+    super.onDestroy();
+    this.material?.dispose();
+  }
+}
