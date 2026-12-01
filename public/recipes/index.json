@@ -685,6 +685,70 @@
       "codeVersion": "0.1.0"
     },
     {
+      "id": "exp030-looks",
+      "experiment": "EXP-030",
+      "title": "同じ瞬間、別の解釈（試作）/ カメラと時刻は固定、変わるのは解釈だけ",
+      "place": "tokyo",
+      "time": "golden",
+      "mode": "standard",
+      "cameraOverride": {
+        "lng": 139.7671,
+        "lat": 35.6812,
+        "distance": 520,
+        "heading": 55,
+        "pitch": -48
+      },
+      "performance": {
+        "loop": true,
+        "clouds": "off",
+        "looks": {
+          "cycle": [
+            "porcelain",
+            "gold",
+            "ice",
+            "crystal"
+          ]
+        },
+        "shots": [
+          {
+            "camera": {
+              "lng": 139.7671,
+              "lat": 35.6812,
+              "distance": 520,
+              "heading": 55,
+              "pitch": -48
+            },
+            "durationSec": 8,
+            "ease": "inout"
+          },
+          {
+            "camera": {
+              "lng": 139.7671,
+              "lat": 35.6812,
+              "distance": 520,
+              "heading": 55,
+              "pitch": -48
+            },
+            "durationSec": 8,
+            "ease": "inout"
+          },
+          {
+            "camera": {
+              "lng": 139.7671,
+              "lat": 35.6812,
+              "distance": 520,
+              "heading": 55,
+              "pitch": -48
+            },
+            "durationSec": 8,
+            "ease": "inout"
+          }
+        ]
+      },
+      "seed": 42,
+      "codeVersion": "0.1.0"
+    },
+    {
       "id": "exp021-breath-core",
       "experiment": "EXP-021",
       "title": "BREATHING CITY（試作）/ 街は自分の時間で呼吸する",

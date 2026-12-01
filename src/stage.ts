@@ -1,4 +1,4 @@
-import { PLACES, type Recipe, type PlaceDef } from "./recipes";
+import { PLACES, MATERIALS, type Recipe, type PlaceDef } from "./recipes";
 
 const smoothstep = (x: number) => { const t = Math.max(0, Math.min(1, x)); return t * t * (3 - 2 * t); };
 
@@ -91,11 +91,33 @@ export function stageFrame(recipe: Recipe, elapsedSec: number) {
           }
         });
       }
+      // EXP-030: the looks cycle. Camera and instant are frozen; only
+      // the material interpretation moves. Pure functions of elapsed:
+      // the loop is divided into equal phases (one per look in the
+      // cycle); each look holds pure for the first two thirds of its
+      // phase, then crossfades into the next look over the last third
+      // (smoothstepped), wrapping from the last look back to the
+      // first. lookLabel names the DOMINANT interpretation (the
+      // incoming look takes the name once the blend passes halfway).
+      // Recipes without performance.looks get undefined and the
+      // viewer never touches the look state.
+      let lookIndex: number | undefined;
+      let lookBlend: number | undefined;
+      let lookLabel: string | undefined;
+      if (performance.looks) {
+        const cycle = performance.looks.cycle;
+        const phaseFloat = (elapsed / total) * cycle.length;
+        lookIndex = Math.floor(phaseFloat) % cycle.length;
+        const frac = phaseFloat - Math.floor(phaseFloat);
+        lookBlend = frac <= 2 / 3 ? 0 : smoothstep((frac - 2 / 3) / (1 - 2 / 3));
+        const dominant = lookBlend < 0.5 ? cycle[lookIndex] : cycle[(lookIndex + 1) % cycle.length];
+        lookLabel = MATERIALS[dominant].label;
+      }
       // EXP-017: stage choreography is authoritative for lift too. The old
       // extra orbit (+1.2 deg/s) and distance breathing compounded with the
       // shot interpolation and pushed the camera into the lifted slab field,
       // so they are no longer applied during performances.
-      return { camera, shotIndex: i, progress: performance.progressCurve === "tide" ? 0.5 - 0.5 * Math.cos(2 * Math.PI * (elapsed / total)) : elapsed / total, waterLevel: performance.water ? waterLevelAt(performance.water, elapsed / total) : 0, sunDate, bandHeight, frontRadius, frontPlace, auditStep, auditGoneThrough, auditLabel, playing: !finished };
+      return { camera, shotIndex: i, progress: performance.progressCurve === "tide" ? 0.5 - 0.5 * Math.cos(2 * Math.PI * (elapsed / total)) : elapsed / total, waterLevel: performance.water ? waterLevelAt(performance.water, elapsed / total) : 0, sunDate, bandHeight, frontRadius, frontPlace, auditStep, auditGoneThrough, auditLabel, lookIndex, lookBlend, lookLabel, playing: !finished };
     }
     remaining -= shot.durationSec;
     from = to;

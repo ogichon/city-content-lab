@@ -172,6 +172,16 @@ export interface Recipe {
     // in viewer.ts (it needs the feature attributes). Existing
     // recipes never set this, so their behaviour is unchanged.
     audit?: { steps: Array<{ label: string; from: number; hide: number; cls: number }> };
+    // EXP-030 opt-in (viewer.ts / stage.ts). looks cycles the MATERIAL
+    // interpretation of the same buildings while camera and time stay
+    // frozen: stage.ts derives lookIndex / lookBlend / lookLabel as
+    // pure functions of elapsed time (each look holds pure, then
+    // crossfades into the next over the last third of its phase), and
+    // the viewer's material style branch interpolates between the two
+    // adjacent MATERIALS entries. cycle names MATERIALS keys in cycle
+    // order. Existing recipes never set this, so their behaviour is
+    // unchanged.
+    looks?: { cycle: Array<keyof typeof MATERIALS> };
   };
   seed: number;
   codeVersion: string;
@@ -295,6 +305,25 @@ export const RECIPES: Recipe[] = [
   // every shot (footprint-verified under a conservative 45° vertical
   // FOV; see EXP-029.md). Clouds off: no light that is not the audit's.
   { id: "exp029-vanishing", experiment: "EXP-029", title: "消える棟（試作）/ データが欠けたものだけが消える", place: "tokyo", time: "night", mode: "standard", cameraOverride: { lng: 139.7728, lat: 35.6718, distance: 1900, heading: 315, pitch: -48 }, performance: { loop: true, clouds: "off", audit: { steps: [{ label: "用途が不明・記録なし", cls: 1, from: 0.08, hide: 0.18 }, { label: "高さが記録なし", cls: 3, from: 0.24, hide: 0.34 }, { label: "詳細記録が丸ごとない", cls: 4, from: 0.42, hide: 0.62 }] }, shots: [{ camera: { lng: 139.7738, lat: 35.6708, distance: 1700, heading: 306, pitch: -46 }, durationSec: 8, ease: "inout" }, { camera: { lng: 139.7718, lat: 35.6730, distance: 2100, heading: 324, pitch: -50 }, durationSec: 8, ease: "inout" }, { camera: { lng: 139.7728, lat: 35.6718, distance: 1900, heading: 315, pitch: -48 }, durationSec: 8, ease: "out" }] }, seed: 42, codeVersion: CODE_VERSION },
+  // EXP-030: the cadence line's fifth piece, theme-bank T6 (see
+  // EXP-030.md). One rule: the camera and the instant are fixed; only
+  // the interpretation (look) changes. The framing is the shared Tokyo
+  // Station base camera, carried IDENTICALLY by the cameraOverride and
+  // all three shots, so the stage interpolation delta is exactly zero
+  // and the frame is frozen by construction. Time is the golden preset
+  // (sun at +2.6°) for the whole piece — the atmosphere date is set
+  // once at init and nothing writes it, so shadows never move. The
+  // looks cycle the EXP-003 MATERIALS in order (porcelain -> gold ->
+  // ice -> crystal), 6 s each over the 24 s loop, crossfading over the
+  // last third of each phase (stage.ts / viewer.ts performance.looks).
+  // Ice, not glass, is the third look: glass is near-white like
+  // porcelain with no emissive of its own, so at district scale it
+  // would read as fading rather than as a material; ice carries its
+  // own blue hue and emissive. Clouds off: the volumetric clouds are
+  // the one scene element with uncontrolled motion of its own (and
+  // EXP-023 showed they can black out frames at low sun) — a frozen
+  // instant cannot carry them.
+  { id: "exp030-looks", experiment: "EXP-030", title: "同じ瞬間、別の解釈（試作）/ カメラと時刻は固定、変わるのは解釈だけ", place: "tokyo", time: "golden", mode: "standard", cameraOverride: { lng: 139.7671, lat: 35.6812, distance: 520, heading: 55, pitch: -48 }, performance: { loop: true, clouds: "off", looks: { cycle: ["porcelain", "gold", "ice", "crystal"] }, shots: [{ camera: { lng: 139.7671, lat: 35.6812, distance: 520, heading: 55, pitch: -48 }, durationSec: 8, ease: "inout" }, { camera: { lng: 139.7671, lat: 35.6812, distance: 520, heading: 55, pitch: -48 }, durationSec: 8, ease: "inout" }, { camera: { lng: 139.7671, lat: 35.6812, distance: 520, heading: 55, pitch: -48 }, durationSec: 8, ease: "inout" }] }, seed: 42, codeVersion: CODE_VERSION },
   { id: "exp021-breath-core", experiment: "EXP-021", title: "BREATHING CITY（試作）/ 街は自分の時間で呼吸する", place: "tokyo", time: "sunset", mode: "growth", growthOrder: "center-out", cameraOverride: { lng: 139.7585, lat: 35.6858, distance: 2100, heading: 320, pitch: -52 }, performance: { loop: true, progressCurve: "tide", shots: [{ camera: { lng: 139.7585, lat: 35.6858, distance: 2100, heading: 320, pitch: -52 }, durationSec: 24, ease: "inout" }, { camera: { lng: 139.7585, lat: 35.6858, distance: 1300, heading: 285, pitch: -38 }, durationSec: 24, ease: "inout" }] }, seed: 42, codeVersion: CODE_VERSION },
   { id: "exp021-breath-nocloud", experiment: "EXP-021", title: "BREATHING CITY（雲なし診断）/ 街は自分の時間で呼吸する", place: "tokyo", time: "sunset", mode: "growth", growthOrder: "center-out", cameraOverride: { lng: 139.7585, lat: 35.6858, distance: 2100, heading: 320, pitch: -52 }, performance: { loop: true, progressCurve: "tide", clouds: "off", shots: [{ camera: { lng: 139.7585, lat: 35.6858, distance: 2100, heading: 320, pitch: -52 }, durationSec: 24, ease: "inout" }, { camera: { lng: 139.7585, lat: 35.6858, distance: 1300, heading: 285, pitch: -38 }, durationSec: 24, ease: "inout" }] }, seed: 42, codeVersion: CODE_VERSION },
   { id: "exp003-porcelain", experiment: "EXP-003", title: "MATERIAL TOKYO / 陶器", place: "tokyo", time: "sunset", mode: "material", group: "controlled", material: "porcelain", seed: 1, codeVersion: CODE_VERSION },
