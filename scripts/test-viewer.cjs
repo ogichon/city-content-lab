@@ -175,3 +175,41 @@ assert.ok(viewer.includes('lit: false'), 'stage runs terrain unlit');
 assert.ok(viewer.includes('hazeDensityScale: 0'), 'stage zeroes cloud haze density');
 assert.ok(viewer.includes('stage-probe') && viewer.includes('sampleProbe'), 'stage luminance probe present');
 console.log('PASS: EXP-016 stage grade (unlit ground, no transmittance, no haze) + luminance probe');
+// EXP-030: the frozen-instant contract, pinned after CHECK 1's
+// brightness anomaly turned out to be look-blend sampling rather
+// than any per-shot state (see EXP-030.md session 2). The contract:
+// all three shots carry the identical camera, stageFrame's camera
+// never moves across the whole loop, the atmosphere date is never
+// driven (sunDate undefined — no sunSweep), and the look state is a
+// pure function of the loop phase (identical at the same phase one
+// loop later), so brightness-relevant state cannot depend on which
+// shot a look happens to land in.
+const exp030 = performances.find(r => r.id === 'exp030-looks');
+assert.ok(exp030, 'exp030-looks performance exists');
+assert.equal(exp030.performance.shots.length, 3);
+const exp030Cam = JSON.stringify(timeline.stageFrame(exp030, 0).camera);
+for (let e = 0; e < 24; e += 0.5) {
+  const frame = timeline.stageFrame(exp030, e);
+  assert.equal(JSON.stringify(frame.camera), exp030Cam, `camera frozen at ${e}s`);
+  assert.equal(frame.sunDate, undefined, `sun never driven at ${e}s`);
+}
+for (const [e, idx] of [[2, 0], [8, 1], [14, 2], [20, 3]]) {
+  const frame = timeline.stageFrame(exp030, e);
+  assert.equal(frame.lookIndex, idx, `pure-phase centre ${e}s is look ${idx}`);
+  assert.equal(frame.lookBlend, 0, `pure-phase centre ${e}s has blend 0`);
+}
+for (const e of [0, 3.7, 5, 11.3, 17, 23.5]) {
+  const a = timeline.stageFrame(exp030, e);
+  const b = timeline.stageFrame(exp030, e + 24);
+  assert.equal(a.lookIndex, b.lookIndex, `look index phase-only at ${e}s`);
+  assert.ok(Math.abs(a.lookBlend - b.lookBlend) < 1e-9, `look blend phase-only at ${e}s`);
+  assert.equal(a.lookLabel, b.lookLabel, `look label phase-only at ${e}s`);
+}
+// Session-2 adaptations are declared for porcelain / gold / crystal
+// only; ice passed CHECK 1 and must stay verbatim.
+const adapt = exp030.performance.looks.adapt;
+assert.ok(adapt && adapt.porcelain && adapt.gold && adapt.crystal, 'session-2 adaptations declared');
+assert.equal(adapt.ice, undefined, 'ice stays unadapted');
+assert.ok(viewer.includes('performance.looks.adapt'), 'viewer resolves looks adaptations');
+assert.ok(viewer.includes('renderProbeText'), 'probe text composition unified for caption sync');
+console.log('PASS: EXP-030 frozen instant (camera/sun invariant, look state phase-only) + session-2 adaptations');

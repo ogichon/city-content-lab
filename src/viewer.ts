@@ -340,19 +340,37 @@ async function main() {
       // height-graded mix() the static material branch uses (each
       // material is first graded by the building's real height, then
       // the two graded results are crossfaded), emissiveIntensity /
-      // metalness / roughness / opacity linearly. The values are the
-      // EXP-003 definitions verbatim; nothing is re-paletted here.
+      // metalness / roughness / opacity linearly. The base values are
+      // the EXP-003 definitions; a recipe may declare per-look
+      // adaptations (performance.looks.adapt — EXP-030 session 2:
+      // tShift biases the COLOUR gradient, emissive /
+      // emissiveIntensity replace the emissive gradient / intensity)
+      // which are resolved per material BEFORE the crossfade, so
+      // transitions interpolate between the adapted looks. MATERIALS
+      // itself is never mutated, and looks recipes without adapt get
+      // the verbatim EXP-003 values.
       const cycle = recipe.performance.looks.cycle;
-      const matA = MATERIALS[cycle[lookIndexNow % cycle.length]];
-      const matB = MATERIALS[cycle[(lookIndexNow + 1) % cycle.length]];
+      const keyA = cycle[lookIndexNow % cycle.length];
+      const keyB = cycle[(lookIndexNow + 1) % cycle.length];
+      const matA = MATERIALS[keyA];
+      const matB = MATERIALS[keyB];
+      const adaptA = recipe.performance.looks.adapt?.[keyA];
+      const adaptB = recipe.performance.looks.adapt?.[keyB];
       const height = p?.["bldg:measuredHeight"];
       const t = finite(height) ? clamp(height / 240) : 0;
       const blend = lookBlendNow;
       const lerp = (a: number, b: number) => a + (b - a) * blend;
+      const graded = (mat: typeof matA, adapt: typeof adaptA) => ({
+        color: mix(...mat.color, clamp(t + (adapt?.tShift ?? 0))),
+        emissive: mix(...(adapt?.emissive ?? mat.emissive), t),
+        emissiveIntensity: adapt?.emissiveIntensity ?? mat.emissiveIntensity,
+      });
+      const gA = graded(matA, adaptA);
+      const gB = graded(matB, adaptB);
       return {
-        color: new Color().setHex(mix(mix(...matA.color, t), mix(...matB.color, t), blend)),
-        emissive: new Color().setHex(mix(mix(...matA.emissive, t), mix(...matB.emissive, t), blend)),
-        emissiveIntensity: lerp(matA.emissiveIntensity, matB.emissiveIntensity),
+        color: new Color().setHex(mix(gA.color, gB.color, blend)),
+        emissive: new Color().setHex(mix(gA.emissive, gB.emissive, blend)),
+        emissiveIntensity: lerp(gA.emissiveIntensity, gB.emissiveIntensity),
         metalness: lerp(matA.metalness, matB.metalness),
         roughness: lerp(matA.roughness, matB.roughness),
         opacity: lerp(matA.opacity, matB.opacity),
@@ -513,9 +531,22 @@ async function main() {
     }
   };
   const probeHandler = () => { probeState.frames++; if (probeState.frames % 30 === 0) sampleProbe(); };
+  // EXP-030 session 2: the probe element's text composition lives in
+  // one function so the stage tick can repaint it in the SAME tick a
+  // readout label changes (the EXP-030 caption switch). Before this,
+  // the caption — rewritten by the 50 ms tick — switched up to a full
+  // second ahead of the probe element, which only repainted on this
+  // 1 s interval (EXP-030 CHECK 1 observed the headline naming the
+  // incoming look while the probe still named the outgoing one). Both
+  // now render from the same stageState values at the same moment;
+  // the interval remains the regular repaint cadence.
+  let probeSecs = 0;
+  const renderProbeText = () => {
+    const el = document.getElementById("stage-probe");
+    if (el) el.textContent = `probe ${probeSecs}s f${probeState.frames} ${stageStarted ? "run" : "wait"} · ${probeState.text}${(stageState as any).waterLevel !== undefined ? ` · w${((stageState as any).waterLevel as number).toFixed(1)}` : ""}${(stageState as any).bandHeight !== undefined ? ` · band${Math.round((stageState as any).bandHeight as number)}m` : ""}${(stageState as any).frontRadius !== undefined ? ` · front${Math.round((stageState as any).frontRadius as number)}m${(stageState as any).frontPlace ? ` ${(stageState as any).frontPlace}` : ""}` : ""}${(stageState as any).auditLabel !== undefined ? ` · audit ${(stageState as any).auditLabel} · 消去 用途${(stageState as any).auditVanishedCounts?.[1] ?? 0} 高さ${(stageState as any).auditVanishedCounts?.[3] ?? 0} 詳細${(stageState as any).auditVanishedCounts?.[4] ?? 0}` : ""}${(stageState as any).lookLabel !== undefined ? ` · look ${(stageState as any).lookLabel}` : ""}`;
+  };
   if (stage) {
     try { (view as any).on("postRender", probeHandler); } catch (error) { probeState.text = `on-err ${(error as any)?.name ?? "unknown"}`; }
-    let probeSecs = 0;
     setInterval(() => {
       probeSecs++;
       // EXP-019/020 watchdog: idle can take very long on heavy LOD2 tilesets
@@ -526,8 +557,7 @@ async function main() {
       // showed wait at 26s), so the watchdog now counts this interval's own
       // ticks — the heartbeat that provably runs.
       if (!stageStarted && probeSecs >= 5) beginStage();
-      const el = document.getElementById("stage-probe");
-      if (el) el.textContent = `probe ${probeSecs}s f${probeState.frames} ${stageStarted ? "run" : "wait"} · ${probeState.text}${(stageState as any).waterLevel !== undefined ? ` · w${((stageState as any).waterLevel as number).toFixed(1)}` : ""}${(stageState as any).bandHeight !== undefined ? ` · band${Math.round((stageState as any).bandHeight as number)}m` : ""}${(stageState as any).frontRadius !== undefined ? ` · front${Math.round((stageState as any).frontRadius as number)}m${(stageState as any).frontPlace ? ` ${(stageState as any).frontPlace}` : ""}` : ""}${(stageState as any).auditLabel !== undefined ? ` · audit ${(stageState as any).auditLabel} · 消去 用途${(stageState as any).auditVanishedCounts?.[1] ?? 0} 高さ${(stageState as any).auditVanishedCounts?.[3] ?? 0} 詳細${(stageState as any).auditVanishedCounts?.[4] ?? 0}` : ""}${(stageState as any).lookLabel !== undefined ? ` · look ${(stageState as any).lookLabel}` : ""}`;
+      renderProbeText();
     }, 1000);
   }
   beginStage = () => {
@@ -611,6 +641,10 @@ async function main() {
           lookLabelShown = frame.lookLabel;
           const captionEl = document.getElementById("stage-caption");
           if (captionEl) captionEl.textContent = `${recipe.title} / 解釈: ${frame.lookLabel}`;
+          // EXP-030 session 2: repaint the probe in the same tick, so
+          // its `look` segment names the same interpretation as the
+          // caption (both read stageState.lookLabel, set just above).
+          renderProbeText();
         }
         refresh();
       }

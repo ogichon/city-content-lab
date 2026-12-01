@@ -181,7 +181,23 @@ export interface Recipe {
     // adjacent MATERIALS entries. cycle names MATERIALS keys in cycle
     // order. Existing recipes never set this, so their behaviour is
     // unchanged.
-    looks?: { cycle: Array<keyof typeof MATERIALS> };
+    // EXP-030 session 2: adapt optionally adapts a cycle material's
+    // EXP-003 source values for the stage context (the definitions in
+    // MATERIALS themselves are never edited — EXP-003's static recipes
+    // keep them verbatim). tShift biases the COLOUR height gradient
+    // (positive toward the high colour, negative toward the low);
+    // emissive replaces the emissive gradient (graded by the unshifted
+    // height parameter); emissiveIntensity replaces the intensity.
+    // Every adaptation in use is documented with its computed numbers
+    // in docs/experiments/EXP-030.md.
+    looks?: {
+      cycle: Array<keyof typeof MATERIALS>;
+      adapt?: Partial<Record<keyof typeof MATERIALS, {
+        tShift?: number;
+        emissive?: [number, number];
+        emissiveIntensity?: number;
+      }>>;
+    };
   };
   seed: number;
   codeVersion: string;
@@ -323,7 +339,12 @@ export const RECIPES: Recipe[] = [
   // the one scene element with uncontrolled motion of its own (and
   // EXP-023 showed they can black out frames at low sun) — a frozen
   // instant cannot carry them.
-  { id: "exp030-looks", experiment: "EXP-030", title: "同じ瞬間、別の解釈（試作）/ カメラと時刻は固定、変わるのは解釈だけ", place: "tokyo", time: "golden", mode: "standard", cameraOverride: { lng: 139.7671, lat: 35.6812, distance: 520, heading: 55, pitch: -48 }, performance: { loop: true, clouds: "off", looks: { cycle: ["porcelain", "gold", "ice", "crystal"] }, shots: [{ camera: { lng: 139.7671, lat: 35.6812, distance: 520, heading: 55, pitch: -48 }, durationSec: 8, ease: "inout" }, { camera: { lng: 139.7671, lat: 35.6812, distance: 520, heading: 55, pitch: -48 }, durationSec: 8, ease: "inout" }, { camera: { lng: 139.7671, lat: 35.6812, distance: 520, heading: 55, pitch: -48 }, durationSec: 8, ease: "inout" }] }, seed: 42, codeVersion: CODE_VERSION },
+  // Session 2 (CHECK 1 adjustment): porcelain / gold / crystal carry
+  // documented `adapt` entries — the EXP-003 values verbatim did not
+  // separate under the stage's golden grade (porcelain and gold both
+  // read as warm browns; crystal read as opaque lilac). Ice passed
+  // CHECK 1 and is deliberately unadapted. Numbers in EXP-030.md.
+  { id: "exp030-looks", experiment: "EXP-030", title: "同じ瞬間、別の解釈（試作）/ カメラと時刻は固定、変わるのは解釈だけ", place: "tokyo", time: "golden", mode: "standard", cameraOverride: { lng: 139.7671, lat: 35.6812, distance: 520, heading: 55, pitch: -48 }, performance: { loop: true, clouds: "off", looks: { cycle: ["porcelain", "gold", "ice", "crystal"], adapt: { porcelain: { tShift: 0.35, emissive: [0x2e2a24, 0x4a443c], emissiveIntensity: 0.55 }, gold: { tShift: 0.25, emissiveIntensity: 0.8 }, crystal: { tShift: -0.3, emissiveIntensity: 2.2 } } }, shots: [{ camera: { lng: 139.7671, lat: 35.6812, distance: 520, heading: 55, pitch: -48 }, durationSec: 8, ease: "inout" }, { camera: { lng: 139.7671, lat: 35.6812, distance: 520, heading: 55, pitch: -48 }, durationSec: 8, ease: "inout" }, { camera: { lng: 139.7671, lat: 35.6812, distance: 520, heading: 55, pitch: -48 }, durationSec: 8, ease: "inout" }] }, seed: 42, codeVersion: CODE_VERSION },
   { id: "exp021-breath-core", experiment: "EXP-021", title: "BREATHING CITY（試作）/ 街は自分の時間で呼吸する", place: "tokyo", time: "sunset", mode: "growth", growthOrder: "center-out", cameraOverride: { lng: 139.7585, lat: 35.6858, distance: 2100, heading: 320, pitch: -52 }, performance: { loop: true, progressCurve: "tide", shots: [{ camera: { lng: 139.7585, lat: 35.6858, distance: 2100, heading: 320, pitch: -52 }, durationSec: 24, ease: "inout" }, { camera: { lng: 139.7585, lat: 35.6858, distance: 1300, heading: 285, pitch: -38 }, durationSec: 24, ease: "inout" }] }, seed: 42, codeVersion: CODE_VERSION },
   { id: "exp021-breath-nocloud", experiment: "EXP-021", title: "BREATHING CITY（雲なし診断）/ 街は自分の時間で呼吸する", place: "tokyo", time: "sunset", mode: "growth", growthOrder: "center-out", cameraOverride: { lng: 139.7585, lat: 35.6858, distance: 2100, heading: 320, pitch: -52 }, performance: { loop: true, progressCurve: "tide", clouds: "off", shots: [{ camera: { lng: 139.7585, lat: 35.6858, distance: 2100, heading: 320, pitch: -52 }, durationSec: 24, ease: "inout" }, { camera: { lng: 139.7585, lat: 35.6858, distance: 1300, heading: 285, pitch: -38 }, durationSec: 24, ease: "inout" }] }, seed: 42, codeVersion: CODE_VERSION },
   { id: "exp003-porcelain", experiment: "EXP-003", title: "MATERIAL TOKYO / 陶器", place: "tokyo", time: "sunset", mode: "material", group: "controlled", material: "porcelain", seed: 1, codeVersion: CODE_VERSION },

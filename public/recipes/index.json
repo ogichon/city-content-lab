@@ -707,7 +707,25 @@
             "gold",
             "ice",
             "crystal"
-          ]
+          ],
+          "adapt": {
+            "porcelain": {
+              "tShift": 0.35,
+              "emissive": [
+                3025444,
+                4867132
+              ],
+              "emissiveIntensity": 0.55
+            },
+            "gold": {
+              "tShift": 0.25,
+              "emissiveIntensity": 0.8
+            },
+            "crystal": {
+              "tShift": -0.3,
+              "emissiveIntensity": 2.2
+            }
+          }
         },
         "shots": [
           {
