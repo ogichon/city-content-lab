@@ -2181,11 +2181,11 @@
           },
           {
             "camera": {
-              "lng": 139.77088,
-              "lat": 35.67249,
-              "distance": 500,
-              "heading": 315,
-              "pitch": -30
+              "lng": 139.77082,
+              "lat": 35.67146,
+              "distance": 250,
+              "heading": 270,
+              "pitch": -12
             },
             "durationSec": 8,
             "ease": "out"

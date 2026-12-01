@@ -1382,7 +1382,7 @@ for (const r of tl044.RECIPES) {
 assert.deepEqual(JSON.parse(JSON.stringify(exp044.cameraOverride)), JSON.parse(JSON.stringify(exp039.cameraOverride)), 'cameraOverride = EXP-039 wide verbatim');
 assert.deepEqual(JSON.parse(JSON.stringify(exp044.performance.shots[0].camera)), JSON.parse(JSON.stringify(exp039.performance.shots[0].camera)), 'wide shot verbatim from EXP-039');
 assert.deepEqual(JSON.parse(JSON.stringify(exp044.performance.shots[2].camera)), JSON.parse(JSON.stringify(exp039.performance.shots[2].camera)), 'return shot verbatim from EXP-039');
-assert.deepEqual(JSON.parse(JSON.stringify(exp044.performance.shots[1].camera)), { lng: 139.77088, lat: 35.67249, distance: 500, heading: 315, pitch: -30 }, 'medium targets the Ginza peak cell, close and low');
+assert.deepEqual(JSON.parse(JSON.stringify(exp044.performance.shots[1].camera)), { lng: 139.77082, lat: 35.67146, distance: 250, heading: 270, pitch: -12 }, 'medium targets the Ginza peak south edge (session 2: the step, close and low)');
 // stageFrame publishes storeys state only for exp044; exp044
 // publishes no ridge state; controls publish no storeys state.
 assert.equal(tl044.stageFrame(exp044, 2).storeysExtrude, 0);
@@ -1482,4 +1482,19 @@ const sridgeMeshSrc = read('src/storeysRidgeMesh.ts');
 assert.ok(sridgeMeshSrc.includes('extends VolumeRidgeDesc'), 'storeys desc parameterises the proven ridge desc');
 assert.ok(sridgeMeshSrc.includes('STOREYS_CELLS'), 'storeys desc draws the storeys cells');
 assert.ok(ridgeMeshSrc.includes('ridgeCells()'), 'the ridge desc exposes the cell-field hook');
+// Session 2 (presentation only): the shading constants are a
+// per-desc hook whose defaults are EXP-039's proven literals
+// (its rendering unchanged); the storeys desc overrides them
+// with softer caps and darker walls so the low prisms' step
+// reads. And the stage caption must stay visible on screen
+// during playback — the shared stylesheet's .playing fade
+// (opacity 0) hid every piece's caption in the browser while
+// its text stayed correct in the DOM (EXP-044 CHECK 1).
+assert.ok(ridgeMeshSrc.includes('ridgeShading()'), 'the ridge desc exposes the shading hook');
+assert.ok(ridgeMeshSrc.includes('capBase: 0.70, capSlope: 0.22'), 'EXP-039 shading defaults are its proven literals');
+assert.ok(ridgeMeshSrc.includes('wallBase: 0.38, wallSlope: 0.42'), 'EXP-039 wall defaults are its proven literals');
+assert.ok(sridgeMeshSrc.includes('ridgeShading()'), 'storeys desc overrides the shading hook');
+assert.ok(sridgeMeshSrc.includes('capBase: 0.56, capSlope: 0.20'), 'storeys caps are softened (session 2)');
+assert.ok(sridgeMeshSrc.includes('wallBase: 0.16, wallSlope: 0.36'), 'storeys walls are darkened (session 2)');
+assert.ok(!html.includes('#stage-caption.playing{opacity:0}'), 'stage caption is not faded out during playback (EXP-044 session 2)');
 console.log('PASS: EXP-044 storeys terrain (aggregation pinned cell-for-cell vs EXP-039, standard-floor invariant, inversion pinned, flip published only for exp044)');
