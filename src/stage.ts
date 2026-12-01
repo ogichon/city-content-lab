@@ -670,6 +670,19 @@ export function stageFrame(recipe: Recipe, elapsedSec: number) {
         ridgeExtrude = ridge.extrude;
         ridgePhase = ridge.phase;
       }
+      // EXP-044: the same flip clock, second quantity.
+      // ridgeExtrudeAt is shared unchanged; storeysExtrude /
+      // storeysPhase are published only for
+      // performance.storeysRidge recipes, and ridgeExtrude stays
+      // EXP-039's alone — each terrain publishes exactly its own
+      // state and the viewer drives exactly its own mesh.
+      let storeysExtrude: number | undefined;
+      let storeysPhase: string | undefined;
+      if (performance.storeysRidge) {
+        const ridge = ridgeExtrudeAt(elapsed, total, performance.storeysRidge.riseAtSec, performance.storeysRidge.riseSec, performance.storeysRidge.fallAtSec, performance.storeysRidge.fallSec);
+        storeysExtrude = ridge.extrude;
+        storeysPhase = ridge.phase;
+      }
       // EXP-040: the calendar. calendarDayAt (above) is the single
       // pure clock: calendarIndex is the current day's position in
       // the baked month (src/lightingCalendar.ts) and
@@ -690,7 +703,7 @@ export function stageFrame(recipe: Recipe, elapsedSec: number) {
       // extra orbit (+1.2 deg/s) and distance breathing compounded with the
       // shot interpolation and pushed the camera into the lifted slab field,
       // so they are no longer applied during performances.
-      return { camera, shotIndex: i, progress: performance.progressCurve === "tide" ? 0.5 - 0.5 * Math.cos(2 * Math.PI * (elapsed / total)) : elapsed / total, waterLevel: performance.water ? waterLevelAt(performance.water, elapsed / total) : 0, sunDate, bandHeight, frontRadius, frontPlace, auditStep, auditGoneThrough, auditLabel, lookIndex, lookBlend, lookLabel, dropElapsed, dropCycle, corridorPhase, corridorProgress, recordElapsed, recordCycle, floorsElapsed, floorsCycle, floorsAxis, radiusCenter, radiusElapsed, usageIndex, usageElapsed, usageCategory, ruCenter, ruElapsed, ruIndex, ruPhaseElapsed, ruCategory, skylineIndex, skylineElapsed, skylineThreshold, volumeCycle, volumeWeight, volumeLabel, volumeClassCycle, volumeClassElapsed, volumeClassLabel, ridgeExtrude, ridgePhase, calendarIndex, calendarElapsed, playing: !finished };
+      return { camera, shotIndex: i, progress: performance.progressCurve === "tide" ? 0.5 - 0.5 * Math.cos(2 * Math.PI * (elapsed / total)) : elapsed / total, waterLevel: performance.water ? waterLevelAt(performance.water, elapsed / total) : 0, sunDate, bandHeight, frontRadius, frontPlace, auditStep, auditGoneThrough, auditLabel, lookIndex, lookBlend, lookLabel, dropElapsed, dropCycle, corridorPhase, corridorProgress, recordElapsed, recordCycle, floorsElapsed, floorsCycle, floorsAxis, radiusCenter, radiusElapsed, usageIndex, usageElapsed, usageCategory, ruCenter, ruElapsed, ruIndex, ruPhaseElapsed, ruCategory, skylineIndex, skylineElapsed, skylineThreshold, volumeCycle, volumeWeight, volumeLabel, volumeClassCycle, volumeClassElapsed, volumeClassLabel, ridgeExtrude, ridgePhase, storeysExtrude, storeysPhase, calendarIndex, calendarElapsed, playing: !finished };
     }
     remaining -= shot.durationSec;
     from = to;
