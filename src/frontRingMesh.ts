@@ -80,9 +80,12 @@ const RIM_SEGMENTS = 256;
 
 const vertexShader = /* glsl */ `
   varying vec2 vLocal; // local tangent-plane position, metres (x = West, z = North)
+  varying vec3 vPosV; // view-space position, for the fragment's derivative normal
   void main() {
     vLocal = position.xz;
-    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    vec4 mv = modelViewMatrix * vec4(position, 1.0);
+    vPosV = mv.xyz;
+    gl_Position = projectionMatrix * mv;
   }
 `;
 
@@ -94,7 +97,22 @@ const fragmentShader = /* glsl */ `
   uniform float uBandWidth;
   uniform vec3 uTint;
   varying vec2 vLocal;
+  varying vec3 vPosV;
   void main() {
+    // setupMaterialForMRT's injected G-buffer write references a
+    // view-space variable named `normal` (the SDK's documented
+    // contract for custom ShaderMaterials: "the fragment shader
+    // must expose a view-space normal", default name "normal").
+    // The aerial-perspective effect keeps the normal buffer
+    // allocated in this view, so the write is live code, not a
+    // no-op macro — without this declaration the program fails to
+    // compile and the mesh silently draws nothing (the spike's
+    // first Chrome proof: ring invisible in every frame, no
+    // on-screen error). The ridge desc satisfies the same contract
+    // with a derivative normal; a flat disc takes the same form.
+    vec3 normal = normalize(cross(dFdx(vPosV), dFdy(vPosV)));
+    vec3 V = normalize(-vPosV);
+    if (dot(normal, V) < 0.0) normal = -normal;
     float r = length(vLocal);
     float d = uRadius - r; // distance behind the leading edge
     float intensity = 0.0;
