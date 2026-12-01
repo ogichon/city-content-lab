@@ -1282,6 +1282,92 @@
       "codeVersion": "0.1.0"
     },
     {
+      "id": "exp041-volume-classes",
+      "experiment": "EXP-041",
+      "title": "体積のクラス / 明るさは体積の級だけが決める",
+      "place": "tokyo",
+      "time": "night",
+      "mode": "standard",
+      "cameraOverride": {
+        "lng": 139.7671,
+        "lat": 35.6812,
+        "distance": 1650,
+        "heading": 322,
+        "pitch": -48
+      },
+      "performance": {
+        "loop": true,
+        "clouds": "off",
+        "volumeClasses": {
+          "cycleSec": 12,
+          "flashSec": 0.45,
+          "volThresholds": [
+            1535.46,
+            15785.67,
+            159963.93,
+            937121.72
+          ],
+          "heightThresholds": [
+            17.7,
+            37.7,
+            73.1,
+            176
+          ],
+          "intensities": [
+            0.12,
+            0.3,
+            0.65,
+            1.15,
+            1.8
+          ],
+          "baseColors": [
+            1317932,
+            1317932,
+            1317932,
+            2305858,
+            3491164
+          ]
+        },
+        "shots": [
+          {
+            "camera": {
+              "lng": 139.7671,
+              "lat": 35.6812,
+              "distance": 1450,
+              "heading": 316,
+              "pitch": -47
+            },
+            "durationSec": 8,
+            "ease": "inout"
+          },
+          {
+            "camera": {
+              "lng": 139.7671,
+              "lat": 35.6812,
+              "distance": 2000,
+              "heading": 315,
+              "pitch": -48
+            },
+            "durationSec": 8,
+            "ease": "out"
+          },
+          {
+            "camera": {
+              "lng": 139.7671,
+              "lat": 35.6812,
+              "distance": 2000,
+              "heading": 315,
+              "pitch": -48
+            },
+            "durationSec": 8,
+            "ease": "out"
+          }
+        ]
+      },
+      "seed": 42,
+      "codeVersion": "0.1.0"
+    },
+    {
       "id": "exp039-spike-prism",
       "experiment": "EXP-039",
       "title": "体積の稜線（スパイク）/ カスタムメッシュ最小実証 — 作品ではない",

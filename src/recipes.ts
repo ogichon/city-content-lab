@@ -276,6 +276,33 @@ export interface Recipe {
     // Existing recipes never set this, so their behaviour is
     // unchanged.
     volume?: { cycleSec: number; fadeSec: number; volRefLog: number; heightRefLog: number; refIntensity: number; volSlope: number; heightSlope: number; minIntensity: number; capIntensity: number };
+    // EXP-041 opt-in (viewer.ts / stage.ts). volumeClasses is
+    // EXP-038's re-draw under its own recorded prescription —
+    // bigness carried by STRUCTURAL STEPS, not a continuous
+    // emissive field (EXP-038's CHECK 2: the ambient floor plus
+    // the exposure stack absorb fine differences; displayed
+    // ratios of ~x1.1 on single buildings did not read). Each
+    // building's brightness is its CLASS under the current
+    // reading: volThresholds / heightThresholds are the baked
+    // [50 / 90 / 99 / 99.9] percentile values of the measured
+    // volume / height distributions over the same FIXED
+    // population as EXP-038 (buildings whose volume is
+    // computable, stage.ts's volumeOf — a building outside the
+    // population has no class and never lights, under either
+    // reading). stage.ts's volumeClassOf assigns the class
+    // (0 = below the first threshold .. 4 = the top class);
+    // intensities / baseColors are the per-class discrete
+    // emissive levels (multiplicative spacing) and base colours
+    // (the top two classes also lift the albedo — the encoding
+    // is three structural channels plus the re-sort flash, see
+    // EXP-041.md). The two cycles (cycleSec each) re-sort HARD
+    // at the boundary (stage.ts's volumeClassCycleAt — no
+    // crossfade; a fade would pass through intensities that
+    // belong to no class); at each switch, the buildings whose
+    // move is news (stage.ts's volumeClassMoved) flash for
+    // flashSec. Existing recipes never set this, so their
+    // behaviour is unchanged.
+    volumeClasses?: { cycleSec: number; flashSec: number; volThresholds: number[]; heightThresholds: number[]; intensities: number[]; baseColors: number[] };
     // EXP-039 spike opt-in (viewer.ts / spikeMesh.ts). spikeMesh
     // registers a custom MeshDesc and adds ONE hexagonal prism whose
     // height is computed at runtime from a real volume value — the
@@ -701,6 +728,33 @@ export const RECIPES: Recipe[] = [
   // is EXP-031's verbatim (near dolly -> wide hold), the
   // EXP-037 pattern. Night, clouds off.
   { id: "exp038-volume", experiment: "EXP-038", title: "体積の明るさ（試作）/ 明るさは体積である", place: "tokyo", time: "night", mode: "standard", cameraOverride: { lng: 139.7671, lat: 35.6812, distance: 1650, heading: 322, pitch: -48 }, performance: { loop: true, clouds: "off", volume: { cycleSec: 12, fadeSec: 1.5, volRefLog: 3.19, heightRefLog: 1.25, refIntensity: 0.32, volSlope: 0.226, heightSlope: 0.634, minIntensity: 0.1, capIntensity: 1 }, shots: [{ camera: { lng: 139.7671, lat: 35.6812, distance: 1450, heading: 316, pitch: -47 }, durationSec: 8, ease: "inout" }, { camera: { lng: 139.7671, lat: 35.6812, distance: 2000, heading: 315, pitch: -48 }, durationSec: 8, ease: "out" }, { camera: { lng: 139.7671, lat: 35.6812, distance: 2000, heading: 315, pitch: -48 }, durationSec: 8, ease: "out" }] }, seed: 42, codeVersion: CODE_VERSION },
+  // EXP-041: brightness is volume's CLASS. EXP-038's re-draw
+  // under its own recorded prescription (second-queue R1):
+  // bigness is carried by structural steps, not a continuous
+  // emissive field — the loop still reads the same city twice
+  // (12 s by real volume, 12 s by height alone, the SAME fixed
+  // population of 24,795 buildings whose volume is computable),
+  // but a building's brightness is now only its percentile
+  // class under the reading in force. The thresholds are the
+  // measured [50 / 90 / 99 / 99.9] percentile landmarks of each
+  // distribution (volume: 1,535.46 / 15,785.67 / 159,963.93 /
+  // 937,121.72 m3; height: 17.7 / 37.7 / 73.1 / 176.0 m — class
+  // counts and anchors in EXP-041.md): the wide low giant by
+  // Nihonbashi is TOP class by volume and drops two classes by
+  // height; the thin 209.5 m tower beside the station rises
+  // into the top class by height. The re-sort is HARD (no
+  // crossfade — a fade would pass through intensities that
+  // belong to no class), and at each switch the buildings
+  // whose move is news flash 0.45 s (150 of 24,795 measured).
+  // Encoding is three structural channels: discrete emissive
+  // levels at multiplicative spacing (0.12 / 0.30 / 0.65 /
+  // 1.15 / 1.80), the bloom threshold crossed only from the
+  // fourth class up, and an albedo step for the top two
+  // classes (baseColors). One warm hue (0xffa64d, EXP-038's).
+  // Ground is the PHOTO and framing is EXP-031/038's verbatim
+  // — a re-draw is compared under identical conditions. Night,
+  // clouds off.
+  { id: "exp041-volume-classes", experiment: "EXP-041", title: "体積のクラス / 明るさは体積の級だけが決める", place: "tokyo", time: "night", mode: "standard", cameraOverride: { lng: 139.7671, lat: 35.6812, distance: 1650, heading: 322, pitch: -48 }, performance: { loop: true, clouds: "off", volumeClasses: { cycleSec: 12, flashSec: 0.45, volThresholds: [1535.46, 15785.67, 159963.93, 937121.72], heightThresholds: [17.7, 37.7, 73.1, 176], intensities: [0.12, 0.3, 0.65, 1.15, 1.8], baseColors: [0x141c2c, 0x141c2c, 0x141c2c, 0x232f42, 0x35455c] }, shots: [{ camera: { lng: 139.7671, lat: 35.6812, distance: 1450, heading: 316, pitch: -47 }, durationSec: 8, ease: "inout" }, { camera: { lng: 139.7671, lat: 35.6812, distance: 2000, heading: 315, pitch: -48 }, durationSec: 8, ease: "out" }, { camera: { lng: 139.7671, lat: 35.6812, distance: 2000, heading: 315, pitch: -48 }, durationSec: 8, ease: "out" }] }, seed: 42, codeVersion: CODE_VERSION },
   // EXP-039 SPIKE (throwaway, NOT the piece): one custom-mesh
   // prism at Tokyo Station whose height is computed at runtime
   // from a real volume (the EXP-038 census #1: 2,542,545 m3 at

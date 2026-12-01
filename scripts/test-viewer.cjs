@@ -68,7 +68,7 @@ const stageCode = stripTypeScriptTypes(read('src/stage.ts')).replace(/^import .*
 const recipeCode = stripTypeScriptTypes(recipes).replaceAll('export ', '');
 const timeline = vm.runInNewContext(recipeCode + '\n' + stageCode + '\n({stageFrame, RECIPES, PLACES});');
 const performances = timeline.RECIPES.filter(r => r.performance);
-assert.equal(performances.length, 29);
+assert.equal(performances.length, 30);
 for (const recipe of performances.filter(r => r.performance.progressCurve !== 'tide' && !r.performance.water)) {
   assert.equal(recipe.performance.shots.length, 3);
   const total = recipe.performance.shots.reduce((n, shot) => {
@@ -1056,3 +1056,115 @@ assert.ok(viewer.includes('の日。本作は二色だけのため消灯で描�
 assert.ok(viewer.includes('東京スカイツリー ライティング暦'), 'standing subtitle names the calendar');
 assert.ok(viewer.includes('スカイツリー通常ライティング'), 'regular-day captions name the regular lightings');
 console.log('PASS: EXP-040 two colours (day clock pinned, calendarLit anchors = the census boundary, baked table integrity + selection rule pinned, controls untouched)');
+
+// EXP-041 contract: the volume-classes piece is opt-in
+// (performance.volumeClasses), its class law and clock are the
+// single pure implementations in stage.ts (volumeClassOf /
+// volumeClassCycleAt / volumeClassMoved, shared with the
+// viewer), the thresholds are the census-measured percentile
+// landmarks of EXP-041.md (field <=3000 m, fixed population =
+// buildings with a computable volume, n=24,795: volume
+// [50/90/99/99.9] percentiles 1,535.46 / 15,785.67 / 159,963.93
+// / 937,121.72 m3; height 17.7 / 37.7 / 73.1 / 176.0 m), and the
+// ground stays the PHOTO with EXP-031/038's verbatim framing —
+// a re-draw is compared under identical conditions. EXP-038's
+// own recipe keeps its continuous mechanism untouched (the
+// retained take): exp041 must NOT set performance.volume, and
+// exp038 must NOT set performance.volumeClasses.
+const tl041 = vm.runInNewContext(recipeCode + '\n' + stageCode + '\n({stageFrame, volumeOf, volumeClassOf, volumeClassCycleAt, volumeClassMoved, RECIPES});');
+const exp041 = performances.find(r => r.id === 'exp041-volume-classes');
+assert.ok(exp041, 'exp041-volume-classes performance exists');
+assert.deepEqual(JSON.parse(JSON.stringify(exp041.performance.volumeClasses)), { cycleSec: 12, flashSec: 0.45, volThresholds: [1535.46, 15785.67, 159963.93, 937121.72], heightThresholds: [17.7, 37.7, 73.1, 176], intensities: [0.12, 0.3, 0.65, 1.15, 1.8], baseColors: [0x141c2c, 0x141c2c, 0x141c2c, 0x232f42, 0x35455c] });
+assert.equal(exp041.performance.volume, undefined, 'exp041 does not set EXP-038\'s continuous volume flag');
+assert.equal(exp041.performance.voidGround, undefined, 'exp041 keeps the photo ground (no voidGround)');
+assert.equal(exp038.performance.volumeClasses, undefined, 'exp038 (retained take) does not set volumeClasses');
+// Identical conditions to EXP-038: same cameraOverride, same shots.
+assert.deepEqual(JSON.parse(JSON.stringify(exp041.cameraOverride)), JSON.parse(JSON.stringify(exp038.cameraOverride)), 'exp041 framing = exp038 cameraOverride verbatim');
+assert.deepEqual(JSON.parse(JSON.stringify(exp041.performance.shots)), JSON.parse(JSON.stringify(exp038.performance.shots)), 'exp041 shots = exp038 shots verbatim');
+// The volumeClasses flag is this recipe's alone.
+for (const r of tl041.RECIPES) {
+  if (r.id === 'exp041-volume-classes') continue;
+  assert.equal(r.performance?.volumeClasses, undefined, `${r.id} must not set volumeClasses`);
+}
+const VT041 = exp041.performance.volumeClasses.volThresholds;
+const HT041 = exp041.performance.volumeClasses.heightThresholds;
+// volumeClassOf: the class is the count of thresholds reached;
+// thresholds are inclusive at their value (the percentile's
+// first value belongs to the upper class). No positive finite
+// value, no class.
+assert.equal(tl041.volumeClassOf(1535.45, VT041), 0, 'just below the median threshold: class 0');
+assert.equal(tl041.volumeClassOf(1535.46, VT041), 1, 'at the median threshold: class 1');
+assert.equal(tl041.volumeClassOf(17.6, HT041), 0);
+assert.equal(tl041.volumeClassOf(17.7, HT041), 1, 'at the median height: class 1');
+assert.equal(tl041.volumeClassOf(7.3, VT041), 0, 'the smallest recorded volume is class 0');
+assert.equal(tl041.volumeClassOf(null, VT041), -1, 'no value, no class');
+assert.equal(tl041.volumeClassOf(undefined, VT041), -1);
+assert.equal(tl041.volumeClassOf(0, VT041), -1, 'zero has no class');
+assert.equal(tl041.volumeClassOf(-5, VT041), -1, 'negative has no class');
+// Anchor classes (census values, EXP-041.md — computed BEFORE
+// the recipe was written):
+// - The wide low giant (bldg_55be59b9: 943,672 m3 / 60.9 m,
+//   volume rank 23 / height rank 381) is TOP class by volume
+//   and drops TWO classes by height — the deciding event.
+assert.equal(tl041.volumeClassOf(943672, VT041), 4, 'giant: top volume class');
+assert.equal(tl041.volumeClassOf(60.9, HT041), 2, 'giant: height class 2');
+// - The thin tower (bldg_cbea6733: 579,373 m3 / 209.5 m,
+//   volume rank 63 / height rank 2) rises one class into the
+//   crown under the height reading.
+assert.equal(tl041.volumeClassOf(579373, VT041), 3, 'thin tower: volume class 3');
+assert.equal(tl041.volumeClassOf(209.5, HT041), 4, 'thin tower: top height class');
+// - Volume #1 (bldg_e10b086f: 2,542,545 m3 / 113.9 m) leaves
+//   the crown under height; height #1 (bldg_eac91745:
+//   1,010,691 m3 / 211.6 m) holds it under both readings.
+assert.equal(tl041.volumeClassOf(2542545, VT041), 4);
+assert.equal(tl041.volumeClassOf(113.9, HT041), 3, 'volume #1: height class 3');
+assert.equal(tl041.volumeClassOf(1010691, VT041), 4);
+assert.equal(tl041.volumeClassOf(211.6, HT041), 4, 'height #1: top under both readings');
+// - The district's tallest tower (bldg_25d370de, 235.2 m, roof
+//   record null) has no volume (stage.ts's volumeOf) and so no
+//   class under either reading — dark in both.
+assert.equal(tl041.volumeOf(null, 235.2), null, 'dark tower: no volume, no class, dark in both readings');
+// volumeClassMoved: the re-sort's headlines — a jump of 2+
+// classes, or any crossing of the top class's boundary. All
+// three headline anchors flash; an ordinary one-class move
+// does not (it is read from the class steps themselves).
+assert.equal(tl041.volumeClassMoved(4, 2, 4), true, 'giant flashes (two-class drop)');
+assert.equal(tl041.volumeClassMoved(3, 4, 4), true, 'thin tower flashes (enters the crown)');
+assert.equal(tl041.volumeClassMoved(4, 3, 4), true, 'volume #1 flashes (leaves the crown)');
+assert.equal(tl041.volumeClassMoved(4, 4, 4), false, 'height #1 holds the crown: no flash');
+assert.equal(tl041.volumeClassMoved(1, 2, 4), false, 'one-class move without the crown: no flash');
+assert.equal(tl041.volumeClassMoved(0, 2, 4), true, 'two-class jump flashes');
+assert.equal(tl041.volumeClassMoved(2, 3, 4), false);
+assert.equal(tl041.volumeClassMoved(-1, 3, 4), false, 'no class, no flash');
+// The hard two-readings clock: 12 s cycles tile the 24 s loop
+// with an instant re-sort at each boundary (no blend, no fade).
+const cyc041 = (t) => tl041.volumeClassCycleAt(t, 12);
+assert.equal(cyc041(0).cycle, 0); assert.equal(cyc041(0).inCycle, 0);
+assert.equal(cyc041(11.99).cycle, 0);
+assert.equal(cyc041(12).cycle, 1, 'hard re-sort at 12 s'); assert.equal(cyc041(12).inCycle, 0);
+assert.ok(Math.abs(cyc041(12.45).inCycle - 0.45) < 1e-9, 'inCycle is the flash clock');
+assert.equal(cyc041(23.99).cycle, 1);
+assert.equal(cyc041(24).cycle, 0, 'loop wraps to the volume reading'); assert.equal(cyc041(24).inCycle, 0);
+// stageFrame publishes the cycle, the flash clock and the
+// reading's name.
+assert.equal(tl041.stageFrame(exp041, 5).volumeClassCycle, 0, 'mid volume cycle');
+assert.equal(tl041.stageFrame(exp041, 5).volumeClassLabel, '体積');
+assert.equal(tl041.stageFrame(exp041, 5).volumeClassElapsed, 5);
+assert.equal(tl041.stageFrame(exp041, 17).volumeClassCycle, 1, 'mid height cycle');
+assert.equal(tl041.stageFrame(exp041, 17).volumeClassLabel, '高さ');
+assert.ok(Math.abs(tl041.stageFrame(exp041, 12.3).volumeClassElapsed - 0.3) < 1e-9, 'flash clock restarts at the re-sort');
+// Control recipes never expose volume-class state.
+assert.equal(tl041.stageFrame(exp038, 5).volumeClassCycle, undefined, 'exp038 exposes no class cycle');
+assert.equal(tl041.stageFrame(exp031r, 5).volumeClassLabel, undefined, 'control recipe exposes no class label');
+assert.equal(tl041.stageFrame(exp036, 5).volumeClassElapsed, undefined, 'control recipe exposes no class clock');
+// Viewer wiring: the shared class functions, the truthful
+// per-class sets for both readings, and the captions (each
+// names the reading in force and publishes the class counts).
+assert.ok(viewer.includes('volumeClassOf'), 'viewer uses the shared class function');
+assert.ok(viewer.includes('volumeClassMoved'), 'viewer uses the shared moved predicate');
+assert.ok(viewer.includes('volClassSets'), 'viewer counts volume-reading classes truthfully');
+assert.ok(viewer.includes('heightClassSets'), 'viewer counts height-reading classes truthfully');
+assert.ok(viewer.includes('vclassPopSet'), 'viewer counts the fixed population truthfully');
+assert.ok(viewer.includes('明るさ ＝ 体積の級'), 'caption names the volume-class reading');
+assert.ok(viewer.includes('明るさ ＝ 高さの級'), 'caption names the height-class reading');
+console.log('PASS: EXP-041 volume classes (percentile thresholds pinned, anchor classes = the census re-sort, hard clock + flash predicate pinned, controls untouched)');
