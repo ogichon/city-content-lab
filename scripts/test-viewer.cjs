@@ -68,7 +68,7 @@ const stageCode = stripTypeScriptTypes(read('src/stage.ts')).replace(/^import .*
 const recipeCode = stripTypeScriptTypes(recipes).replaceAll('export ', '');
 const timeline = vm.runInNewContext(recipeCode + '\n' + stageCode + '\n({stageFrame, RECIPES, PLACES});');
 const performances = timeline.RECIPES.filter(r => r.performance);
-assert.equal(performances.length, 24);
+assert.equal(performances.length, 25);
 for (const recipe of performances.filter(r => r.performance.progressCurve !== 'tide' && !r.performance.water)) {
   assert.equal(recipe.performance.shots.length, 3);
   const total = recipe.performance.shots.reduce((n, shot) => {
@@ -644,3 +644,87 @@ assert.ok(viewer.includes('p?.["bldg:usage"] !== usageCategoryNow'), 'viewer lig
 assert.ok(viewer.includes('usageLitSet'), 'viewer counts the active category truthfully');
 assert.ok(viewer.includes('残り6用途と、用途の記録がない棟は光らない'), 'final caption names the omission honestly');
 console.log('PASS: EXP-036 usage rotation (phase clock pinned, real-feature anchors, never-lit set pinned, controls untouched)');
+
+// EXP-037 contract: the skyline is opt-in (performance.skyline +
+// performance.voidGround), its step clock and per-feature state
+// are the single pure implementations in stage.ts (skylinePhaseAt
+// / skylineStateAt, shared with the viewer), the thresholds are
+// the census-measured descent of EXP-037.md (wide field <=3000 m:
+// cumulative >=200 m 10 / >=150 m 52 / >=100 m 156 / >=75 m 245 /
+// >=60 m 406 / >=50 m 698), and the void switch touches ONLY this
+// recipe — every other recipe keeps its time preset's groundTint.
+const tl037 = vm.runInNewContext(recipeCode + '\n' + stageCode + '\n({stageFrame, skylinePhaseAt, skylineStateAt, RECIPES});');
+const exp037 = performances.find(r => r.id === 'exp037-skyline');
+assert.ok(exp037, 'exp037-skyline performance exists');
+assert.deepEqual(JSON.parse(JSON.stringify(exp037.performance.skyline)), { thresholds: [200, 150, 100, 75, 60, 50], stepSec: 4, flashSec: 0.45 });
+assert.equal(exp037.performance.voidGround, true, 'exp037 opts into the void ground');
+// The void is this recipe's alone: no other recipe in the whole
+// book sets voidGround or skyline, so no other recipe's ground or
+// behaviour can change (the regression pin for the spike).
+for (const r of tl037.RECIPES) {
+  if (r.id === 'exp037-skyline') continue;
+  assert.equal(r.performance?.voidGround, undefined, `${r.id} must not set voidGround`);
+  assert.equal(r.performance?.skyline, undefined, `${r.id} must not set skyline`);
+}
+// Viewer wiring for the void: the raster tint is the flag's zero
+// or the time preset's groundTint — the only ground change.
+assert.ok(viewer.includes('recipe.performance?.voidGround ? 0x000000 : time.groundTint'), 'viewer zeroes the ground tint only for voidGround recipes');
+// Step clock: six steps of 4 s tile the 24 s loop exactly, with
+// the boundary on the new step, and wrap back to step 0.
+for (let e = 0; e < 24; e += 0.25) {
+  const st = tl037.skylinePhaseAt(e, 6, 4);
+  assert.equal(st.index, Math.floor(e / 4), `step index at ${e}s`);
+  assert.ok(Math.abs(st.stepElapsed - (e % 4)) < 1e-9, `step elapsed at ${e}s`);
+}
+const wrap037 = tl037.skylinePhaseAt(24, 6, 4);
+assert.equal(wrap037.index, 0, 'loop wraps to step 0');
+assert.equal(wrap037.stepElapsed, 0, 'loop wraps to step elapsed 0');
+assert.equal(tl037.skylinePhaseAt(23.999, 6, 4).index, 5, 'last step holds to the seam');
+// stageFrame publishes the descending threshold sequence and the
+// step clock across the loop.
+const seq037 = [0, 4, 8, 12, 16, 20].map(s => tl037.stageFrame(exp037, s + 0.1).skylineThreshold);
+assert.deepEqual(seq037, [200, 150, 100, 75, 60, 50], 'threshold descends 200 -> 50 across the loop');
+assert.equal(tl037.stageFrame(exp037, 24.1).skylineThreshold, 200, 'wrap restarts the descent at 200 m');
+assert.equal(tl037.stageFrame(exp037, 8.2).skylineIndex, 2);
+assert.ok(Math.abs(tl037.stageFrame(exp037, 8.2).skylineElapsed - 0.2) < 1e-9);
+// Real-feature anchors (census heights, EXP-037.md): the state
+// function against the recipe's actual thresholds.
+// - The district's tallest tower (bldg_25d370de, 235.2 m) is
+//   admitted at step 0: flashes at the step's start, then lit for
+//   the whole loop, never re-flashing at later steps.
+const TH037 = [200, 150, 100, 75, 60, 50];
+assert.equal(tl037.skylineStateAt(235.2, TH037, 0, 0.2, 0.45), 'flash', 'tallest tower flashes on admission at step 0');
+assert.equal(tl037.skylineStateAt(235.2, TH037, 0, 0.46, 0.45), 'lit', 'tallest tower settles after flashSec');
+assert.equal(tl037.skylineStateAt(235.2, TH037, 3, 0.2, 0.45), 'lit', 'tallest tower never re-flashes at later steps');
+assert.equal(tl037.skylineStateAt(235.2, TH037, 5, 3.9, 0.45), 'lit', 'tallest tower lit at the final step');
+// - A 129.5 m tower (bldg_b3f4c119) is dark through the 200/150 m
+//   steps and admitted at the 100 m step.
+assert.equal(tl037.skylineStateAt(129.5, TH037, 0, 1, 0.45), 'dark');
+assert.equal(tl037.skylineStateAt(129.5, TH037, 1, 1, 0.45), 'dark');
+assert.equal(tl037.skylineStateAt(129.5, TH037, 2, 0.2, 0.45), 'flash', '129.5 m tower admitted at the 100 m step');
+assert.equal(tl037.skylineStateAt(129.5, TH037, 2, 1, 0.45), 'lit');
+// - A 67.0 m building (bldg_aba9926d) waits for the 60 m step; a
+//   51.9 m building (bldg_2f7fb7d8) lights ONLY at the last step.
+assert.equal(tl037.skylineStateAt(67.0, TH037, 3, 1, 0.45), 'dark');
+assert.equal(tl037.skylineStateAt(67.0, TH037, 4, 0.2, 0.45), 'flash', '67 m building admitted at the 60 m step');
+assert.equal(tl037.skylineStateAt(51.9, TH037, 4, 1, 0.45), 'dark', '51.9 m building still dark at the 60 m step');
+assert.equal(tl037.skylineStateAt(51.9, TH037, 5, 0.2, 0.45), 'flash', '51.9 m building admitted only at the last step');
+assert.equal(tl037.skylineStateAt(51.9, TH037, 5, 3.9, 0.45), 'lit');
+// - Below the final threshold (29.7 m, bldg_ce8048fb) and with no
+//   measured height at all (bldg_577c07aa, null): dark at EVERY
+//   step — the descent's honesty.
+for (let i = 0; i < 6; i++) {
+  assert.equal(tl037.skylineStateAt(29.7, TH037, i, 0.2, 0.45), 'dark', `29.7 m building dark at step ${i}`);
+  assert.equal(tl037.skylineStateAt(null, TH037, i, 0.2, 0.45), 'dark', `null height dark at step ${i}`);
+  assert.equal(tl037.skylineStateAt(undefined, TH037, i, 0.2, 0.45), 'dark', `missing height dark at step ${i}`);
+}
+// Control recipes never expose skyline state.
+assert.equal(tl037.stageFrame(exp031r, 5).skylineThreshold, undefined, 'control recipe exposes no skyline threshold');
+assert.equal(tl037.stageFrame(exp036, 5).skylineIndex, undefined, 'control recipe exposes no skyline index');
+assert.equal(tl037.stageFrame(exp034, 5).skylineElapsed, undefined, 'control recipe exposes no skyline clock');
+// Viewer wiring: the shared state function, the truthful
+// per-step lit set, and the caption (threshold + count).
+assert.ok(viewer.includes('skylineStateAt'), 'viewer uses the shared skyline state function');
+assert.ok(viewer.includes('skylineLitSet'), 'viewer counts the lit set truthfully');
+assert.ok(viewer.includes('稜線 — ${frame.skylineThreshold}m以上 ${skylineLitSet.size}棟'), 'caption names the threshold and the count');
+console.log('PASS: EXP-037 skyline (void opt-in pinned to one recipe, step clock pinned, real-feature anchors, controls untouched)');

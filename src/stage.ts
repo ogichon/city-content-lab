@@ -175,6 +175,42 @@ export function usagePhaseAt(elapsedSec: number, phaseCount: number, phaseSec: n
   return { index: Math.floor(t / phaseSec), phaseElapsed: t % phaseSec };
 }
 
+// EXP-037: the descending-threshold clock. One rule — only
+// buildings above the height threshold glow in the void, and the
+// threshold descends in steps over the loop (the tallest towers
+// first, the ridge thickening as it sinks). The phase is a pure
+// function of the loop elapsed: steps of stepSec each, in the
+// recipe's threshold order, wrapping with the loop — the
+// usagePhaseAt pattern. Returns the step index and the seconds
+// since this step began. Shared between viewer.ts and the tests.
+export function skylinePhaseAt(elapsedSec: number, stepCount: number, stepSec: number): { index: number; stepElapsed: number } {
+  const total = stepCount * stepSec;
+  const t = ((elapsedSec % total) + total) % total;
+  return { index: Math.floor(t / stepSec), stepElapsed: t % stepSec };
+}
+
+// EXP-037: one feature against the current threshold step. A
+// building is lit iff its real measured height is at or above the
+// step's threshold; a building ADMITTED at this step (at/above
+// this threshold but below the previous step's — at step 0 every
+// admitted building is new) flashes for flashSec after the step
+// begins, then settles; a building admitted at an earlier step
+// stays settled and never re-flashes. Below the current
+// threshold — and any building with no measured height at all —
+// is dark at every step, including below the final threshold:
+// the descent stops where the census said the ridge would
+// dissolve, and what never lights is part of the rule. Pure and
+// stateless (no per-feature entry map needed — admission is a
+// pure function of height and step), shared between viewer.ts
+// and the tests.
+export function skylineStateAt(height: unknown, thresholds: number[], stepIndex: number, stepElapsed: number, flashSec: number): "flash" | "lit" | "dark" {
+  if (typeof height !== "number" || !Number.isFinite(height)) return "dark";
+  const threshold = thresholds[stepIndex];
+  if (threshold === undefined || height < threshold) return "dark";
+  const admittedNow = stepIndex === 0 || height < thresholds[stepIndex - 1];
+  return admittedNow && stepElapsed >= 0 && stepElapsed <= flashSec ? "flash" : "lit";
+}
+
 // ?stage=<recipeId> is the sole autoplay convention. Each shot is a travel
 // from the preceding target (initially effectiveCamera) to base + overrides.
 export function stageFrame(recipe: Recipe, elapsedSec: number) {
@@ -376,11 +412,30 @@ export function stageFrame(recipe: Recipe, elapsedSec: number) {
         usageElapsed = phase.phaseElapsed;
         usageCategory = performance.usage.categories[phase.index];
       }
+      // EXP-037: the descending threshold. skylinePhaseAt (above)
+      // is the single pure step function: skylineIndex is the
+      // current step's position in the recipe's threshold list,
+      // skylineElapsed the seconds since the step began (the
+      // flash clock for newly admitted buildings), and
+      // skylineThreshold the step's threshold in metres, so the
+      // viewer compares each feature's real bldg:measuredHeight
+      // against it via skylineStateAt without re-deriving the
+      // step. Recipes without performance.skyline get undefined
+      // and the viewer never touches the skyline state.
+      let skylineIndex: number | undefined;
+      let skylineElapsed: number | undefined;
+      let skylineThreshold: number | undefined;
+      if (performance.skyline) {
+        const step = skylinePhaseAt(elapsed, performance.skyline.thresholds.length, performance.skyline.stepSec);
+        skylineIndex = step.index;
+        skylineElapsed = step.stepElapsed;
+        skylineThreshold = performance.skyline.thresholds[step.index];
+      }
       // EXP-017: stage choreography is authoritative for lift too. The old
       // extra orbit (+1.2 deg/s) and distance breathing compounded with the
       // shot interpolation and pushed the camera into the lifted slab field,
       // so they are no longer applied during performances.
-      return { camera, shotIndex: i, progress: performance.progressCurve === "tide" ? 0.5 - 0.5 * Math.cos(2 * Math.PI * (elapsed / total)) : elapsed / total, waterLevel: performance.water ? waterLevelAt(performance.water, elapsed / total) : 0, sunDate, bandHeight, frontRadius, frontPlace, auditStep, auditGoneThrough, auditLabel, lookIndex, lookBlend, lookLabel, dropElapsed, dropCycle, corridorPhase, corridorProgress, recordElapsed, recordCycle, floorsElapsed, floorsCycle, floorsAxis, radiusCenter, radiusElapsed, usageIndex, usageElapsed, usageCategory, playing: !finished };
+      return { camera, shotIndex: i, progress: performance.progressCurve === "tide" ? 0.5 - 0.5 * Math.cos(2 * Math.PI * (elapsed / total)) : elapsed / total, waterLevel: performance.water ? waterLevelAt(performance.water, elapsed / total) : 0, sunDate, bandHeight, frontRadius, frontPlace, auditStep, auditGoneThrough, auditLabel, lookIndex, lookBlend, lookLabel, dropElapsed, dropCycle, corridorPhase, corridorProgress, recordElapsed, recordCycle, floorsElapsed, floorsCycle, floorsAxis, radiusCenter, radiusElapsed, usageIndex, usageElapsed, usageCategory, skylineIndex, skylineElapsed, skylineThreshold, playing: !finished };
     }
     remaining -= shot.durationSec;
     from = to;
