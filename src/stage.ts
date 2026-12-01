@@ -483,14 +483,28 @@ export function stageFrame(recipe: Recipe, elapsedSec: number) {
       let lookIndex: number | undefined;
       let lookBlend: number | undefined;
       let lookLabel: string | undefined;
+      // EXP-047: lookLine is the dominant STRUCTURAL look's
+      // one-line structural definition (performance.looks
+      // .structural — the caption publishes it next to the name).
+      // MATERIALS-cycle recipes (EXP-030) never set it.
+      let lookLine: string | undefined;
       if (performance.looks) {
+        const structural = performance.looks.structural;
         const cycle = performance.looks.cycle;
-        const phaseFloat = (elapsed / total) * cycle.length;
-        lookIndex = Math.floor(phaseFloat) % cycle.length;
-        const frac = phaseFloat - Math.floor(phaseFloat);
-        lookBlend = frac <= 2 / 3 ? 0 : smoothstep((frac - 2 / 3) / (1 - 2 / 3));
-        const dominant = lookBlend < 0.5 ? cycle[lookIndex] : cycle[(lookIndex + 1) % cycle.length];
-        lookLabel = MATERIALS[dominant].label;
+        const count = structural ? structural.length : cycle ? cycle.length : 0;
+        if (count > 0) {
+          const phaseFloat = (elapsed / total) * count;
+          lookIndex = Math.floor(phaseFloat) % count;
+          const frac = phaseFloat - Math.floor(phaseFloat);
+          lookBlend = frac <= 2 / 3 ? 0 : smoothstep((frac - 2 / 3) / (1 - 2 / 3));
+          const dominantIndex = lookBlend < 0.5 ? lookIndex : (lookIndex + 1) % count;
+          if (structural) {
+            lookLabel = structural[dominantIndex].label;
+            lookLine = structural[dominantIndex].line;
+          } else if (cycle) {
+            lookLabel = MATERIALS[cycle[dominantIndex]].label;
+          }
+        }
       }
       // EXP-031: the free-fall drop. Pure functions of elapsed: the
       // loop is divided into drop cycles of cycleSec; dropElapsed is
@@ -742,7 +756,7 @@ export function stageFrame(recipe: Recipe, elapsedSec: number) {
       // extra orbit (+1.2 deg/s) and distance breathing compounded with the
       // shot interpolation and pushed the camera into the lifted slab field,
       // so they are no longer applied during performances.
-      return { camera, shotIndex: i, progress: performance.progressCurve === "tide" ? 0.5 - 0.5 * Math.cos(2 * Math.PI * (elapsed / total)) : elapsed / total, waterLevel: performance.water ? waterLevelAt(performance.water, elapsed / total) : 0, sunDate, bandHeight, frontRadius, frontPlace, auditStep, auditGoneThrough, auditLabel, lookIndex, lookBlend, lookLabel, dropElapsed, dropCycle, corridorPhase, corridorProgress, recordElapsed, recordCycle, floorsElapsed, floorsCycle, floorsAxis, radiusCenter, radiusElapsed, usageIndex, usageElapsed, usageCategory, ruCenter, ruElapsed, ruIndex, ruPhaseElapsed, ruCategory, skylineIndex, skylineElapsed, skylineThreshold, volumeCycle, volumeWeight, volumeLabel, volumeClassCycle, volumeClassElapsed, volumeClassLabel, ridgeExtrude, ridgePhase, storeysExtrude, storeysPhase, calendarIndex, calendarElapsed, tochoIndex, tochoElapsed, playing: !finished };
+      return { camera, shotIndex: i, progress: performance.progressCurve === "tide" ? 0.5 - 0.5 * Math.cos(2 * Math.PI * (elapsed / total)) : elapsed / total, waterLevel: performance.water ? waterLevelAt(performance.water, elapsed / total) : 0, sunDate, bandHeight, frontRadius, frontPlace, auditStep, auditGoneThrough, auditLabel, lookIndex, lookBlend, lookLabel, lookLine, dropElapsed, dropCycle, corridorPhase, corridorProgress, recordElapsed, recordCycle, floorsElapsed, floorsCycle, floorsAxis, radiusCenter, radiusElapsed, usageIndex, usageElapsed, usageCategory, ruCenter, ruElapsed, ruIndex, ruPhaseElapsed, ruCategory, skylineIndex, skylineElapsed, skylineThreshold, volumeCycle, volumeWeight, volumeLabel, volumeClassCycle, volumeClassElapsed, volumeClassLabel, ridgeExtrude, ridgePhase, storeysExtrude, storeysPhase, calendarIndex, calendarElapsed, tochoIndex, tochoElapsed, playing: !finished };
     }
     remaining -= shot.durationSec;
     from = to;

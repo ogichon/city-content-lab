@@ -1193,7 +1193,51 @@ async function main() {
       // transitions interpolate between the adapted looks. MATERIALS
       // itself is never mutated, and looks recipes without adapt get
       // the verbatim EXP-003 values.
-      const cycle = recipe.performance.looks.cycle;
+      const structural = recipe.performance.looks.structural;
+      if (structural) {
+        // EXP-047: structural looks. The interpretations are not
+        // MATERIALS — each is a full per-feature style defined ONLY
+        // by structure (opacity / emissive on-off / lightness /
+        // stratum presence), in the flat grammar of the night
+        // standard branches (no height gradient, metalness 0,
+        // roughness 1). A look's stratum, when present, is resolved
+        // PER FEATURE FIRST (real bldg:measuredHeight at/above the
+        // threshold takes the stratum style; below it — and any
+        // building with no measured height — takes base), and only
+        // then are the two adjacent looks' resolved styles
+        // crossfaded: colour and emissive through mix(),
+        // emissiveIntensity and opacity linearly. So every numeric
+        // property blends; what does NOT blend is the stratum
+        // classification itself (the 100 m line is a per-look
+        // decision, resolved before the fade — during a fade into
+        // the tower look, a tower's style travels porcelain-ward
+        // while a low building's travels only within the dark
+        // family; the threshold never sweeps). No look hides a
+        // building (show stays true throughout — disappearance is
+        // not one of the axes; the EXP-021/029 lesson). The hues
+        // are the lab's one night family: the porcelain emissive
+        // 0xbfc9d9 and the blue-grey bases 0x141c2c / 0x8b98ab —
+        // separation is carried by lightness, opacity and emissive
+        // on-off, never by hue (EXP-047.md's axes table).
+        const defA = structural[lookIndexNow % structural.length];
+        const defB = structural[(lookIndexNow + 1) % structural.length];
+        const height = p?.["bldg:measuredHeight"];
+        const resolve = (def: typeof defA) => def.stratum && finite(height) && height >= def.stratum.thresholdM ? def.stratum.above : def.base;
+        const sA = resolve(defA);
+        const sB = resolve(defB);
+        const blend = lookBlendNow;
+        const lerp = (a: number, b: number) => a + (b - a) * blend;
+        return {
+          color: new Color().setHex(mix(sA.color, sB.color, blend)),
+          emissive: new Color().setHex(mix(sA.emissive, sB.emissive, blend)),
+          emissiveIntensity: lerp(sA.emissiveIntensity, sB.emissiveIntensity),
+          metalness: 0,
+          roughness: 1,
+          opacity: lerp(sA.opacity, sB.opacity),
+          show: true,
+        };
+      }
+      const cycle = recipe.performance.looks.cycle ?? [];
       const keyA = cycle[lookIndexNow % cycle.length];
       const keyB = cycle[(lookIndexNow + 1) % cycle.length];
       const matA = MATERIALS[keyA];
@@ -2045,10 +2089,16 @@ async function main() {
         (stageState as any).lookIndex = frame.lookIndex;
         (stageState as any).lookBlend = frame.lookBlend;
         (stageState as any).lookLabel = frame.lookLabel;
+        (stageState as any).lookLine = frame.lookLine;
         if (frame.lookLabel && frame.lookLabel !== lookLabelShown) {
           lookLabelShown = frame.lookLabel;
           const captionEl = document.getElementById("stage-caption");
-          if (captionEl) captionEl.textContent = `${recipe.title} / 解釈: ${frame.lookLabel}`;
+          // EXP-047: a structural look's caption names the
+          // interpretation AND its one-line structural definition
+          // (frame.lookLine — published by stage.ts only for
+          // structural cycles; EXP-030's MATERIALS captions are
+          // unchanged).
+          if (captionEl) captionEl.textContent = frame.lookLine ? `${recipe.title} / 解釈: ${frame.lookLabel} — ${frame.lookLine}` : `${recipe.title} / 解釈: ${frame.lookLabel}`;
           // EXP-030 session 2: repaint the probe in the same tick, so
           // its `look` segment names the same interpretation as the
           // caption (both read stageState.lookLabel, set just above).

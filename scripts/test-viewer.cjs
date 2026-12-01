@@ -68,7 +68,7 @@ const stageCode = stripTypeScriptTypes(read('src/stage.ts')).replace(/^import .*
 const recipeCode = stripTypeScriptTypes(recipes).replaceAll('export ', '');
 const timeline = vm.runInNewContext(recipeCode + '\n' + stageCode + '\n({stageFrame, RECIPES, PLACES});');
 const performances = timeline.RECIPES.filter(r => r.performance);
-assert.equal(performances.length, 34);
+assert.equal(performances.length, 35);
 for (const recipe of performances.filter(r => r.performance.progressCurve !== 'tide' && !r.performance.water)) {
   assert.equal(recipe.performance.shots.length, 3);
   const total = recipe.performance.shots.reduce((n, shot) => {
@@ -1627,3 +1627,116 @@ assert.ok(viewer.includes('特別ライトアップの記録がない日'), 'no-
 assert.ok(viewer.includes('都庁舎ライトアップ暦'), 'standing subtitle names the calendar');
 assert.ok(viewer.includes('都庁第一本庁舎ライトアップ'), 'special-day captions name the anchor building');
 console.log('PASS: EXP-045 Tocho calendar (day clock shared with EXP-040, tochoLit anchors = the Shinjuku census boundary, baked table integrity + selection rule + time-shared overlaps pinned, controls untouched)');
+
+// EXP-047 contract: EXP-030's form under its own recorded
+// prescription. The looks cycle is STRUCTURAL
+// (performance.looks.structural): four interpretations separated
+// ONLY by structure — opacity / emissive on-off / lightness /
+// stratum presence — never by hue, on the NIGHT preset (EXP-030:
+// a glow identity needs a dark preset). The freeze contract is
+// EXP-030's, on EXP-036's frozen wide verbatim. The timing /
+// label machinery is the shared looks clock (stage.ts), extended
+// to publish lookLine (the dominant structural look's one-line
+// definition) alongside lookLabel.
+const tl047 = vm.runInNewContext(recipeCode + '\n' + stageCode + '\n({stageFrame, RECIPES});');
+const exp047 = performances.find(r => r.id === 'exp047-structural-looks');
+assert.ok(exp047, 'exp047-structural-looks performance exists');
+assert.equal(exp047.time, 'night', 'the prescription requires the dark preset');
+assert.equal(exp047.place, 'tokyo');
+assert.equal(exp047.performance.clouds, 'off', 'the frozen instant admits no self-moving element');
+assert.equal(exp047.performance.looks.cycle, undefined, 'no MATERIALS cycle — the set is rebuilt structurally');
+assert.equal(exp047.performance.looks.adapt, undefined, 'no MATERIALS adaptations');
+// Framing: EXP-036's frozen wide verbatim — cameraOverride and
+// every shot are exp036's identical keyframe, so the frame never
+// moves and the four interpretations compare in one fixed
+// picture (the EXP-030/036/040 freeze contract).
+const exp036r = performances.find(r => r.id === 'exp036-usage');
+assert.deepEqual(JSON.parse(JSON.stringify(exp047.cameraOverride)), JSON.parse(JSON.stringify(exp036r.cameraOverride)), 'cameraOverride verbatim from EXP-036');
+assert.deepEqual(JSON.parse(JSON.stringify(exp047.performance.shots.map(s => s.camera))), JSON.parse(JSON.stringify(exp036r.performance.shots.map(s => s.camera))), 'shot cameras verbatim from EXP-036');
+assert.deepEqual(JSON.parse(JSON.stringify(exp047.performance.shots.map(s => s.durationSec))), [8, 8, 8]);
+// The structural set itself, pinned as designed (EXP-047.md's
+// axes table). Every style value is a proven night value of the
+// lab: porcelain lift = EXP-029 survivor lift (0xbfc9d9 x 0.75),
+// ghost = EXP-033 PARTIAL (0x8b98ab, opacity 0.4, emissive off),
+// dark mass = EXP-031 base (0x141c2c); the stratum threshold is
+// the EXP-040/045 100 m.
+const porcelainStyle = { color: 0x141c2c, emissive: 0xbfc9d9, emissiveIntensity: 0.75, opacity: 1 };
+const ghostStyle = { color: 0x8b98ab, emissive: 0x000000, emissiveIntensity: 0, opacity: 0.4 };
+const massStyle = { color: 0x141c2c, emissive: 0x000000, emissiveIntensity: 0, opacity: 1 };
+const structural047 = JSON.parse(JSON.stringify(exp047.performance.looks.structural));
+assert.deepEqual(structural047, [
+  { key: 'porcelain', label: '磁器リフト Porcelain lift', line: '全棟が不透明に発光する', base: porcelainStyle },
+  { key: 'ghost', label: 'ゴースト Ghost', line: '全棟が半透明で発光しない', base: ghostStyle },
+  { key: 'mass', label: '暗い塊 Dark mass', line: '全棟が不透明な塊で発光しない', base: massStyle },
+  { key: 'towers', label: '塔の灯り Tower light', line: '100m以上の塔だけが発光し、他は暗い塊', base: massStyle, stratum: { thresholdM: 100, above: porcelainStyle } },
+], 'the structural look set as designed');
+// No-hue audit: across every style in the set, the only
+// emissive colours are black (off) and the one porcelain; the
+// only base colours are the night family's two blue-greys. No
+// look's identity is carried by a hue.
+const styles047 = structural047.flatMap(l => l.stratum ? [l.base, l.stratum.above] : [l.base]);
+assert.deepEqual([...new Set(styles047.map(s => s.emissive))].sort((a, b) => a - b), [0x000000, 0xbfc9d9], 'emissive hues: off, or the one porcelain');
+assert.deepEqual([...new Set(styles047.map(s => s.color))].sort((a, b) => a - b), [0x141c2c, 0x8b98ab], 'base colours: the one blue-grey family, two lightness steps');
+// Structural separation audit (the prescription as a test):
+// derive each look's axis vector from the recipe data and
+// require every ADJACENT pair (including the wrap) to differ on
+// at least two axes. Axes: opacity (of base), emissive scope
+// (all / subset / none), lightness (lit / mid / low), presence
+// (all / subset).
+const axisOf047 = (look) => ({
+  opacity: look.base.opacity,
+  emissive: look.base.emissiveIntensity > 0 ? 'all' : (look.stratum && look.stratum.above.emissiveIntensity > 0 ? 'subset' : 'none'),
+  lightness: look.base.emissiveIntensity > 0 ? 'lit' : (look.base.color === 0x8b98ab ? 'mid' : 'low'),
+  presence: look.stratum ? 'subset' : 'all',
+});
+for (let i = 0; i < structural047.length; i++) {
+  const a = axisOf047(structural047[i]);
+  const b = axisOf047(structural047[(i + 1) % structural047.length]);
+  const diffs = Object.keys(a).filter(k => a[k] !== b[k]);
+  assert.ok(diffs.length >= 2, `adjacent looks ${structural047[i].key} -> ${structural047[(i + 1) % structural047.length].key} differ on >= 2 structural axes (got: ${diffs.join(', ')})`);
+}
+// Freeze contract + phase-only look state (the EXP-030 pins,
+// re-applied): camera identical across the whole loop, sunDate
+// never driven, pure-phase centres carry blend 0 with the
+// designed label + line, the dominant name switches at the
+// blend midpoint, and the state one loop later is identical.
+const exp047Cam = JSON.stringify(tl047.stageFrame(exp047, 0).camera);
+for (let e = 0; e < 24; e += 0.5) {
+  const frame = tl047.stageFrame(exp047, e);
+  assert.equal(JSON.stringify(frame.camera), exp047Cam, `camera frozen at ${e}s`);
+  assert.equal(frame.sunDate, undefined, `sun never driven at ${e}s`);
+}
+for (const [e, idx] of [[2, 0], [8, 1], [14, 2], [20, 3]]) {
+  const frame = tl047.stageFrame(exp047, e);
+  assert.equal(frame.lookIndex, idx, `pure-phase centre ${e}s is structural look ${idx}`);
+  assert.equal(frame.lookBlend, 0, `pure-phase centre ${e}s has blend 0`);
+  assert.equal(frame.lookLabel, structural047[idx].label, `pure-phase centre ${e}s names ${structural047[idx].key}`);
+  assert.equal(frame.lookLine, structural047[idx].line, `pure-phase centre ${e}s carries the structural definition`);
+}
+assert.equal(tl047.stageFrame(exp047, 5).lookLabel, structural047[1].label, 'at the blend midpoint the incoming look takes the name');
+assert.equal(tl047.stageFrame(exp047, 5).lookLine, structural047[1].line, 'the definition follows the dominant look');
+for (const e of [0, 3.7, 5, 11.3, 17, 23.5]) {
+  const a = tl047.stageFrame(exp047, e);
+  const b = tl047.stageFrame(exp047, e + 24);
+  assert.equal(a.lookIndex, b.lookIndex, `look index phase-only at ${e}s`);
+  assert.ok(Math.abs(a.lookBlend - b.lookBlend) < 1e-9, `look blend phase-only at ${e}s`);
+  assert.equal(a.lookLabel, b.lookLabel, `look label phase-only at ${e}s`);
+  assert.equal(a.lookLine, b.lookLine, `look line phase-only at ${e}s`);
+}
+// Isolation: the structural flag is exp047's alone; EXP-030's
+// MATERIALS cycle is untouched (cycle intact, no structural,
+// no lookLine), and control recipes expose no look state.
+for (const r of tl047.RECIPES) {
+  if (r.id === 'exp047-structural-looks') continue;
+  assert.equal(r.performance?.looks?.structural, undefined, `${r.id} must not set structural looks`);
+}
+assert.deepEqual(JSON.parse(JSON.stringify(exp030.performance.looks.cycle)), ['porcelain', 'gold', 'ice', 'crystal'], 'EXP-030 MATERIALS cycle untouched');
+assert.equal(tl047.stageFrame(exp030, 2).lookLine, undefined, 'EXP-030 frames carry no structural line');
+assert.equal(tl047.stageFrame(exp036r, 5).lookIndex, undefined, 'control recipe exposes no look state');
+// Viewer wiring: the structural branch resolves the stratum
+// per feature before the crossfade, and the caption composes
+// name + structural definition from frame.lookLine.
+assert.ok(viewer.includes('performance.looks.structural'), 'viewer resolves structural looks');
+assert.ok(viewer.includes('def.stratum && finite(height) && height >= def.stratum.thresholdM'), 'stratum resolved per feature on real measured height');
+assert.ok(viewer.includes('frame.lookLine'), 'caption composes the structural definition');
+console.log('PASS: EXP-047 structural looks (set pinned, no-hue audit, >=2-axis separation per adjacent pair, freeze contract, lookLine published, EXP-030 untouched)');
