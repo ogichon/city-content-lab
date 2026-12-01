@@ -260,7 +260,7 @@ async function main() {
   // come from the aggregation itself (STOREYS_RIDGE_META).
   let storeysMesh: any;
   let storeysCaptionShown = "";
-  // EXP-048 SPIKE: ringMesh is the handle of the custom
+  // EXP-048: ringMesh is the handle of the custom
   // FrontRingDesc mesh (undefined until the stage setup adds it,
   // and forever undefined for every other recipe). The stage
   // tick's front block hands it the SAME frontRadius it publishes
@@ -1433,20 +1433,21 @@ async function main() {
     } catch (error) { console.warn("storeys ridge unavailable", error); }
   }
   if (stage && recipe.performance?.frontRing) {
-    // EXP-048 SPIKE (throwaway, not the piece): register the
-    // FrontRingDesc (EXP-039's proven mechanism class: custom
-    // MeshDesc + shader uniform + selective bloom) and add the
-    // ring at the recipe target — the strike point, the same
-    // centre the front style measures building distances from —
-    // terrain-referenced at the recipe's float height. The stage
-    // tick drives it through handle.ref.setRadius() with the
-    // front's own published radius. try/catch in the spike's form.
+    // EXP-048 (spike exp048-spike-ring + piece exp048-front-ring):
+    // register the FrontRingDesc (EXP-039's proven mechanism
+    // class: custom MeshDesc + shader uniform + selective bloom)
+    // and add the ring at the recipe target — the strike point,
+    // the same centre the front style measures building distances
+    // from — terrain-referenced at the recipe's float height. The
+    // stage tick drives it through handle.ref.setRadius() with
+    // the front's own published radius. bandScale passes through
+    // (undefined on the spike = the desc's fixed-band default).
     try {
       view.registerMesh("frontRing", FrontRingDesc as any);
       ringMesh = view.addMesh({
         geodetic: { lng: camera.lng, lat: camera.lat, height: recipe.performance.frontRing.height, heightReference: "terrain" },
         effectIds: ["ccl-bloom"],
-        frontRing: { bandWidth: recipe.performance.frontRing.bandWidth },
+        frontRing: { bandWidth: recipe.performance.frontRing.bandWidth, bandScale: recipe.performance.frontRing.bandScale },
       } as any);
     } catch (error) { console.warn("front ring unavailable", error); }
   }
@@ -1612,10 +1613,10 @@ async function main() {
         frontRadius = frame.frontRadius;
         (stageState as any).frontRadius = frame.frontRadius;
         (stageState as any).frontPlace = frame.frontPlace;
-        // EXP-048 SPIKE: the ring rides the SAME published radius
+        // EXP-048: the ring rides the SAME published radius
         // in the SAME tick — coincidence with the ignition wave is
         // structural, not tuned. ringMesh exists only for the
-        // spike recipe; every other front recipe skips this.
+        // frontRing recipes; every other front recipe skips this.
         if (ringMesh) {
           try { ringMesh.ref.setRadius(frame.frontRadius); }
           catch (error) { console.warn("front ring radius unavailable", error); }
