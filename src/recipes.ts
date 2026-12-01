@@ -184,7 +184,19 @@ export interface Recipe {
     // station. stationId is the station feature's gml:id — it alone
     // receives the warm lift once the corridor opens. Existing
     // recipes never set this, so their behaviour is unchanged.
-    corridor?: { targetLng: number; targetLat: number; targetHeight: number; halfWidth: number; stationId: string; flagFrom: number; openFrom: number; holdFrom: number };
+    corridor?: { targetLng: number; targetLat: number; targetHeight: number; halfWidth: number; stationId: string; flagFrom: number; openFrom: number; holdFrom: number; lift?: boolean };
+    // EXP-043 opt-in extension of the corridor above (viewer.ts).
+    // lift: true makes the STANDING city carry the EXP-029 survivor
+    // lift (porcelain 0xbfc9d9 x 0.75) from the first frame — every
+    // non-blocker, and every blocker outside its flag/hide moment,
+    // renders as a lit porcelain mass instead of the dark base mass.
+    // This is EXP-032's recorded prescription for its re-draw: in
+    // EXP-032 the standing city carried no emissive lift in any
+    // phase, so at night the corridor's walls were invisible and
+    // the disappearances were events without objects. The station
+    // keeps its own warm lift from the opening phase on, so the
+    // corridor still terminates on a distinctly lit building.
+    // Recipes without lift (exp032-corridor) are unchanged.
     // EXP-033 opt-in (viewer.ts / stage.ts). record is the record-
     // completeness portrait: a building's presence is decided only
     // by the completeness of its real PLATEAU record (stage.ts's
@@ -605,6 +617,31 @@ export const RECIPES: Recipe[] = [
   // encodings, and night is the proven stage floor. Clouds off: no
   // light that is not the corridor's.
   { id: "exp032-corridor", experiment: "EXP-032", title: "見える分だけ（試作）/ 東京駅を遮る建物だけが消える", place: "tokyo", time: "night", mode: "standard", cameraOverride: { lng: 139.7672512, lat: 35.6813235, distance: 1200, heading: 270, pitch: -3 }, performance: { loop: true, clouds: "off", corridor: { targetLng: 139.7672512, targetLat: 35.6813235, targetHeight: 18.6, halfWidth: 30, stationId: "bldg_ee9399f7-2000-42f7-b2d3-1442504b4374", flagFrom: 0.25, openFrom: 0.46, holdFrom: 0.79 }, shots: [{ camera: { lng: 139.7672512, lat: 35.6813235, distance: 1200, heading: 270, pitch: -3 }, durationSec: 8, ease: "inout" }, { camera: { lng: 139.7672512, lat: 35.6813235, distance: 1200, heading: 270, pitch: -3 }, durationSec: 8, ease: "inout" }, { camera: { lng: 139.7672512, lat: 35.6813235, distance: 1200, heading: 270, pitch: -3 }, durationSec: 8, ease: "inout" }] }, seed: 42, codeVersion: CODE_VERSION },
+  // EXP-043: 『見える分だけ』 re-drawn under EXP-032's recorded
+  // prescription (see EXP-043.md). The rule is unchanged — only the
+  // buildings that block the view of Tokyo Station disappear — and
+  // the sight test is the same shipped corridorClass. Two recorded
+  // fixes: (1) corridor.lift — the standing city carries the
+  // EXP-029 survivor lift (porcelain 0xbfc9d9 x 0.75) from frame 0,
+  // so the corridor's walls are lit masses the disappearances can
+  // be seen against; (2) the geometry was re-searched BEFORE the
+  // phases were committed (EXP-043.md's scan): heading 270 /
+  // distance 900 / pitch -4 deg / half-width 60 m. Camera height
+  // 900 x sin(4 deg) = 62.78 m — the regime EXP-027's shipped piece
+  // and EXP-032's session-2 choice both rest on — with presence
+  // materially above EXP-032's -3 deg / 1200 m framing on every
+  // measured metric (soft-union area 0.499 vs 0.445, effective rows
+  // 75 vs 66, median wall angular height 4.8% vs 4.3% of frame
+  // height, streaming wedge ~3,434 vs ~5,076 in-frame buildings).
+  // Exactly 12 real buildings block (heights 36.1-202.3 m, median
+  // 54.5 m): the sequence opens on two named towers (東京日本橋
+  // タワー 181.6 m, then 日本橋髙島屋三井ビルディング 172.9 m dead
+  // on the axis) and the final gate is again グラントウキョウ
+  // ノースタワー (202.3 m), ~160 m before the station. The camera
+  // is FROZEN, phases and phase boundaries are EXP-032's verbatim,
+  // night, clouds off. exp032-corridor stays live, untouched, as
+  // the retained take.
+  { id: "exp043-corridor-lift", experiment: "EXP-043", title: "見える分だけ（再抽選）/ 東京駅を遮る建物だけが消える", place: "tokyo", time: "night", mode: "standard", cameraOverride: { lng: 139.7672512, lat: 35.6813235, distance: 900, heading: 270, pitch: -4 }, performance: { loop: true, clouds: "off", corridor: { targetLng: 139.7672512, targetLat: 35.6813235, targetHeight: 18.6, halfWidth: 60, stationId: "bldg_ee9399f7-2000-42f7-b2d3-1442504b4374", flagFrom: 0.25, openFrom: 0.46, holdFrom: 0.79, lift: true }, shots: [{ camera: { lng: 139.7672512, lat: 35.6813235, distance: 900, heading: 270, pitch: -4 }, durationSec: 8, ease: "inout" }, { camera: { lng: 139.7672512, lat: 35.6813235, distance: 900, heading: 270, pitch: -4 }, durationSec: 8, ease: "inout" }, { camera: { lng: 139.7672512, lat: 35.6813235, distance: 900, heading: 270, pitch: -4 }, durationSec: 8, ease: "inout" }] }, seed: 42, codeVersion: CODE_VERSION },
   // EXP-033: the cadence line's eighth piece, theme-bank N1 (see
   // EXP-033.md). One rule: a building's presence on screen is decided
   // ONLY by the completeness of its real record. The census on the

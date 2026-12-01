@@ -68,7 +68,7 @@ const stageCode = stripTypeScriptTypes(read('src/stage.ts')).replace(/^import .*
 const recipeCode = stripTypeScriptTypes(recipes).replaceAll('export ', '');
 const timeline = vm.runInNewContext(recipeCode + '\n' + stageCode + '\n({stageFrame, RECIPES, PLACES});');
 const performances = timeline.RECIPES.filter(r => r.performance);
-assert.equal(performances.length, 31);
+assert.equal(performances.length, 32);
 for (const recipe of performances.filter(r => r.performance.progressCurve !== 'tide' && !r.performance.water)) {
   assert.equal(recipe.performance.shots.length, 3);
   const total = recipe.performance.shots.reduce((n, shot) => {
@@ -346,6 +346,95 @@ assert.ok(corridorTick032.includes('corridorHiddenSet.clear()'), 'corridor tick 
 assert.ok(corridorTick032.indexOf('corridorHiddenSet.clear()') < corridorTick032.indexOf('refresh();'), 'hidden set clears before the refresh() call publishes counts');
 assert.ok(corridorTick032.includes('frame.corridorPhase === 0') && corridorTick032.includes('frame.corridorPhase < corridorPhaseNow'), 'reset is keyed on the phase returning to 0 / wrapping');
 console.log('PASS: EXP-032 sight corridor (real-feature anchors, frozen camera, phases pinned, controls untouched)');
+
+// EXP-043 contract: the re-draw of EXP-032 under its recorded
+// prescription. Same shipped sight test, same phase boundaries;
+// the differences are exactly two: corridor.lift = true (the
+// standing city carries the EXP-029 survivor lift from frame 0)
+// and the re-searched geometry (heading 270 / distance 900 /
+// pitch -4 deg / half-width 60 m — see EXP-043.md's scan). The
+// geometry anchors are REAL features from the same census as
+// EXP-032's: the shipped corridorClass re-applied to the full
+// 25,184-feature census with this recipe's exact values yields
+// EXACTLY 12 blockers (recorded in EXP-043.md); here the anchors
+// pin the function's behaviour on the new geometry.
+const tl043 = vm.runInNewContext(recipeCode + '\n' + stageCode + '\n({stageFrame, sightLineFromCamera, corridorClass});');
+const exp043 = performances.find(r => r.id === 'exp043-corridor-lift');
+assert.ok(exp043, 'exp043-corridor-lift performance exists');
+assert.equal(exp043.performance.corridor.targetLng, 139.7672512);
+assert.equal(exp043.performance.corridor.targetLat, 35.6813235);
+assert.equal(exp043.performance.corridor.targetHeight, 18.6, "the station's real measured height");
+assert.equal(exp043.performance.corridor.halfWidth, 60);
+assert.equal(exp043.performance.corridor.stationId, 'bldg_ee9399f7-2000-42f7-b2d3-1442504b4374');
+assert.equal(exp043.performance.corridor.flagFrom, 0.25);
+assert.equal(exp043.performance.corridor.openFrom, 0.46);
+assert.equal(exp043.performance.corridor.holdFrom, 0.79);
+assert.equal(exp043.performance.corridor.lift, true, 'the re-draw carries the survivor lift from the start');
+assert.equal(exp043.performance.clouds, 'off');
+assert.equal(exp043.time, 'night');
+// Isolation: the retained take is unchanged — exp032-corridor has
+// NO lift, so its standing city stays the dark base mass.
+assert.equal(exp032.performance.corridor.lift, undefined, 'exp032-corridor keeps its original unlit standing city');
+// Frozen camera (the corridor is defined from this one camera).
+const cam043 = { ...timeline.PLACES.tokyo.camera, ...exp043.cameraOverride };
+for (const shot of exp043.performance.shots) assert.deepEqual({ ...timeline.PLACES.tokyo.camera, ...shot.camera }, cam043, 'frozen camera across all shots');
+// Sight-line derivation: distance 900, pitch -4 deg -> camera
+// height 900 x sin(4 deg) = 62.78 m, ground axis 900 x cos(4 deg)
+// = 897.81 m.
+const sight043 = tl043.sightLineFromCamera(cam043, 139.7672512, 35.6813235);
+assert.ok(Math.abs(sight043.camH - 62.78) < 0.05, `camH ${sight043.camH}`);
+assert.ok(Math.abs(sight043.axisLen - 897.81) < 0.5, `axisLen ${sight043.axisLen}`);
+const cls043 = (x, y, h) => tl043.corridorClass(sight043, 139.7672512, 35.6813235, 18.6, 60, x, y, h);
+// The final gate: Gran Tokyo North Tower, 202.3 m, ~160 m before
+// the station — blocks.
+const gate043 = cls043(139.76902691094244, 35.68153644845603, 202.3);
+assert.equal(gate043.blocks, true, 'Gran Tokyo North Tower blocks');
+assert.ok(Math.abs(gate043.along - 737.2) < 3 && Math.abs(gate043.perp - 23.5) < 1 && Math.abs(gate043.lineH - 26.5) < 0.3, JSON.stringify(gate043));
+// The first blocker: Tokyo Nihonbashi Tower, 181.6 m at along
+// ~259 m, perp +58.4 m (inside the widened 60 m half-width) —
+// blocks.
+const first043 = cls043(139.77432060933478, 35.68185211303601, 181.6);
+assert.equal(first043.blocks, true, 'Tokyo Nihonbashi Tower blocks');
+assert.ok(Math.abs(first043.along - 258.6) < 3 && Math.abs(first043.perp - 58.4) < 1, JSON.stringify(first043));
+// Mid-axis named tower: Nihonbashi Takashimaya Mitsui Building,
+// 172.9 m dead on the axis (perp -0.3 m) — blocks.
+const taka043 = cls043(139.77383372386623, 35.6813211905163, 172.9);
+assert.equal(taka043.blocks, true, 'Takashimaya Mitsui blocks');
+assert.ok(Math.abs(taka043.perp + 0.3) < 1, JSON.stringify(taka043));
+// Edge non-blocker: 44.7 m, above its sight line (39.5 m) but with
+// perp -60.8 m — 0.8 m outside the half-width, so it STANDS (and
+// with the lift, it stands as a lit wall of the corridor).
+const edge043 = cls043(139.77194857976463, 35.680773653166035, 44.7);
+assert.equal(edge043.blocks, false, 'edge building stands');
+assert.ok(Math.abs(edge043.perp + 60.8) < 1 && edge043.lineH < 44.7, JSON.stringify(edge043));
+// Sub-line non-blocker: 15 m at perp -2.5 m — dead centre of the
+// corridor, ~16 m before the station, but below the sight line
+// (19.4 m), so it STANDS.
+const sub043 = cls043(139.7674296986582, 35.68130109816452, 15);
+assert.equal(sub043.blocks, false, 'sub-line building stands');
+assert.ok(Math.abs(sub043.perp + 2.5) < 1 && Math.abs(sub043.lineH - 19.4) < 0.3, JSON.stringify(sub043));
+// The station itself sits AT the target: never a blocker.
+assert.equal(cls043(139.76725119307451, 35.68132354731679, 18.6).blocks, false, 'the station never blocks');
+// No measured height: can never block, even dead centre.
+assert.equal(cls043(139.7674296986582, 35.68130109816452, null).blocks, false, 'null height never blocks');
+// No centroid: null class, never blocks.
+assert.equal(tl043.corridorClass(sight043, 139.7672512, 35.6813235, 18.6, 60, undefined, undefined, 100), null);
+// Phases are EXP-032's verbatim: 24 s loop, flagFrom 0.25 (6.0 s),
+// openFrom 0.46 (11.04 s), holdFrom 0.79 (18.96 s).
+assert.equal(tl043.stageFrame(exp043, 0).corridorPhase, 0);
+assert.equal(tl043.stageFrame(exp043, 6).corridorPhase, 1);
+assert.equal(tl043.stageFrame(exp043, 11.04).corridorPhase, 2);
+assert.ok(Math.abs(tl043.stageFrame(exp043, 15).corridorProgress - (15 / 24 - 0.46) / (0.79 - 0.46)) < 1e-9);
+assert.equal(tl043.stageFrame(exp043, 18.96).corridorPhase, 3);
+assert.equal(tl043.stageFrame(exp043, 23.9).corridorPhase, 3);
+// Viewer wiring: the corridor style branch derives its standing
+// style from c.lift, and the lift values are the EXP-029 survivor
+// lift (porcelain 0xbfc9d9 x 0.75).
+const corridorBranch043 = viewer.slice(viewer.indexOf('if (recipe.performance?.corridor) {'), viewer.indexOf('if (recipe.performance?.audit) {'));
+assert.ok(corridorBranch043.length > 0, 'corridor style branch located');
+assert.ok(corridorBranch043.includes('c.lift'), 'corridor branch keys the standing style on c.lift');
+assert.ok(corridorBranch043.includes('0xbfc9d9') && corridorBranch043.includes('emissiveIntensity: 0.75'), 'the lift is the EXP-029 survivor lift values');
+console.log('PASS: EXP-043 corridor re-draw (lift from frame 0, re-searched geometry = 12 census blockers, anchors pinned, exp032 untouched)');
 
 // EXP-033 contract: the record portrait is opt-in, its classification
 // is the single pure implementation in stage.ts (recordClassOf,
