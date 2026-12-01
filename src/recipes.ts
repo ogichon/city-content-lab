@@ -432,12 +432,37 @@ export interface Recipe {
     // Every adaptation in use is documented with its computed numbers
     // in docs/experiments/EXP-030.md.
     looks?: {
-      cycle: Array<keyof typeof MATERIALS>;
+      cycle?: Array<keyof typeof MATERIALS>;
       adapt?: Partial<Record<keyof typeof MATERIALS, {
         tShift?: number;
         emissive?: [number, number];
         emissiveIntensity?: number;
       }>>;
+      // EXP-047 opt-in (viewer.ts / stage.ts): a looks performance
+      // may instead cycle STRUCTURAL looks — interpretations defined
+      // ONLY by structure (opacity / emissive on-off / lightness /
+      // which stratum is present), never by hue (the EXP-030
+      // prescription, applied from the start; see EXP-047.md).
+      // When structural is present it governs the cycle and cycle /
+      // adapt are not used. Each entry is a full per-feature style:
+      // base applies to every building; stratum, when present,
+      // replaces base for buildings whose real
+      // bldg:measuredHeight is at or above thresholdM (a building
+      // with no measured height always takes base — the
+      // calendarLit discipline). Styles are FLAT (no height
+      // gradient): the night standard branches' grammar (EXP-033 /
+      // 037 / 040), not the EXP-003 material grammar. label names
+      // the interpretation (the probe's `look` segment); line is
+      // its one-line structural definition, published in the
+      // caption next to the name. Existing recipes never set this,
+      // so their behaviour is unchanged.
+      structural?: Array<{
+        key: string;
+        label: string;
+        line: string;
+        base: { color: number; emissive: number; emissiveIntensity: number; opacity: number };
+        stratum?: { thresholdM: number; above: { color: number; emissive: number; emissiveIntensity: number; opacity: number } };
+      }>;
     };
   };
   seed: number;
@@ -952,6 +977,27 @@ export const RECIPES: Recipe[] = [
   // voidGround): on no-record days the photo ground is what
   // the dark city stands against. Night, clouds off.
   { id: "exp045-tocho-calendar", experiment: "EXP-045", title: "都庁の暦（試作）/ 新宿の街は、都庁が色づく日にだけ塔の層が灯る", place: "tocho", time: "night", mode: "standard", cameraOverride: { lng: 139.6917, lat: 35.6896, distance: 1600, heading: 40, pitch: -46 }, performance: { loop: true, clouds: "off", tochoCalendar: { dayCount: 31, towerThresholdM: 100 }, shots: [{ camera: { lng: 139.6917, lat: 35.6896, distance: 1600, heading: 40, pitch: -46 }, durationSec: 8, ease: "inout" }, { camera: { lng: 139.6917, lat: 35.6896, distance: 1600, heading: 40, pitch: -46 }, durationSec: 8, ease: "inout" }, { camera: { lng: 139.6917, lat: 35.6896, distance: 1600, heading: 40, pitch: -46 }, durationSec: 8, ease: "inout" }] }, seed: 42, codeVersion: CODE_VERSION },
+  // EXP-047: EXP-030's form under its own recorded prescription.
+  // Camera and instant frozen (the EXP-036 frozen wide verbatim:
+  // cameraOverride and all three shots are the identical keyframe),
+  // only the interpretation changes — but the interpretations are
+  // STRUCTURAL looks (performance.looks.structural), separated by
+  // opacity / emissive on-off / lightness / stratum presence, never
+  // by hue, and the preset is NIGHT (EXP-030: a glow identity needs
+  // a dark preset; golden daylight killed it). Every style value is
+  // a proven night value of the lab: the porcelain lift is
+  // EXP-029's survivor lift (0xbfc9d9 x 0.75, EXP-033 FULL /
+  // EXP-037 settled / EXP-040-045 lit), the ghost is EXP-033's
+  // PARTIAL (0x8b98ab, opacity 0.4, emissive off), the dark mass is
+  // the EXP-031 base (0x141c2c). The tower stratum threshold is
+  // 100 m, the EXP-040/045 stratum. Clouds off: the frozen instant
+  // admits no self-moving element (EXP-030). See EXP-047.md.
+  { id: "exp047-structural-looks", experiment: "EXP-047", title: "凍った街、構造だけの解釈（試作）/ カメラと時刻は固定、変わるのは解釈（構造）だけ", place: "tokyo", time: "night", mode: "standard", cameraOverride: { lng: 139.7671, lat: 35.6812, distance: 2000, heading: 315, pitch: -48 }, performance: { loop: true, clouds: "off", looks: { structural: [
+    { key: "porcelain", label: "磁器リフト Porcelain lift", line: "全棟が不透明に発光する", base: { color: 0x141c2c, emissive: 0xbfc9d9, emissiveIntensity: 0.75, opacity: 1 } },
+    { key: "ghost", label: "ゴースト Ghost", line: "全棟が半透明で発光しない", base: { color: 0x8b98ab, emissive: 0x000000, emissiveIntensity: 0, opacity: 0.4 } },
+    { key: "mass", label: "暗い塊 Dark mass", line: "全棟が不透明な塊で発光しない", base: { color: 0x141c2c, emissive: 0x000000, emissiveIntensity: 0, opacity: 1 } },
+    { key: "towers", label: "塔の灯り Tower light", line: "100m以上の塔だけが発光し、他は暗い塊", base: { color: 0x141c2c, emissive: 0x000000, emissiveIntensity: 0, opacity: 1 }, stratum: { thresholdM: 100, above: { color: 0x141c2c, emissive: 0xbfc9d9, emissiveIntensity: 0.75, opacity: 1 } } },
+  ] }, shots: [{ camera: { lng: 139.7671, lat: 35.6812, distance: 2000, heading: 315, pitch: -48 }, durationSec: 8, ease: "inout" }, { camera: { lng: 139.7671, lat: 35.6812, distance: 2000, heading: 315, pitch: -48 }, durationSec: 8, ease: "inout" }, { camera: { lng: 139.7671, lat: 35.6812, distance: 2000, heading: 315, pitch: -48 }, durationSec: 8, ease: "inout" }] }, seed: 42, codeVersion: CODE_VERSION },
   // EXP-042: the combination. One rule — inside the camera's
   // radius of 800 m, only the usage of the moment is lit
   // (EXP-035's travelling disc x EXP-036's rotation, both proven;

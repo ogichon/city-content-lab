@@ -1678,6 +1678,119 @@
       "codeVersion": "0.1.0"
     },
     {
+      "id": "exp047-structural-looks",
+      "experiment": "EXP-047",
+      "title": "凍った街、構造だけの解釈（試作）/ カメラと時刻は固定、変わるのは解釈（構造）だけ",
+      "place": "tokyo",
+      "time": "night",
+      "mode": "standard",
+      "cameraOverride": {
+        "lng": 139.7671,
+        "lat": 35.6812,
+        "distance": 2000,
+        "heading": 315,
+        "pitch": -48
+      },
+      "performance": {
+        "loop": true,
+        "clouds": "off",
+        "looks": {
+          "structural": [
+            {
+              "key": "porcelain",
+              "label": "磁器リフト Porcelain lift",
+              "line": "全棟が不透明に発光する",
+              "base": {
+                "color": 1317932,
+                "emissive": 12569049,
+                "emissiveIntensity": 0.75,
+                "opacity": 1
+              }
+            },
+            {
+              "key": "ghost",
+              "label": "ゴースト Ghost",
+              "line": "全棟が半透明で発光しない",
+              "base": {
+                "color": 9148587,
+                "emissive": 0,
+                "emissiveIntensity": 0,
+                "opacity": 0.4
+              }
+            },
+            {
+              "key": "mass",
+              "label": "暗い塊 Dark mass",
+              "line": "全棟が不透明な塊で発光しない",
+              "base": {
+                "color": 1317932,
+                "emissive": 0,
+                "emissiveIntensity": 0,
+                "opacity": 1
+              }
+            },
+            {
+              "key": "towers",
+              "label": "塔の灯り Tower light",
+              "line": "100m以上の塔だけが発光し、他は暗い塊",
+              "base": {
+                "color": 1317932,
+                "emissive": 0,
+                "emissiveIntensity": 0,
+                "opacity": 1
+              },
+              "stratum": {
+                "thresholdM": 100,
+                "above": {
+                  "color": 1317932,
+                  "emissive": 12569049,
+                  "emissiveIntensity": 0.75,
+                  "opacity": 1
+                }
+              }
+            }
+          ]
+        },
+        "shots": [
+          {
+            "camera": {
+              "lng": 139.7671,
+              "lat": 35.6812,
+              "distance": 2000,
+              "heading": 315,
+              "pitch": -48
+            },
+            "durationSec": 8,
+            "ease": "inout"
+          },
+          {
+            "camera": {
+              "lng": 139.7671,
+              "lat": 35.6812,
+              "distance": 2000,
+              "heading": 315,
+              "pitch": -48
+            },
+            "durationSec": 8,
+            "ease": "inout"
+          },
+          {
+            "camera": {
+              "lng": 139.7671,
+              "lat": 35.6812,
+              "distance": 2000,
+              "heading": 315,
+              "pitch": -48
+            },
+            "durationSec": 8,
+            "ease": "inout"
+          }
+        ]
+      },
+      "seed": 42,
+      "codeVersion": "0.1.0"
+    },
+    {
       "id": "exp042-radius-usage",
       "experiment": "EXP-042",
       "title": "半径の中の用途（試作）/ 半径800mの中で、その時刻の用途だけが灯る",
