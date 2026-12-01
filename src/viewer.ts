@@ -822,9 +822,11 @@ async function main() {
       // ONLY in the measure: the wide low giant by Nihonbashi
       // (roof 15,495 m2 x 60.9 m, volume rank 23 / height rank
       // 381) outshines the 209.5 m thin tower beside the station
-      // under the volume reading (1.93 vs 1.82) and falls behind
-      // it under the height reading (1.20 vs the 2.0 cap) — the
-      // inversion is the piece (measured anchors in EXP-038.md).
+      // under the volume reading (0.95 vs 0.90) and falls behind
+      // it under the height reading (0.66 vs ~1.00) — the
+      // inversion is the piece (measured anchors in EXP-038.md;
+      // the session-2 compressed mapping keeps both readings
+      // inside the unsaturated band, see the adjustment record).
       // One hue, the EXP-031/034 settled warm (0xffa64d):
       // brightness-as-energy reads warm, and it separates this
       // field from EXP-037's porcelain ridge on the same framing.

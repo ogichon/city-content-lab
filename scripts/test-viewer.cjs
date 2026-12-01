@@ -740,7 +740,7 @@ console.log('PASS: EXP-037 skyline (void opt-in pinned to one recipe, step clock
 const tl038 = vm.runInNewContext(recipeCode + '\n' + stageCode + '\n({stageFrame, volumeOf, brightnessForLog, volumePhaseAt, RECIPES});');
 const exp038 = performances.find(r => r.id === 'exp038-volume');
 assert.ok(exp038, 'exp038-volume performance exists');
-assert.deepEqual(JSON.parse(JSON.stringify(exp038.performance.volume)), { cycleSec: 12, fadeSec: 1.5, volRefLog: 3.19, heightRefLog: 1.25, refIntensity: 0.4, volSlope: 0.55, heightSlope: 1.5, minIntensity: 0.12, capIntensity: 2 });
+assert.deepEqual(JSON.parse(JSON.stringify(exp038.performance.volume)), { cycleSec: 12, fadeSec: 1.5, volRefLog: 3.19, heightRefLog: 1.25, refIntensity: 0.32, volSlope: 0.226, heightSlope: 0.634, minIntensity: 0.1, capIntensity: 1 });
 assert.equal(exp038.performance.voidGround, undefined, 'exp038 keeps the photo ground (no voidGround)');
 // The volume flag is this recipe's alone: no other recipe sets it,
 // so no other recipe's behaviour can change.
@@ -791,30 +791,34 @@ const intH = (h) => tl038.brightnessForLog(Math.log10(h), V038.heightRefLog, V03
 //   (bldg_cbea6733, Marunouchi: 209.5 m, height rank 2, roof only
 //   2,765.5 m2, volume rank 63). THE INVERSION: under the volume
 //   reading the giant OUTSHINES the tower 149 m taller than it;
-//   under the height reading the tower hits the cap and the
-//   giant falls back.
+//   under the height reading the giant visibly recedes and the
+//   tower reaches the top. Session-2 compressed mapping (CHECK 1
+//   saturated at the session-1 constants — EXP-038.md): the
+//   whole field now lands in [0.10, 1.00] with the median at
+//   0.32, so these landings sit BELOW the display's clip point
+//   and the swap can actually be read.
 const giantA = intVol(15495.4279, 60.9), giantB = intH(60.9);
 const towerA = intVol(2765.50346, 209.5), towerB = intH(209.5);
-assert.ok(Math.abs(giantA - 1.93) < 0.01, `giant volume intensity ${giantA}`);
-assert.ok(Math.abs(giantB - 1.20) < 0.01, `giant height intensity ${giantB}`);
-assert.ok(Math.abs(towerA - 1.82) < 0.01, `tower volume intensity ${towerA}`);
-assert.equal(towerB, 2, 'thin tower hits the cap under the height reading');
+assert.ok(Math.abs(giantA - 0.95) < 0.01, `giant volume intensity ${giantA}`);
+assert.ok(Math.abs(giantB - 0.66) < 0.01, `giant height intensity ${giantB}`);
+assert.ok(Math.abs(towerA - 0.90) < 0.01, `tower volume intensity ${towerA}`);
+assert.ok(Math.abs(towerB - 1.00) < 0.01, `tower height intensity ${towerB} (at the cap)`);
 assert.ok(giantA > towerA, 'volume reading: the wide giant outshines the thin tower');
 assert.ok(giantB < towerB, 'height reading: the order inverts');
 // - The field's volume #1 (bldg_e10b086f, Kioicho: 22,322.6 m2 x
 //   113.9 m = 2,542,545 m3, height rank only 113) caps the volume
 //   reading and stays below the cap under height.
-assert.equal(intVol(22322.60974, 113.9), 2, 'volume #1 caps the volume reading');
-assert.ok(Math.abs(intH(113.9) - 1.61) < 0.01, 'volume #1 under the height reading');
+assert.equal(intVol(22322.60974, 113.9), 1, 'volume #1 caps the volume reading');
+assert.ok(Math.abs(intH(113.9) - 0.83) < 0.01, 'volume #1 under the height reading');
 // - The field's middle building sits at the anchor intensity
 //   under both readings (the shared grammar): median volume
-//   1,535.5 m3 -> ~0.40, median height 17.7 m -> ~0.40.
-assert.ok(Math.abs(intVol(1535.5 / 17.7, 17.7) - 0.40) < 0.01, 'median volume at the anchor intensity');
-assert.ok(Math.abs(intH(17.7) - 0.40) < 0.01, 'median height at the anchor intensity');
+//   1,535.5 m3 -> ~0.32, median height 17.7 m -> ~0.32.
+assert.ok(Math.abs(intVol(1535.5 / 17.7, 17.7) - 0.32) < 0.01, 'median volume at the anchor intensity');
+assert.ok(Math.abs(intH(17.7) - 0.32) < 0.01, 'median height at the anchor intensity');
 // - The smallest recorded volume (7.3 m3) sits at the floor:
 //   faint, but not zero — every building in the population is
 //   present in the field.
-assert.equal(intVol(7.3 / 3, 3), 0.12, 'smallest volume at the intensity floor');
+assert.equal(intVol(7.3 / 3, 3), 0.1, 'smallest volume at the intensity floor');
 // Control recipes never expose volume state.
 assert.equal(tl038.stageFrame(exp031r, 5).volumeWeight, undefined, 'control recipe exposes no volume weight');
 assert.equal(tl038.stageFrame(exp037, 5).volumeLabel, undefined, 'control recipe exposes no volume label');

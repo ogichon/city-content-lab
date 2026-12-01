@@ -1236,11 +1236,11 @@
           "fadeSec": 1.5,
           "volRefLog": 3.19,
           "heightRefLog": 1.25,
-          "refIntensity": 0.4,
-          "volSlope": 0.55,
-          "heightSlope": 1.5,
-          "minIntensity": 0.12,
-          "capIntensity": 2
+          "refIntensity": 0.32,
+          "volSlope": 0.226,
+          "heightSlope": 0.634,
+          "minIntensity": 0.1,
+          "capIntensity": 1
         },
         "shots": [
           {
