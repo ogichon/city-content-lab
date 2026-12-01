@@ -42,6 +42,11 @@ export const TIMES: Record<string, { label: string; iso: string; groundTint: num
   // EXP-023 diagnostic: sunset's grading with the sun still up (16:25, sun
   // ≈ +2.6°) — isolates sun position as the single variable vs sunset.
   golden: { label: "夕 16:25 JST", iso: "2026-11-05T16:25:00+09:00", groundTint: 0xd8a878, ambient: 0.15, exposure: 1.05 },
+  // EXP-026: afternoon sun for the shadow-only piece. High enough that the
+  // photo ground stays lit (the ground is the canvas the shadows fall on),
+  // low enough for shadows several times the building height. The stage
+  // sweep (performance.sunSweep) starts at this preset's instant.
+  shadowpm: { label: "午後 14:45 JST", iso: "2026-11-05T14:45:00+09:00", groundTint: 0xffffff, ambient: 0.25, exposure: 1.15 },
   night: { label: "夜 21:00 JST", iso: "2026-11-05T21:00:00+09:00", groundTint: 0x51628c, ambient: 0.6, exposure: 1.7 },
 };
 
@@ -128,6 +133,15 @@ export interface Recipe {
     // (round-3 fix 3 — raise the ambient floor). Existing recipes never
     // set it, so their behaviour is unchanged.
     ambientLift?: number;
+    // EXP-026 opt-ins (viewer.ts / stage.ts). shadowOnly renders the 3D
+    // Tiles layers as pure shadow casters: the layer model makes the
+    // colour pass fully transparent while castShadow stays on, so only
+    // the buildings' real shadows remain on the ground. sunSweep drives
+    // view.atmosphere.date across the stage timeline (one clock for the
+    // sun; stage.ts interpolates it). Existing recipes never set these,
+    // so their behaviour is unchanged.
+    shadowOnly?: boolean;
+    sunSweep?: { fromIso: string; toIso: string };
   };
   seed: number;
   codeVersion: string;
@@ -188,6 +202,15 @@ export const RECIPES: Recipe[] = [
   // sink-core's two framings (wide -> close -> wide) at the generic
   // performance cadence the viewer tests pin (3 shots, 18-30s total).
   { id: "exp023-diag-material", experiment: "EXP-023", title: "沈む街（診断 material）/ マテリアル経路・同画角", place: "tokyo", time: "golden", mode: "material", material: "porcelain", cameraOverride: { lng: 139.7780, lat: 35.6680, distance: 1600, heading: 320, pitch: -48 }, performance: { loop: true, shots: [{ camera: { lng: 139.7780, lat: 35.6680, distance: 1600, heading: 320, pitch: -48 }, durationSec: 8, ease: "inout" }, { camera: { lng: 139.7780, lat: 35.6680, distance: 1050, heading: 298, pitch: -40 }, durationSec: 8, ease: "inout" }, { camera: { lng: 139.7780, lat: 35.6680, distance: 1600, heading: 320, pitch: -48 }, durationSec: 8, ease: "inout" }] }, seed: 42, codeVersion: CODE_VERSION },
+  // EXP-026: the operating model's lead proof piece (see EXP-026.md).
+  // One rule: the buildings are not drawn — only their real shadows are.
+  // The tiles layers become pure shadow casters (performance.shadowOnly),
+  // the ground stays lit so it can receive the shadows (viewer skips the
+  // EXP-016 unlit-ground grade for this flag), sunFix keeps the sun at
+  // full strength as it drops, and the sunSweep drives the atmosphere
+  // date 14:45 -> 16:35 across the 24s loop so the shadows crawl east
+  // and lengthen. Clouds off: cloud shadows would break the one rule.
+  { id: "exp026-shadow-only", experiment: "EXP-026", title: "影だけの街（試作）/ 建物は描かない、影だけを描く", place: "tokyo", time: "shadowpm", mode: "standard", cameraOverride: { lng: 139.7671, lat: 35.6812, distance: 1400, heading: 285, pitch: -50 }, performance: { loop: true, clouds: "off", sunFix: true, shadowOnly: true, sunSweep: { fromIso: "2026-11-05T14:45:00+09:00", toIso: "2026-11-05T16:35:00+09:00" }, shots: [{ camera: { lng: 139.7671, lat: 35.6812, distance: 1400, heading: 285, pitch: -50 }, durationSec: 8, ease: "inout" }, { camera: { lng: 139.7671, lat: 35.6812, distance: 800, heading: 262, pitch: -42 }, durationSec: 8, ease: "inout" }, { camera: { lng: 139.7671, lat: 35.6812, distance: 1100, heading: 300, pitch: -55 }, durationSec: 8, ease: "inout" }] }, seed: 42, codeVersion: CODE_VERSION },
   { id: "exp021-breath-core", experiment: "EXP-021", title: "BREATHING CITY（試作）/ 街は自分の時間で呼吸する", place: "tokyo", time: "sunset", mode: "growth", growthOrder: "center-out", cameraOverride: { lng: 139.7585, lat: 35.6858, distance: 2100, heading: 320, pitch: -52 }, performance: { loop: true, progressCurve: "tide", shots: [{ camera: { lng: 139.7585, lat: 35.6858, distance: 2100, heading: 320, pitch: -52 }, durationSec: 24, ease: "inout" }, { camera: { lng: 139.7585, lat: 35.6858, distance: 1300, heading: 285, pitch: -38 }, durationSec: 24, ease: "inout" }] }, seed: 42, codeVersion: CODE_VERSION },
   { id: "exp021-breath-nocloud", experiment: "EXP-021", title: "BREATHING CITY（雲なし診断）/ 街は自分の時間で呼吸する", place: "tokyo", time: "sunset", mode: "growth", growthOrder: "center-out", cameraOverride: { lng: 139.7585, lat: 35.6858, distance: 2100, heading: 320, pitch: -52 }, performance: { loop: true, progressCurve: "tide", clouds: "off", shots: [{ camera: { lng: 139.7585, lat: 35.6858, distance: 2100, heading: 320, pitch: -52 }, durationSec: 24, ease: "inout" }, { camera: { lng: 139.7585, lat: 35.6858, distance: 1300, heading: 285, pitch: -38 }, durationSec: 24, ease: "inout" }] }, seed: 42, codeVersion: CODE_VERSION },
   { id: "exp003-porcelain", experiment: "EXP-003", title: "MATERIAL TOKYO / 陶器", place: "tokyo", time: "sunset", mode: "material", group: "controlled", material: "porcelain", seed: 1, codeVersion: CODE_VERSION },

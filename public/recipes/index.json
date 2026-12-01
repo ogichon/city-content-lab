@@ -395,6 +395,68 @@
       "codeVersion": "0.1.0"
     },
     {
+      "id": "exp026-shadow-only",
+      "experiment": "EXP-026",
+      "title": "影だけの街（試作）/ 建物は描かない、影だけを描く",
+      "place": "tokyo",
+      "time": "shadowpm",
+      "mode": "standard",
+      "cameraOverride": {
+        "lng": 139.7671,
+        "lat": 35.6812,
+        "distance": 1400,
+        "heading": 285,
+        "pitch": -50
+      },
+      "performance": {
+        "loop": true,
+        "clouds": "off",
+        "sunFix": true,
+        "shadowOnly": true,
+        "sunSweep": {
+          "fromIso": "2026-11-05T14:45:00+09:00",
+          "toIso": "2026-11-05T16:35:00+09:00"
+        },
+        "shots": [
+          {
+            "camera": {
+              "lng": 139.7671,
+              "lat": 35.6812,
+              "distance": 1400,
+              "heading": 285,
+              "pitch": -50
+            },
+            "durationSec": 8,
+            "ease": "inout"
+          },
+          {
+            "camera": {
+              "lng": 139.7671,
+              "lat": 35.6812,
+              "distance": 800,
+              "heading": 262,
+              "pitch": -42
+            },
+            "durationSec": 8,
+            "ease": "inout"
+          },
+          {
+            "camera": {
+              "lng": 139.7671,
+              "lat": 35.6812,
+              "distance": 1100,
+              "heading": 300,
+              "pitch": -55
+            },
+            "durationSec": 8,
+            "ease": "inout"
+          }
+        ]
+      },
+      "seed": 42,
+      "codeVersion": "0.1.0"
+    },
+    {
       "id": "exp021-breath-core",
       "experiment": "EXP-021",
       "title": "BREATHING CITY（試作）/ 街は自分の時間で呼吸する",

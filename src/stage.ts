@@ -34,11 +34,17 @@ export function stageFrame(recipe: Recipe, elapsedSec: number) {
         camera[key] = from[key] + delta * eased;
       }
       camera.heading = (camera.heading % 360 + 360) % 360;
+      // EXP-026: one clock drives the sun. A sunSweep performance
+      // interpolates the atmosphere date linearly across the whole
+      // timeline (the loop wrap restarts the sweep, the same way humo's
+      // Day 17 play mode wraps the day). Recipes without sunSweep get
+      // undefined and the viewer never touches the atmosphere date.
+      const sunDate = performance.sunSweep ? new Date(Date.parse(performance.sunSweep.fromIso) + (Date.parse(performance.sunSweep.toIso) - Date.parse(performance.sunSweep.fromIso)) * (elapsed / total)).toISOString() : undefined;
       // EXP-017: stage choreography is authoritative for lift too. The old
       // extra orbit (+1.2 deg/s) and distance breathing compounded with the
       // shot interpolation and pushed the camera into the lifted slab field,
       // so they are no longer applied during performances.
-      return { camera, shotIndex: i, progress: performance.progressCurve === "tide" ? 0.5 - 0.5 * Math.cos(2 * Math.PI * (elapsed / total)) : elapsed / total, waterLevel: performance.water ? waterLevelAt(performance.water, elapsed / total) : 0, playing: !finished };
+      return { camera, shotIndex: i, progress: performance.progressCurve === "tide" ? 0.5 - 0.5 * Math.cos(2 * Math.PI * (elapsed / total)) : elapsed / total, waterLevel: performance.water ? waterLevelAt(performance.water, elapsed / total) : 0, sunDate, playing: !finished };
     }
     remaining -= shot.durationSec;
     from = to;
