@@ -1712,10 +1712,10 @@
               "label": "ゴースト Ghost",
               "line": "全棟が半透明で発光しない",
               "base": {
-                "color": 9148587,
+                "color": 6254985,
                 "emissive": 0,
                 "emissiveIntensity": 0,
-                "opacity": 0.4
+                "opacity": 0.7
               }
             },
             {

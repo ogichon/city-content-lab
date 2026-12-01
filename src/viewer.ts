@@ -1216,7 +1216,7 @@ async function main() {
         // building (show stays true throughout — disappearance is
         // not one of the axes; the EXP-021/029 lesson). The hues
         // are the lab's one night family: the porcelain emissive
-        // 0xbfc9d9 and the blue-grey bases 0x141c2c / 0x8b98ab —
+        // 0xbfc9d9 and the blue-grey bases 0x141c2c / 0x5f7189 —
         // separation is carried by lightness, opacity and emissive
         // on-off, never by hue (EXP-047.md's axes table).
         const defA = structural[lookIndexNow % structural.length];
