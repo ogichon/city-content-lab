@@ -170,6 +170,21 @@ export interface Recipe {
     // measured height never land. Existing recipes never set this,
     // so their behaviour is unchanged.
     drop?: { g: number; flashSec: number; cycleSec: number };
+    // EXP-032 opt-in (viewer.ts / stage.ts). corridor carves a sight
+    // line to Tokyo Station: from the recipe camera, the buildings
+    // whose real centroid intersects the sight volume to the
+    // station's roofline are the blockers, and only they are hidden.
+    // targetLng/targetLat are the station feature's real centroid
+    // (bldg_ee9399f7-2000-42f7-b2d3-1442504b4374) and targetHeight its
+    // real bldg:measuredHeight; the sight test itself is stage.ts's
+    // corridorClass, shared with the tests. The phases are pure
+    // functions of the loop ratio: occluded until flagFrom, amber
+    // flag in camera-distance order until openFrom, hide
+    // nearest-first until holdFrom, then hold on the revealed
+    // station. stationId is the station feature's gml:id — it alone
+    // receives the warm lift once the corridor opens. Existing
+    // recipes never set this, so their behaviour is unchanged.
+    corridor?: { targetLng: number; targetLat: number; targetHeight: number; halfWidth: number; stationId: string; flagFrom: number; openFrom: number; holdFrom: number };
     // EXP-029 opt-in (viewer.ts / stage.ts). audit is the vanishing
     // audit: over the stage loop, buildings whose PLATEAU record is
     // incomplete are flagged (amber) and then removed, in audit order.
@@ -389,6 +404,34 @@ export const RECIPES: Recipe[] = [
   // (EXP-028's flash-synced seam). Clouds off: no light that is not
   // a landing.
   { id: "exp031-seconds", experiment: "EXP-031", title: "秒で読む街（試作）/ 建物は屋根からの落下時刻に光る", place: "tokyo", time: "night", mode: "standard", cameraOverride: { lng: 139.7671, lat: 35.6812, distance: 1650, heading: 322, pitch: -48 }, performance: { loop: true, clouds: "off", drop: { g: 9.8, flashSec: 0.45, cycleSec: 12 }, shots: [{ camera: { lng: 139.7671, lat: 35.6812, distance: 1450, heading: 316, pitch: -47 }, durationSec: 8, ease: "inout" }, { camera: { lng: 139.7671, lat: 35.6812, distance: 2000, heading: 315, pitch: -48 }, durationSec: 8, ease: "out" }, { camera: { lng: 139.7671, lat: 35.6812, distance: 2000, heading: 315, pitch: -48 }, durationSec: 8, ease: "out" }] }, seed: 42, codeVersion: CODE_VERSION },
+  // EXP-032: the cadence line's seventh piece, theme-bank seed S5
+  // (see EXP-032.md) — the bank rule said "視線を遮る建物だけが低く
+  // なる"; the evaluator cannot lower a building, so the honest form
+  // is hiding, via the proven show:false path. One rule: only the
+  // buildings that block the view of Tokyo Station disappear, and
+  // the disappearance CREATES the view (the explicit answer to
+  // EXP-021/029, where disappearance only left photo-ground holes).
+  // Feasibility was measured on the actual tilesets first (full
+  // census in EXP-032.md): the station feature (gml:name 東京駅) has
+  // centroid (139.7672512, 35.6813235) and real measured height
+  // 18.6 m. The Marunouchi (west) axis the bank entry imagined is
+  // nearly empty — at half-width 30 m only 4 buildings intersect the
+  // sight volume at any pitch, because the due-east axis threads the
+  // plaza/street gaps south of the tower row — so the camera stands
+  // EAST of the station in Yaesu and looks west (heading 270) through
+  // the Nihonbashi mid-rise field: at distance 1200 m / pitch -2 deg
+  // (camera height 41.9 m, derived in EXP-032.md), half-width 30 m,
+  // exactly 23 real buildings block the sight line to the station's
+  // roofline (heights 28.1-202.3 m, median 42.3 m; the axis itself
+  // carries 日本橋髙島屋三井ビルディング 172.9 m midway and, as the
+  // final gate ~160 m before the station, グラントウキョウ
+  // ノースタワー 202.3 m). The camera is FROZEN (cameraOverride and
+  // all three shots identical, the EXP-030 precedent): the corridor
+  // is defined from this one camera, so the frame must not move.
+  // Night: the amber flag and the station's warm lift are emissive
+  // encodings, and night is the proven stage floor. Clouds off: no
+  // light that is not the corridor's.
+  { id: "exp032-corridor", experiment: "EXP-032", title: "見える分だけ（試作）/ 東京駅を遮る建物だけが消える", place: "tokyo", time: "night", mode: "standard", cameraOverride: { lng: 139.7672512, lat: 35.6813235, distance: 1200, heading: 270, pitch: -2 }, performance: { loop: true, clouds: "off", corridor: { targetLng: 139.7672512, targetLat: 35.6813235, targetHeight: 18.6, halfWidth: 30, stationId: "bldg_ee9399f7-2000-42f7-b2d3-1442504b4374", flagFrom: 0.25, openFrom: 0.46, holdFrom: 0.79 }, shots: [{ camera: { lng: 139.7672512, lat: 35.6813235, distance: 1200, heading: 270, pitch: -2 }, durationSec: 8, ease: "inout" }, { camera: { lng: 139.7672512, lat: 35.6813235, distance: 1200, heading: 270, pitch: -2 }, durationSec: 8, ease: "inout" }, { camera: { lng: 139.7672512, lat: 35.6813235, distance: 1200, heading: 270, pitch: -2 }, durationSec: 8, ease: "inout" }] }, seed: 42, codeVersion: CODE_VERSION },
   { id: "exp021-breath-core", experiment: "EXP-021", title: "BREATHING CITY（試作）/ 街は自分の時間で呼吸する", place: "tokyo", time: "sunset", mode: "growth", growthOrder: "center-out", cameraOverride: { lng: 139.7585, lat: 35.6858, distance: 2100, heading: 320, pitch: -52 }, performance: { loop: true, progressCurve: "tide", shots: [{ camera: { lng: 139.7585, lat: 35.6858, distance: 2100, heading: 320, pitch: -52 }, durationSec: 24, ease: "inout" }, { camera: { lng: 139.7585, lat: 35.6858, distance: 1300, heading: 285, pitch: -38 }, durationSec: 24, ease: "inout" }] }, seed: 42, codeVersion: CODE_VERSION },
   { id: "exp021-breath-nocloud", experiment: "EXP-021", title: "BREATHING CITY（雲なし診断）/ 街は自分の時間で呼吸する", place: "tokyo", time: "sunset", mode: "growth", growthOrder: "center-out", cameraOverride: { lng: 139.7585, lat: 35.6858, distance: 2100, heading: 320, pitch: -52 }, performance: { loop: true, progressCurve: "tide", clouds: "off", shots: [{ camera: { lng: 139.7585, lat: 35.6858, distance: 2100, heading: 320, pitch: -52 }, durationSec: 24, ease: "inout" }, { camera: { lng: 139.7585, lat: 35.6858, distance: 1300, heading: 285, pitch: -38 }, durationSec: 24, ease: "inout" }] }, seed: 42, codeVersion: CODE_VERSION },
   { id: "exp003-porcelain", experiment: "EXP-003", title: "MATERIAL TOKYO / 陶器", place: "tokyo", time: "sunset", mode: "material", group: "controlled", material: "porcelain", seed: 1, codeVersion: CODE_VERSION },

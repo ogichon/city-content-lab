@@ -68,7 +68,7 @@ const stageCode = stripTypeScriptTypes(read('src/stage.ts')).replace(/^import .*
 const recipeCode = stripTypeScriptTypes(recipes).replaceAll('export ', '');
 const timeline = vm.runInNewContext(recipeCode + '\n' + stageCode + '\n({stageFrame, RECIPES, PLACES});');
 const performances = timeline.RECIPES.filter(r => r.performance);
-assert.equal(performances.length, 19);
+assert.equal(performances.length, 20);
 for (const recipe of performances.filter(r => r.performance.progressCurve !== 'tide' && !r.performance.water)) {
   assert.equal(recipe.performance.shots.length, 3);
   const total = recipe.performance.shots.reduce((n, shot) => {
@@ -247,3 +247,99 @@ assert.equal(timeline.stageFrame(performances.find(r => r.id === 'exp030-looks')
 assert.ok(viewer.includes('landingTimeSec(height, recipe.performance.drop.g)'), 'viewer keys landings on the stage.ts law');
 assert.ok(viewer.includes('dropLandedSet'), 'viewer counts landed features truthfully');
 console.log('PASS: EXP-031 free-fall clock (exact landing law, cycle restart, controls untouched)');
+
+// EXP-032 contract: the sight corridor is opt-in, its sight test is
+// the single pure implementation in stage.ts, and its phases are
+// pinned. The geometry anchors are REAL features from the tileset
+// census in EXP-032.md (Chiyoda + Chuo leaf B3DMs): the station
+// itself, the corridor's first blocker, its final gate, an edge
+// non-blocker 2.1 m outside the half-width, a sub-line building on
+// the axis itself, and a building behind the station.
+const tl032 = vm.runInNewContext(recipeCode + '\n' + stageCode + '\n({stageFrame, sightLineFromCamera, corridorClass});');
+const exp032 = performances.find(r => r.id === 'exp032-corridor');
+assert.ok(exp032, 'exp032-corridor performance exists');
+assert.equal(exp032.performance.corridor.targetLng, 139.7672512);
+assert.equal(exp032.performance.corridor.targetLat, 35.6813235);
+assert.equal(exp032.performance.corridor.targetHeight, 18.6, "the station's real measured height");
+assert.equal(exp032.performance.corridor.halfWidth, 30);
+assert.equal(exp032.performance.corridor.stationId, 'bldg_ee9399f7-2000-42f7-b2d3-1442504b4374');
+assert.equal(exp032.performance.corridor.flagFrom, 0.25);
+assert.equal(exp032.performance.corridor.openFrom, 0.46);
+assert.equal(exp032.performance.corridor.holdFrom, 0.79);
+assert.equal(exp032.performance.clouds, 'off');
+assert.equal(exp032.time, 'night');
+// The camera is frozen: cameraOverride and all three shots identical
+// (the corridor is defined from this one camera, the EXP-030 rule).
+const cam032 = { ...timeline.PLACES.tokyo.camera, ...exp032.cameraOverride };
+for (const shot of exp032.performance.shots) assert.deepEqual({ ...timeline.PLACES.tokyo.camera, ...shot.camera }, cam032, 'frozen camera across all shots');
+// Sight-line derivation from the recipe camera: distance 1200,
+// pitch -2 deg -> camera height 1200 x sin(2 deg) = 41.88 m, ground
+// axis 1200 x cos(2 deg) = 1199.27 m.
+const sight032 = tl032.sightLineFromCamera(cam032, 139.7672512, 35.6813235);
+assert.ok(Math.abs(sight032.camH - 41.88) < 0.05, `camH ${sight032.camH}`);
+assert.ok(Math.abs(sight032.axisLen - 1199.27) < 0.5, `axisLen ${sight032.axisLen}`);
+const cls032 = (x, y, h) => tl032.corridorClass(sight032, 139.7672512, 35.6813235, 18.6, 30, x, y, h);
+// The final gate: Gran Tokyo North Tower, 202.3 m, ~160 m before the
+// station — blocks.
+const gate032 = cls032(139.76902691094244, 35.68153644845603, 202.3);
+assert.equal(gate032.blocks, true, 'Gran Tokyo North Tower blocks');
+assert.ok(Math.abs(gate032.along - 1039) < 3 && Math.abs(gate032.perp - 23.5) < 1 && Math.abs(gate032.lineH - 21.7) < 0.3, JSON.stringify(gate032));
+// The first blocker from the camera: 82.3 m at along ~201 m, dead on
+// the axis (perp -0.6 m) — blocks.
+const first032 = cls032(139.77828886656306, 35.6813185535065, 82.3);
+assert.equal(first032.blocks, true, 'first blocker blocks');
+assert.ok(Math.abs(first032.along - 201) < 3 && Math.abs(first032.perp + 0.6) < 1, JSON.stringify(first032));
+// Mid-axis named tower: Nihonbashi Takashimaya Mitsui Building,
+// 172.9 m at along ~604 m — blocks.
+assert.equal(cls032(139.77383372386623, 35.6813211905163, 172.9).blocks, true, 'Takashimaya Mitsui blocks');
+// Edge non-blocker: 42.1 m, above its sight line (34.7 m) but with
+// perp -32.1 m — 2.1 m outside the half-width, so it STANDS.
+const edge032 = cls032(139.77641585636667, 35.68103323223349, 42.1);
+assert.equal(edge032.blocks, false, 'edge building stands');
+assert.ok(Math.abs(edge032.perp + 32.1) < 1 && edge032.lineH < 42.1, JSON.stringify(edge032));
+// Sub-line non-blocker: 6.1 m at perp +0.4 m — dead centre of the
+// corridor but below the sight line (22.1 m), so it STANDS.
+const sub032 = cls032(139.7692477138556, 35.68132754770754, 6.1);
+assert.equal(sub032.blocks, false, 'sub-line building stands');
+assert.ok(Math.abs(sub032.perp - 0.4) < 1 && Math.abs(sub032.lineH - 22.1) < 0.3, JSON.stringify(sub032));
+// The station itself sits AT the target (along = axisLen): never a
+// blocker, never hidden.
+assert.equal(cls032(139.76725119307451, 35.68132354731679, 18.6).blocks, false, 'the station never blocks');
+// Behind the station: 12.3 m at along ~1214 m > axisLen — untouched.
+const behind032 = cls032(139.76708718492932, 35.68133773930495, 12.3);
+assert.equal(behind032.blocks, false, 'behind-station building untouched');
+assert.ok(behind032.along > sight032.axisLen, JSON.stringify(behind032));
+// No measured height: can never block, even dead centre.
+assert.equal(cls032(139.7692477138556, 35.68132754770754, null).blocks, false, 'null height never blocks');
+// No centroid: null class, never blocks.
+assert.equal(tl032.corridorClass(sight032, 139.7672512, 35.6813235, 18.6, 30, undefined, undefined, 100), null);
+// Phases: 24 s loop, flagFrom 0.25 (6.0 s), openFrom 0.46 (11.04 s),
+// holdFrom 0.79 (18.96 s).
+assert.equal(tl032.stageFrame(exp032, 0).corridorPhase, 0);
+assert.equal(tl032.stageFrame(exp032, 5.9).corridorPhase, 0);
+assert.equal(tl032.stageFrame(exp032, 6).corridorPhase, 1);
+assert.equal(tl032.stageFrame(exp032, 11).corridorPhase, 1);
+assert.equal(tl032.stageFrame(exp032, 11.04).corridorPhase, 2);
+assert.equal(tl032.stageFrame(exp032, 15).corridorPhase, 2);
+assert.ok(Math.abs(tl032.stageFrame(exp032, 15).corridorProgress - (15 / 24 - 0.46) / (0.79 - 0.46)) < 1e-9);
+assert.equal(tl032.stageFrame(exp032, 18.96).corridorPhase, 3);
+assert.equal(tl032.stageFrame(exp032, 23.9).corridorPhase, 3);
+// control recipes never expose corridor state
+assert.equal(tl032.stageFrame(performances.find(r => r.id === 'exp028-sound-front'), 3).corridorPhase, undefined, 'control recipe exposes no corridor state');
+assert.equal(tl032.stageFrame(performances.find(r => r.id === 'exp031-seconds'), 3).corridorPhase, undefined, 'control recipe exposes no corridor state');
+assert.ok(viewer.includes('corridorClass(') && viewer.includes('sightLineFromCamera'), 'viewer wires the shared sight test');
+// Tick-side loop reset (review fix): at the loop boundary the
+// corridor tick must clear corridorHiddenSet BEFORE refresh()
+// publishes counts, so phases 0/1 of every loop start from
+// hidden = 0 and phase 2 counts up truthfully. The pageshow reset
+// also clears the set, so a whole-file includes() would pass even
+// without the fix — assert on the corridor tick block specifically.
+const corridorTick032 = viewer.slice(
+  viewer.indexOf('if (frame.corridorPhase !== undefined)'),
+  viewer.indexOf('if (frame.auditStep !== undefined)'),
+);
+assert.ok(corridorTick032.length > 0, 'corridor tick block located');
+assert.ok(corridorTick032.includes('corridorHiddenSet.clear()'), 'corridor tick clears the hidden set at the loop boundary');
+assert.ok(corridorTick032.indexOf('corridorHiddenSet.clear()') < corridorTick032.indexOf('refresh();'), 'hidden set clears before the refresh() call publishes counts');
+assert.ok(corridorTick032.includes('frame.corridorPhase === 0') && corridorTick032.includes('frame.corridorPhase < corridorPhaseNow'), 'reset is keyed on the phase returning to 0 / wrapping');
+console.log('PASS: EXP-032 sight corridor (real-feature anchors, frozen camera, phases pinned, controls untouched)');
