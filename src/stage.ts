@@ -261,6 +261,25 @@ export function volumePhaseAt(elapsedSec: number, cycleSec: number, fadeSec: num
   return { cycle, blend };
 }
 
+// EXP-039: the flip clock. One rule for the ridge's time grammar:
+// the loop starts as a flat map (extrude 0 — H3 tiles shaded by
+// value), the prisms rise to their full real-volume heights over
+// riseSec from riseAtSec (smoothstepped), the ridge holds, then it
+// sinks back over fallSec from fallAtSec and the map rests flat
+// until the wrap. The factor is GLOBAL — every cell extrudes by
+// the same amount, so the field rises as one body and the seam is
+// exact (extrude is 0 on both sides of it). phase names the
+// segment for the caption. Pure, shared between viewer.ts (via
+// stageFrame) and the tests.
+export function ridgeExtrudeAt(elapsedSec: number, totalSec: number, riseAtSec: number, riseSec: number, fallAtSec: number, fallSec: number): { extrude: number; phase: "flat" | "rise" | "hold" | "fall" } {
+  const t = ((elapsedSec % totalSec) + totalSec) % totalSec;
+  if (t < riseAtSec) return { extrude: 0, phase: "flat" };
+  if (t < riseAtSec + riseSec) return { extrude: smoothstep((t - riseAtSec) / riseSec), phase: "rise" };
+  if (t < fallAtSec) return { extrude: 1, phase: "hold" };
+  if (t < fallAtSec + fallSec) return { extrude: 1 - smoothstep((t - fallAtSec) / fallSec), phase: "fall" };
+  return { extrude: 0, phase: "flat" };
+}
+
 // ?stage=<recipeId> is the sole autoplay convention. Each shot is a travel
 // from the preceding target (initially effectiveCamera) to base + overrides.
 export function stageFrame(recipe: Recipe, elapsedSec: number) {
@@ -502,11 +521,25 @@ export function stageFrame(recipe: Recipe, elapsedSec: number) {
         volumeWeight = phase.cycle === 0 ? phase.blend : 1 - phase.blend;
         volumeLabel = volumeWeight < 0.5 ? "体積" : "高さ";
       }
+      // EXP-039: the flip. ridgeExtrudeAt (above) is the single
+      // pure clock: ridgeExtrude is the one global extrusion
+      // factor the viewer hands to the ridge mesh's shader
+      // (0 = flat map, 1 = full ridge), ridgePhase names the
+      // segment for the caption. Recipes without
+      // performance.volumeRidge get undefined and the viewer
+      // never touches the ridge state.
+      let ridgeExtrude: number | undefined;
+      let ridgePhase: string | undefined;
+      if (performance.volumeRidge) {
+        const ridge = ridgeExtrudeAt(elapsed, total, performance.volumeRidge.riseAtSec, performance.volumeRidge.riseSec, performance.volumeRidge.fallAtSec, performance.volumeRidge.fallSec);
+        ridgeExtrude = ridge.extrude;
+        ridgePhase = ridge.phase;
+      }
       // EXP-017: stage choreography is authoritative for lift too. The old
       // extra orbit (+1.2 deg/s) and distance breathing compounded with the
       // shot interpolation and pushed the camera into the lifted slab field,
       // so they are no longer applied during performances.
-      return { camera, shotIndex: i, progress: performance.progressCurve === "tide" ? 0.5 - 0.5 * Math.cos(2 * Math.PI * (elapsed / total)) : elapsed / total, waterLevel: performance.water ? waterLevelAt(performance.water, elapsed / total) : 0, sunDate, bandHeight, frontRadius, frontPlace, auditStep, auditGoneThrough, auditLabel, lookIndex, lookBlend, lookLabel, dropElapsed, dropCycle, corridorPhase, corridorProgress, recordElapsed, recordCycle, floorsElapsed, floorsCycle, floorsAxis, radiusCenter, radiusElapsed, usageIndex, usageElapsed, usageCategory, skylineIndex, skylineElapsed, skylineThreshold, volumeCycle, volumeWeight, volumeLabel, playing: !finished };
+      return { camera, shotIndex: i, progress: performance.progressCurve === "tide" ? 0.5 - 0.5 * Math.cos(2 * Math.PI * (elapsed / total)) : elapsed / total, waterLevel: performance.water ? waterLevelAt(performance.water, elapsed / total) : 0, sunDate, bandHeight, frontRadius, frontPlace, auditStep, auditGoneThrough, auditLabel, lookIndex, lookBlend, lookLabel, dropElapsed, dropCycle, corridorPhase, corridorProgress, recordElapsed, recordCycle, floorsElapsed, floorsCycle, floorsAxis, radiusCenter, radiusElapsed, usageIndex, usageElapsed, usageCategory, skylineIndex, skylineElapsed, skylineThreshold, volumeCycle, volumeWeight, volumeLabel, ridgeExtrude, ridgePhase, playing: !finished };
     }
     remaining -= shot.durationSec;
     from = to;

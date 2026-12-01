@@ -3,6 +3,8 @@ import ThreeView, { Color } from "@navaramap/three";
 import { DefaultPlugin, type DefaultDescriptions } from "@navaramap/three-default-plugin";
 import { getRecipe, getRecipeOrNull, RECIPES, PLACES, TIMES, MATERIALS, seededRank, effectiveCamera } from "./recipes";
 import { SpikePrismDesc } from "./spikeMesh";
+import { VolumeRidgeDesc } from "./volumeRidgeMesh";
+import { VOLUME_RIDGE_META } from "./volumeCells";
 
 const status = (message: string) => { document.getElementById("status")!.textContent = message; (window as any).__status = message; };
 const finite = (n: unknown): n is number => typeof n === "number" && Number.isFinite(n);
@@ -181,6 +183,18 @@ async function main() {
   let volumeLabelNow: string | undefined;
   const volumePopSet = new Set<string>();
   let volumeCaptionShown = "";
+  // EXP-039: ridge state. ridgeMesh is the handle of the custom
+  // VolumeRidgeDesc mesh (undefined until the stage setup adds
+  // it, and forever undefined for every other recipe). The stage
+  // tick publishes the flip's global extrusion factor (stage.ts's
+  // ridgeExtrudeAt: 0 = flat map, 1 = full ridge) to the mesh and
+  // to stageState. ridgeCaptionShown tracks the caption text so
+  // the tick only rewrites the DOM when the composed readout
+  // actually changes. The caption's counts come from the
+  // aggregation itself (VOLUME_RIDGE_META — the same numbers the
+  // aggregation script printed), never from a runtime estimate.
+  let ridgeMesh: any;
+  let ridgeCaptionShown = "";
   let waterPlane: any;
   let waterPlaneLevel = Number.NaN;
   let startedAt = 0;
@@ -941,7 +955,13 @@ async function main() {
     }
     view.forceUpdate();
   };
-  for (const url of place.tilesets) {
+  // EXP-039 opt-in: a volumeRidge performance draws NO buildings
+  // at all — the aggregated prism field replaces the city in the
+  // void (EXP-039.md: 建物そのものは描かない). Its tileset list is
+  // empty, so no 3D Tiles layers, sources or evaluators are ever
+  // created for it. Every other recipe iterates place.tilesets
+  // exactly as before.
+  for (const url of recipe.performance?.volumeRidge ? [] : place.tilesets) {
     const source = view.addSource({ type: "3d-tiles", url } as any);
     // Keep the tile object visible: per-feature show controls growth in the batch texture.
     // Metalness/roughness are uniform model properties in Navara 0.2.1.
@@ -1002,6 +1022,24 @@ async function main() {
         spikePrism: { volume: recipe.performance.spikeMesh.volume, radius: recipe.performance.spikeMesh.radius },
       } as any);
     } catch (error) { console.warn("spike prism unavailable", error); }
+  }
+  if (stage && recipe.performance?.volumeRidge) {
+    // EXP-039: the piece. Register the VolumeRidgeDesc (the
+    // spike's mechanism, grown up: MeshDescWithSelectiveEffect +
+    // a merged H3-cell prism field whose heights are the cells'
+    // real volume sums) and add it at the recipe target,
+    // terrain-referenced, riding the existing ccl-bloom effect.
+    // The geometry comes from src/volumeCells.ts (the offline
+    // aggregation); the stage tick drives the flip through
+    // handle.ref.setExtrude(). try/catch in the spike's form.
+    try {
+      view.registerMesh("volumeRidge", VolumeRidgeDesc as any);
+      ridgeMesh = view.addMesh({
+        geodetic: { lng: camera.lng, lat: camera.lat, height: 0, heightReference: "terrain" },
+        effectIds: ["ccl-bloom"],
+        volumeRidge: {},
+      } as any);
+    } catch (error) { console.warn("volume ridge unavailable", error); }
   }
   if (fixedProgress !== undefined) { progress = fixedProgress; refresh(); }
   try {
@@ -1417,6 +1455,39 @@ async function main() {
           : `${recipe.title} / 明るさ ＝ 体積（屋根面積 × 高さ）· ${volumePopSet.size}棟`;
         if (captionText !== volumeCaptionShown) {
           volumeCaptionShown = captionText;
+          (stageState as any).caption = captionText;
+          const captionEl = document.getElementById("stage-caption");
+          if (captionEl) captionEl.textContent = captionText;
+          renderProbeText();
+        }
+      }
+      if (frame.ridgeExtrude !== undefined) {
+        // EXP-039: the flip — publish the global extrusion factor
+        // and hand it to the ridge mesh's shader (one factor for
+        // every prism, so the field rises as one body; the desc
+        // is reached through the handle's ref, the SDK's direct
+        // descriptor access). There are no feature evaluators to
+        // refresh for this recipe (no tilesets are loaded): the
+        // mesh IS the stage picture. The caption names the phase
+        // and publishes the aggregation's own counts — the
+        // buildings folded into cells, and the buildings with no
+        // volume record, which are never counted (EXP-039.md
+        // CHECK 4). Rewritten only when the composed text
+        // changes; the probe repaints in the same tick (the
+        // EXP-030 session-2 sync discipline).
+        (stageState as any).ridgeExtrude = frame.ridgeExtrude;
+        (stageState as any).ridgePhase = frame.ridgePhase;
+        if (ridgeMesh) {
+          try { ridgeMesh.ref.setExtrude(frame.ridgeExtrude); }
+          catch (error) { console.warn("ridge extrude unavailable", error); }
+        }
+        const phaseText039 = frame.ridgePhase === "rise" ? "隆起 — 高さは体積だけが決める"
+          : frame.ridgePhase === "hold" ? "稜線 — 柱の高さは実体積"
+          : frame.ridgePhase === "fall" ? "沈降 — 地図に戻る"
+          : "平らな地図 — 体積の濃淡";
+        const captionText = `${recipe.title} / ${phaseText039} · 集約 ${VOLUME_RIDGE_META.aggregatedBuildings}棟 · 体積の記録がない ${VOLUME_RIDGE_META.excludedNoVolume}棟は数えない`;
+        if (captionText !== ridgeCaptionShown) {
+          ridgeCaptionShown = captionText;
           (stageState as any).caption = captionText;
           const captionEl = document.getElementById("stage-caption");
           if (captionEl) captionEl.textContent = captionText;
