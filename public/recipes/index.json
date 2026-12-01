@@ -894,6 +894,73 @@
       "codeVersion": "0.1.0"
     },
     {
+      "id": "exp043-corridor-lift",
+      "experiment": "EXP-043",
+      "title": "見える分だけ（再抽選）/ 東京駅を遮る建物だけが消える",
+      "place": "tokyo",
+      "time": "night",
+      "mode": "standard",
+      "cameraOverride": {
+        "lng": 139.7672512,
+        "lat": 35.6813235,
+        "distance": 900,
+        "heading": 270,
+        "pitch": -4
+      },
+      "performance": {
+        "loop": true,
+        "clouds": "off",
+        "corridor": {
+          "targetLng": 139.7672512,
+          "targetLat": 35.6813235,
+          "targetHeight": 18.6,
+          "halfWidth": 60,
+          "stationId": "bldg_ee9399f7-2000-42f7-b2d3-1442504b4374",
+          "flagFrom": 0.25,
+          "openFrom": 0.46,
+          "holdFrom": 0.79,
+          "lift": true
+        },
+        "shots": [
+          {
+            "camera": {
+              "lng": 139.7672512,
+              "lat": 35.6813235,
+              "distance": 900,
+              "heading": 270,
+              "pitch": -4
+            },
+            "durationSec": 8,
+            "ease": "inout"
+          },
+          {
+            "camera": {
+              "lng": 139.7672512,
+              "lat": 35.6813235,
+              "distance": 900,
+              "heading": 270,
+              "pitch": -4
+            },
+            "durationSec": 8,
+            "ease": "inout"
+          },
+          {
+            "camera": {
+              "lng": 139.7672512,
+              "lat": 35.6813235,
+              "distance": 900,
+              "heading": 270,
+              "pitch": -4
+            },
+            "durationSec": 8,
+            "ease": "inout"
+          }
+        ]
+      },
+      "seed": 42,
+      "codeVersion": "0.1.0"
+    },
+    {
       "id": "exp033-record-density",
       "experiment": "EXP-033",
       "title": "記録の濃さ（試作）/ 建物の実在感は記録の完全さだけで決まる",

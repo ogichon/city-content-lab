@@ -571,9 +571,26 @@ async function main() {
       // Truthful counting (EXP-029 pattern): blockers and hidden
       // blockers register as distinct features (gml id, else
       // centroid) as the style evaluates them.
+      // EXP-043 opt-in (corridor.lift): the standing city's style.
+      // Without lift (exp032-corridor) it is the dark base mass in
+      // every phase — EXP-032's recorded presentation failure: at
+      // night an unlit building field is the EXP-023 dark mass, so
+      // the corridor's walls never read as buildings and the
+      // disappearances had no visible objects. With lift, every
+      // standing building — non-blockers, blockers outside their
+      // flag/hide moment, the station before the opening phase,
+      // features the sight test cannot classify — carries the
+      // EXP-029 survivor lift (porcelain 0xbfc9d9 x 0.75, luminance
+      // ~0.59, just above the selective-bloom threshold) from the
+      // first frame, so the carved corridor reads as a slot of
+      // missing lit masses. The station's warm lift (below, from
+      // the opening phase on) stays distinct from the porcelain.
       const c = recipe.performance.corridor;
       const cls = corridorClass(corridorSight!, c.targetLng, c.targetLat, c.targetHeight, c.halfWidth, p?._x, p?._y, p?.["bldg:measuredHeight"]);
       const dark = { color: new Color().setHex(0x141c2c), emissive: new Color().setHex(0x000000), emissiveIntensity: 0, metalness: 0, roughness: 1, opacity: 1, show: true };
+      const standing = c.lift
+        ? { color: new Color().setHex(0x141c2c), emissive: new Color().setHex(0xbfc9d9), emissiveIntensity: 0.75, metalness: 0, roughness: 1, opacity: 1, show: true }
+        : dark;
       const gmlId = p?.["gml:id"];
       const key = typeof gmlId === "string" && gmlId ? `g:${gmlId}` : finite(p?._x) && finite(p?._y) ? `c:${p?._x},${p?._y}` : null;
       if (cls?.blocks) {
@@ -583,7 +600,7 @@ async function main() {
           const start = rank * 0.75;
           return corridorProgressNow >= start && corridorProgressNow <= start + 0.25
             ? { color: new Color().setHex(0x141c2c), emissive: new Color().setHex(0xff9d1c), emissiveIntensity: 1.2, metalness: 0, roughness: 1, opacity: 1, show: true }
-            : dark;
+            : standing;
         }
         if (corridorPhaseNow === 3 || (corridorPhaseNow === 2 && rank <= corridorProgressNow)) {
           if (key) corridorHiddenSet.add(key);
@@ -592,12 +609,12 @@ async function main() {
         if (corridorPhaseNow === 2 && rank - corridorProgressNow <= 0.05) {
           return { color: new Color().setHex(0x141c2c), emissive: new Color().setHex(0xff9d1c), emissiveIntensity: 1.2, metalness: 0, roughness: 1, opacity: 1, show: true };
         }
-        return dark;
+        return standing;
       }
       if (gmlId === c.stationId && corridorPhaseNow >= 2) {
         return { color: new Color().setHex(0x141c2c), emissive: new Color().setHex(0xffa64d), emissiveIntensity: 0.7, metalness: 0, roughness: 1, opacity: 1, show: true };
       }
-      return dark;
+      return standing;
     }
     if (recipe.performance?.audit) {
       // EXP-029: the vanishing audit. One rule — only buildings whose
