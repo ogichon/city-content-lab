@@ -298,6 +298,16 @@ export function getRecipe(id: string | null): Recipe {
   return RECIPES.find((r) => r.id === id) ?? RECIPES[0];
 }
 
+// Strict lookup for the stage path: an explicitly requested id that is
+// not in RECIPES returns null instead of silently falling back to
+// RECIPES[0]. A stale bundle (previous deploy, lacking a newly added
+// recipe) must surface "unknown stage" rather than play the wrong
+// piece. getRecipe keeps its fallback for non-stage callers.
+export function getRecipeOrNull(id: string | null): Recipe | null {
+  if (id === null) return null;
+  return RECIPES.find((r) => r.id === id) ?? null;
+}
+
 // Deterministic hash for the "random" growth order: same seed + same
 // building centroid must always give the same rank (reproducibility).
 export function seededRank(seed: number, x: number, y: number): number {

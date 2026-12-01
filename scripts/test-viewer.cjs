@@ -36,7 +36,7 @@ console.log('PASS: viewer static contract tests (no rendering claims)');
 // keeping the hash implementation solely in src/recipes.ts.
 const { stripTypeScriptTypes } = require('node:module');
 const code = stripTypeScriptTypes(recipes).split('export ').join('');
-const actual = vm.runInNewContext(`${code}\n({seededRank, RECIPES, getRecipe});`);
+const actual = vm.runInNewContext(`${code}\n({seededRank, RECIPES, getRecipe, getRecipeOrNull});`);
 for (let seed = -5; seed < 10; seed++) {
   for (const [x, y] of [[139.7671,35.6812], [0,0], [-180,-90], [180,90]]) {
     const a = actual.seededRank(seed,x,y);
@@ -46,8 +46,22 @@ for (let seed = -5; seed < 10; seed++) {
 }
 assert.equal(actual.getRecipe(null).id, actual.RECIPES[0].id);
 assert.equal(actual.getRecipe('unknown').id, actual.RECIPES[0].id);
+// Stage-start anomaly contract: getRecipe keeps its fallback for
+// non-stage callers, but the stage path must use the strict lookup —
+// a requested-but-unknown id resolves to null, never to RECIPES[0].
+assert.equal(actual.getRecipeOrNull(null), null);
+assert.equal(actual.getRecipeOrNull('unknown'), null);
+assert.equal(actual.getRecipeOrNull('exp028-sound-front-no-such-id'), null);
+assert.notEqual(actual.getRecipeOrNull('unknown'), actual.RECIPES[0]);
+for (const r of actual.RECIPES) assert.equal(actual.getRecipeOrNull(r.id).id, r.id);
+assert.ok(viewer.includes('getRecipeOrNull'), 'viewer imports/uses strict lookup');
+assert.ok(viewer.includes('getRecipeOrNull(requestedId) === null'), 'stage path checks strict lookup before resolving');
+assert.ok(viewer.includes('unknown stage: ${requestedId}'), 'unknown stage error message');
+assert.ok(viewer.includes('__stageError'), 'unknown stage error exposed on window');
+assert.ok(viewer.indexOf('getRecipeOrNull(requestedId) === null') < viewer.indexOf('const recipe = getRecipe(requestedId)'), 'unknown check precedes fallback resolution');
 assert.ok(new Set(Array.from({length:10}, (_, i) => actual.seededRank(i,139,35))).size > 1);
 console.log('PASS: actual seededRank determinism/range and recipe fallback logic');
+console.log('PASS: stage path strict lookup — unknown requested id does not resolve to RECIPES[0]');
 
 // Execute the real timeline implementation: camera semantics, easing, loop/hold.
 const stageCode = stripTypeScriptTypes(read('src/stage.ts')).replace(/^import .*;$/m, '').replaceAll('export ', '');
