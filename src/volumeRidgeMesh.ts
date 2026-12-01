@@ -1,0 +1,213 @@
+// EXP-039 『体積の稜線』 — the piece. One custom MeshDesc whose
+// geometry is computed at runtime from real PLATEAU data: the
+// offline aggregation (scripts/aggregate_volume_cells.py) folded
+// 27,445 buildings into 1,173 H3 resolution-10 cells, and each cell
+// becomes ONE hexagonal prism whose height is decided by volume
+// alone — height = the cell's real building-volume sum (roof-edge
+// area x measured height) divided by the drawn hexagon's base
+// area, so each prism's geometric volume EQUALS the cell's measured
+// volume (the spike review's mandatory hexagon-area rule; the
+// aggregation script does the division, this file only draws).
+//
+// Cells whose record is too thin to trust (coverage: the share of
+// the cell's buildings that have a volume, below the recipe's
+// pre-registered 0.5) are laid flat and dark — they never rise:
+// where the record is thin, the ridge does not grow. That is the
+// piece's honesty, in form (EXP-029/033's missingness, as shape).
+//
+// The flip (humo's Day 20 grammar, the EXP-039 design): one global
+// extrusion factor, driven by the stage clock through stage.ts's
+// ridgeExtrudeAt and the viewer's tick calling setExtrude() —
+// flat map (tiles shaded by value) -> the ridge rises -> hold ->
+// it sinks and the loop wraps. Height lives in the vertex shader
+// (uExtrude), never in a rebuilt geometry.
+//
+// Material: a custom ShaderMaterial on the SDK's selective-effect
+// path (MeshDescWithSelectiveEffect + setupMaterialForMRT, humo's
+// standard form, all symbols present in SDK 0.2.1 — EXP-039.md),
+// riding the viewer's existing ccl-bloom effect. Two colours only:
+// porcelain (0xbfc9d9, the EXP-037 survivor lift) and the dark
+// mass (0x141c2c) for low-coverage cells. The buildings themselves
+// are NOT drawn for this recipe (viewer.ts skips the tilesets):
+// the prism field in the void is the whole picture.
+//
+// Geometry frame: local metres in the SDK's geodetic tangent frame
+// at the anchor (MeshConfig.geodetic, West-Up-North: +X = West,
+// +Y = Up, +Z = North), precomputed by the aggregation script.
+// Placement is the viewer's: geodetic at Tokyo Station,
+// terrain-referenced (the spike's proven route).
+import {
+  MeshDescWithSelectiveEffect,
+  setupMaterialForMRT,
+  type MeshConfigWithSelectiveEffect,
+  type MeshUpdateWithSelectiveEffect,
+  type ViewContext,
+} from "@navaramap/three";
+import type ThreeView from "@navaramap/three";
+import { BufferAttribute, BufferGeometry, DoubleSide, Mesh, ShaderMaterial, Vector3 } from "three";
+import { VOLUME_CELLS } from "./volumeCells";
+
+type VolumeRidgeOptions = {
+  /** Flat-phase tile thickness, metres. Cells rise from this. */
+  tileHeight?: number;
+};
+type Description = { volumeRidge?: VolumeRidgeOptions };
+export type VolumeRidgeConfig = MeshConfigWithSelectiveEffect & Description;
+type VolumeRidgeUpdate = MeshUpdateWithSelectiveEffect & Description;
+
+const DEFAULT_TILE_HEIGHT = 1.2;
+
+const vertexShader = /* glsl */ `
+  attribute vec3 aInfo; // x: 0 top, 1 wall; y: 0 at the foot, 1 at the head
+  attribute vec3 aData; // x: prism height (m), y: log-volume norm (map shading), z: dark flag
+  uniform float uExtrude; // 0 flat map, 1 full ridge — one global factor for every cell
+  uniform float uTileHeight;
+  varying vec3 vInfo; // kind, up, dark
+  varying float vNorm;
+  varying vec3 vPosV;
+  void main() {
+    float full = max(aData.x, uTileHeight);
+    float target = aData.z > 0.5 ? uTileHeight : full;
+    float h = mix(uTileHeight, target, uExtrude);
+    vec3 p = vec3(position.x, aInfo.y * h, position.z);
+    vec4 mv = modelViewMatrix * vec4(p, 1.0);
+    vPosV = mv.xyz;
+    vInfo = vec3(aInfo.x, aInfo.y, aData.z);
+    vNorm = aData.y;
+    gl_Position = projectionMatrix * mv;
+  }
+`;
+
+// setupMaterialForMRT appends the G-buffer writes before main()'s
+// closing brace, so keep main() last (humo's discipline).
+const fragmentShader = /* glsl */ `
+  uniform float uExtrude;
+  varying vec3 vInfo;
+  varying float vNorm;
+  varying vec3 vPosV;
+  void main() {
+    // Flat shading from the surface's own slope (humo's form).
+    vec3 normal = normalize(cross(dFdx(vPosV), dFdy(vPosV)));
+    vec3 V = normalize(-vPosV);
+    if (dot(normal, V) < 0.0) normal = -normal;
+    vec3 L = normalize(vec3(-0.4, 0.7, 0.6));
+    float diff = 0.5 + 0.5 * dot(normal, L);
+    vec3 porcelain = vec3(0.749, 0.788, 0.851); // 0xbfc9d9
+    vec3 c;
+    if (vInfo.z > 0.5) {
+      // Low-coverage cell: the dark mass. Laid flat, never lit,
+      // never blooms — the record's thinness as a dark plain.
+      c = vec3(0.078, 0.110, 0.173) * (0.7 + 0.5 * diff); // 0x141c2c
+    } else if (vInfo.x < 0.5) {
+      // Top. Flat phase: a map tile, shaded by value (a legend,
+      // not the claim). Ridge phase: the porcelain cap.
+      float mapShade = 0.45 + 0.55 * vNorm;
+      float capShade = 0.82 + 0.28 * vNorm;
+      c = porcelain * mix(mapShade, capShade, uExtrude) * (0.75 + 0.45 * diff);
+    } else {
+      // Wall: darker toward the foot, so the ridge reads as form.
+      c = porcelain * (0.38 + 0.42 * vInfo.y) * (0.7 + 0.5 * diff);
+    }
+    gl_FragColor = vec4(c, 1.0);
+  }
+`;
+
+export class VolumeRidgeDesc extends MeshDescWithSelectiveEffect<VolumeRidgeConfig, VolumeRidgeUpdate, Mesh> {
+  private config: VolumeRidgeConfig;
+  private extrude = { value: 0 };
+  private material: ShaderMaterial | undefined;
+
+  constructor(view: ThreeView, ctx: ViewContext, config: VolumeRidgeConfig) {
+    super(view, ctx, config);
+    this.config = config;
+  }
+
+  /** The flip driver: 0 = flat map, 1 = full ridge. Called by the
+   *  viewer's stage tick from stage.ts's ridgeExtrudeAt — one
+   *  global factor, so every prism rises together. */
+  setExtrude(v: number): void {
+    this.extrude.value = v;
+  }
+
+  createMesh() {
+    const tileHeight = this.config.volumeRidge?.tileHeight ?? DEFAULT_TILE_HEIGHT;
+    // One merged geometry for the whole field (humo's form): per
+    // cell a top fan + one wall quad per side. Positions are the
+    // GROUND outline (y = 0); the head height is the shader's.
+    let vertexCount = 0;
+    let indexCount = 0;
+    for (const cell of VOLUME_CELLS) {
+      const n = cell.ring.length;
+      vertexCount += 1 + n + 4 * n;
+      indexCount += 3 * n + 6 * n;
+    }
+    const position = new Float32Array(vertexCount * 3);
+    const info = new Float32Array(vertexCount * 3);
+    const data = new Float32Array(vertexCount * 3);
+    const index = new Uint32Array(indexCount);
+    let v = 0;
+    let ix = 0;
+    const put = (x: number, z: number, kind: number, up: number, cell: (typeof VOLUME_CELLS)[number]) => {
+      position.set([x, 0, z], v * 3);
+      info.set([kind, up, 0], v * 3);
+      data.set([cell.h, cell.vn, cell.dark], v * 3);
+      return v++;
+    };
+    for (const cell of VOLUME_CELLS) {
+      const n = cell.ring.length;
+      const mid = put(cell.c[0], cell.c[1], 0, 1, cell);
+      const first = v;
+      for (const [x, z] of cell.ring) put(x, z, 0, 1, cell);
+      for (let i = 0; i < n; i++) {
+        index[ix++] = mid;
+        index[ix++] = first + i;
+        index[ix++] = first + ((i + 1) % n);
+      }
+      for (let i = 0; i < n; i++) {
+        const [ax, az] = cell.ring[i];
+        const [bx, bz] = cell.ring[(i + 1) % n];
+        const a0 = put(ax, az, 1, 0, cell);
+        const b0 = put(bx, bz, 1, 0, cell);
+        const b1 = put(bx, bz, 1, 1, cell);
+        const a1 = put(ax, az, 1, 1, cell);
+        index.set([a0, b0, b1, a0, b1, a1], ix);
+        ix += 6;
+      }
+    }
+    const geometry = new BufferGeometry();
+    geometry.setAttribute("position", new BufferAttribute(position, 3));
+    geometry.setAttribute("aInfo", new BufferAttribute(info, 3));
+    geometry.setAttribute("aData", new BufferAttribute(data, 3));
+    geometry.setIndex(new BufferAttribute(index, 1));
+
+    const material = new ShaderMaterial({
+      vertexShader,
+      fragmentShader,
+      uniforms: {
+        uExtrude: this.extrude,
+        uTileHeight: { value: tileHeight },
+      },
+      side: DoubleSide, // derivative normals are flipped to the viewer in the shader
+    });
+    // Selective bloom: the shader's colour is written to the
+    // emissive buffer as-is (humo's wiring; the base class's
+    // updateEffectIdsMask handles a single Mesh like this one).
+    material.defines.USE_SELECTIVE_EFFECT = 1;
+    material.userData.uEffectIdsMask = { value: 0 };
+    material.uniforms.uEffectIdsMask = material.userData.uEffectIdsMask;
+    material.uniforms.uEmissiveColor = { value: new Vector3() };
+    material.uniforms.uEmissiveIntensity = { value: 1 };
+    setupMaterialForMRT(material);
+    this.material = material;
+
+    const mesh = new Mesh(geometry, material);
+    // Positions are placed in the shader: skip bounds-based culling.
+    mesh.frustumCulled = false;
+    return mesh;
+  }
+
+  override onDestroy(): void {
+    super.onDestroy();
+    this.material?.dispose();
+  }
+}

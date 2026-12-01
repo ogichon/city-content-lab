@@ -284,6 +284,20 @@ export interface Recipe {
     // piece. Existing recipes never set this, so their behaviour is
     // unchanged.
     spikeMesh?: { volume: number; radius: number };
+    // EXP-039 opt-in (viewer.ts / stage.ts / volumeRidgeMesh.ts).
+    // volumeRidge is the volume ridge: the buildings themselves
+    // are NOT drawn (the viewer adds no 3D Tiles layers for this
+    // recipe) — in their place, a custom MeshDesc field of
+    // hexagonal prisms stands in the void (with voidGround), one
+    // prism per H3 resolution-10 cell of the offline aggregation
+    // (src/volumeCells.ts, scripts/aggregate_volume_cells.py),
+    // each prism's height decided by the cell's real building-
+    // volume sum alone. The loop flips between the flat map and
+    // the ridge: flat until riseAtSec, rising over riseSec
+    // (stage.ts's ridgeExtrudeAt), holding, sinking over fallSec
+    // from fallAtSec. Existing recipes never set this, so their
+    // behaviour is unchanged.
+    volumeRidge?: { riseAtSec: number; riseSec: number; fallAtSec: number; fallSec: number };
     // EXP-029 opt-in (viewer.ts / stage.ts). audit is the vanishing
     // audit: over the stage loop, buildings whose PLATEAU record is
     // incomplete are flagged (amber) and then removed, in audit order.
@@ -679,6 +693,25 @@ export const RECIPES: Recipe[] = [
   // class in this viewer; verdict and limits in EXP-039.md.
   // Static camera (EXP-036 pattern): the prism is the subject.
   { id: "exp039-spike-prism", experiment: "EXP-039", title: "体積の稜線（スパイク）/ カスタムメッシュ最小実証 — 作品ではない", place: "tokyo", time: "night", mode: "standard", cameraOverride: { lng: 139.7671, lat: 35.6812, distance: 2000, heading: 315, pitch: -48 }, performance: { loop: true, clouds: "off", spikeMesh: { volume: 2542545, radius: 60 }, shots: [{ camera: { lng: 139.7671, lat: 35.6812, distance: 2000, heading: 315, pitch: -48 }, durationSec: 8, ease: "inout" }, { camera: { lng: 139.7671, lat: 35.6812, distance: 2000, heading: 315, pitch: -48 }, durationSec: 8, ease: "inout" }, { camera: { lng: 139.7671, lat: 35.6812, distance: 2000, heading: 315, pitch: -48 }, durationSec: 8, ease: "inout" }] }, seed: 42, codeVersion: CODE_VERSION },
+  // EXP-039: the volume ridge. One rule — a place's height is
+  // decided by its real building volume alone. 27,445 buildings
+  // within 2,800 m of Tokyo Station are aggregated offline into
+  // 1,173 H3 resolution-10 cells (src/volumeCells.ts); each cell
+  // is one porcelain hexagonal prism in the void (night +
+  // voidGround, the EXP-037 stage picture) whose height is the
+  // cell's volume sum divided by the drawn hexagon's base area
+  // — true proportion, no log, no cap (measured: median cell
+  // 13.9 m, tallest 219.6 m at Otemachi, the scale of the
+  // district's real tallest tower). Cells whose volume coverage
+  // is under 0.5 lie flat and dark: where the record is thin,
+  // the ridge does not grow (150 cells). The buildings
+  // themselves are not drawn. The loop flips: flat map 0-5 s,
+  // rise 5-6.5 s, hold to 19 s, sink 19-20.5 s (stage.ts's
+  // ridgeExtrudeAt, one global factor). Framing is EXP-031's
+  // verbatim. The spike recipe above stays as the retained
+  // spike take. Design, measurement and CHECK criteria:
+  // EXP-039.md.
+  { id: "exp039-volume-ridge", experiment: "EXP-039", title: "体積の稜線 / 高さは体積だけが決める", place: "tokyo", time: "night", mode: "standard", cameraOverride: { lng: 139.7671, lat: 35.6812, distance: 1650, heading: 322, pitch: -48 }, performance: { loop: true, clouds: "off", voidGround: true, volumeRidge: { riseAtSec: 5, riseSec: 1.5, fallAtSec: 19, fallSec: 1.5 }, shots: [{ camera: { lng: 139.7671, lat: 35.6812, distance: 1450, heading: 316, pitch: -47 }, durationSec: 8, ease: "inout" }, { camera: { lng: 139.7671, lat: 35.6812, distance: 2000, heading: 315, pitch: -48 }, durationSec: 8, ease: "out" }, { camera: { lng: 139.7671, lat: 35.6812, distance: 2000, heading: 315, pitch: -48 }, durationSec: 8, ease: "out" }] }, seed: 42, codeVersion: CODE_VERSION },
   { id: "exp021-breath-core", experiment: "EXP-021", title: "BREATHING CITY（試作）/ 街は自分の時間で呼吸する", place: "tokyo", time: "sunset", mode: "growth", growthOrder: "center-out", cameraOverride: { lng: 139.7585, lat: 35.6858, distance: 2100, heading: 320, pitch: -52 }, performance: { loop: true, progressCurve: "tide", shots: [{ camera: { lng: 139.7585, lat: 35.6858, distance: 2100, heading: 320, pitch: -52 }, durationSec: 24, ease: "inout" }, { camera: { lng: 139.7585, lat: 35.6858, distance: 1300, heading: 285, pitch: -38 }, durationSec: 24, ease: "inout" }] }, seed: 42, codeVersion: CODE_VERSION },
   { id: "exp021-breath-nocloud", experiment: "EXP-021", title: "BREATHING CITY（雲なし診断）/ 街は自分の時間で呼吸する", place: "tokyo", time: "sunset", mode: "growth", growthOrder: "center-out", cameraOverride: { lng: 139.7585, lat: 35.6858, distance: 2100, heading: 320, pitch: -52 }, performance: { loop: true, progressCurve: "tide", clouds: "off", shots: [{ camera: { lng: 139.7585, lat: 35.6858, distance: 2100, heading: 320, pitch: -52 }, durationSec: 24, ease: "inout" }, { camera: { lng: 139.7585, lat: 35.6858, distance: 1300, heading: 285, pitch: -38 }, durationSec: 24, ease: "inout" }] }, seed: 42, codeVersion: CODE_VERSION },
   { id: "exp003-porcelain", experiment: "EXP-003", title: "MATERIAL TOKYO / 陶器", place: "tokyo", time: "sunset", mode: "material", group: "controlled", material: "porcelain", seed: 1, codeVersion: CODE_VERSION },
