@@ -233,6 +233,30 @@ export interface Recipe {
     // usage record never light. Existing recipes never set this, so
     // their behaviour is unchanged.
     usage?: { categories: string[]; phaseSec: number; flashSec: number };
+    // EXP-037 opt-in (viewer.ts). voidGround replaces the time
+    // preset's groundTint with 0x000000 for this recipe's photo
+    // raster layer only: the stage ground is unlit and governed by
+    // the tint alone (the EXP-016 finding), so a zero tint
+    // extinguishes the photo basemap completely and the ground
+    // becomes a uniform black plane — the void the skyline floats
+    // in. The terrain mesh stays, so the plane and the horizon
+    // remain. Existing recipes never set this, so their ground is
+    // unchanged. See EXP-037.md (the spike record).
+    voidGround?: boolean;
+    // EXP-037 opt-in (viewer.ts / stage.ts). skyline is the
+    // descending height threshold: the loop steps through the
+    // recipe's thresholds (metres, descending), stepSec each
+    // (stage.ts's skylinePhaseAt, shared with the tests); a
+    // building lights iff its real bldg:measuredHeight is at or
+    // above the current threshold (stage.ts's skylineStateAt,
+    // shared with the tests). A building newly admitted at a step
+    // flashes for flashSec (the EXP-028/031 flash values), then
+    // settles to the EXP-029/033 porcelain lift for the rest of
+    // the loop; below-threshold buildings stay the near-black
+    // mass (the ghost body — never hidden), and buildings with
+    // no measured height never light. Existing recipes never set
+    // this, so their behaviour is unchanged.
+    skyline?: { thresholds: number[]; stepSec: number; flashSec: number };
     // EXP-029 opt-in (viewer.ts / stage.ts). audit is the vanishing
     // audit: over the stage loop, buildings whose PLATEAU record is
     // incomplete are flagged (amber) and then removed, in audit order.
@@ -595,6 +619,16 @@ export const RECIPES: Recipe[] = [
   // piece: the geography comparison is the content, so the camera
   // does not move. Night, clouds off.
   { id: "exp036-usage", experiment: "EXP-036", title: "用途だけ（試作）/ 一度に一つの用途だけが光る", place: "tokyo", time: "night", mode: "standard", cameraOverride: { lng: 139.7671, lat: 35.6812, distance: 2000, heading: 315, pitch: -48 }, performance: { loop: true, clouds: "off", usage: { categories: ["業務施設", "住宅", "共同住宅", "商業施設", "店舗等併用住宅", "運輸倉庫施設"], phaseSec: 4, flashSec: 0.45 }, shots: [{ camera: { lng: 139.7671, lat: 35.6812, distance: 2000, heading: 315, pitch: -48 }, durationSec: 8, ease: "inout" }, { camera: { lng: 139.7671, lat: 35.6812, distance: 2000, heading: 315, pitch: -48 }, durationSec: 8, ease: "inout" }, { camera: { lng: 139.7671, lat: 35.6812, distance: 2000, heading: 315, pitch: -48 }, durationSec: 8, ease: "inout" }] }, seed: 42, codeVersion: CODE_VERSION },
+  // EXP-037: the skyline in a void. voidGround zeroes the photo
+  // basemap (spike verdict in EXP-037.md: the stage ground is unlit
+  // and governed by the raster tint alone, so tint 0 extinguishes
+  // the photo completely); the height threshold then descends
+  // 200 -> 150 -> 100 -> 75 -> 60 -> 50 m in 4 s steps (census
+  // counts 10 / 52 / 156 / 245 / 406 / 698 in the <=3000 m field —
+  // the descent stops at 50 m because >=40 m would add 1,142
+  // buildings at once and dissolve the ridge). Framing is
+  // EXP-031's verbatim (near dolly, then the wide hold).
+  { id: "exp037-skyline", experiment: "EXP-037", title: "稜線だけ（試作）/ 閾値を超えた建物だけが虚空に灯る", place: "tokyo", time: "night", mode: "standard", cameraOverride: { lng: 139.7671, lat: 35.6812, distance: 1650, heading: 322, pitch: -48 }, performance: { loop: true, clouds: "off", voidGround: true, skyline: { thresholds: [200, 150, 100, 75, 60, 50], stepSec: 4, flashSec: 0.45 }, shots: [{ camera: { lng: 139.7671, lat: 35.6812, distance: 1450, heading: 316, pitch: -47 }, durationSec: 8, ease: "inout" }, { camera: { lng: 139.7671, lat: 35.6812, distance: 2000, heading: 315, pitch: -48 }, durationSec: 8, ease: "out" }, { camera: { lng: 139.7671, lat: 35.6812, distance: 2000, heading: 315, pitch: -48 }, durationSec: 8, ease: "out" }] }, seed: 42, codeVersion: CODE_VERSION },
   { id: "exp021-breath-core", experiment: "EXP-021", title: "BREATHING CITY（試作）/ 街は自分の時間で呼吸する", place: "tokyo", time: "sunset", mode: "growth", growthOrder: "center-out", cameraOverride: { lng: 139.7585, lat: 35.6858, distance: 2100, heading: 320, pitch: -52 }, performance: { loop: true, progressCurve: "tide", shots: [{ camera: { lng: 139.7585, lat: 35.6858, distance: 2100, heading: 320, pitch: -52 }, durationSec: 24, ease: "inout" }, { camera: { lng: 139.7585, lat: 35.6858, distance: 1300, heading: 285, pitch: -38 }, durationSec: 24, ease: "inout" }] }, seed: 42, codeVersion: CODE_VERSION },
   { id: "exp021-breath-nocloud", experiment: "EXP-021", title: "BREATHING CITY（雲なし診断）/ 街は自分の時間で呼吸する", place: "tokyo", time: "sunset", mode: "growth", growthOrder: "center-out", cameraOverride: { lng: 139.7585, lat: 35.6858, distance: 2100, heading: 320, pitch: -52 }, performance: { loop: true, progressCurve: "tide", clouds: "off", shots: [{ camera: { lng: 139.7585, lat: 35.6858, distance: 2100, heading: 320, pitch: -52 }, durationSec: 24, ease: "inout" }, { camera: { lng: 139.7585, lat: 35.6858, distance: 1300, heading: 285, pitch: -38 }, durationSec: 24, ease: "inout" }] }, seed: 42, codeVersion: CODE_VERSION },
   { id: "exp003-porcelain", experiment: "EXP-003", title: "MATERIAL TOKYO / 陶器", place: "tokyo", time: "sunset", mode: "material", group: "controlled", material: "porcelain", seed: 1, codeVersion: CODE_VERSION },
