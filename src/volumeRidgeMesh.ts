@@ -100,9 +100,14 @@ const fragmentShader = /* glsl */ `
       c = vec3(0.078, 0.110, 0.173) * (0.7 + 0.5 * diff); // 0x141c2c
     } else if (vInfo.x < 0.5) {
       // Top. Flat phase: a map tile, shaded by value (a legend,
-      // not the claim). Ridge phase: the porcelain cap.
+      // not the claim). Ridge phase: the porcelain cap — its
+      // peak factor is held to 0.92 (session-2 adjustment after
+      // CHECK 1: at 0.82 + 0.28 the brightest caps crossed 1.0
+      // with the diffuse term and blew out to flat white,
+      // weakening the height read; this material is the piece's
+      // own, no shared preset is touched).
       float mapShade = 0.45 + 0.55 * vNorm;
-      float capShade = 0.82 + 0.28 * vNorm;
+      float capShade = 0.70 + 0.22 * vNorm;
       c = porcelain * mix(mapShade, capShade, uExtrude) * (0.75 + 0.45 * diff);
     } else {
       // Wall: darker toward the foot, so the ridge reads as form.

@@ -707,11 +707,23 @@ export const RECIPES: Recipe[] = [
   // the ridge does not grow (150 cells). The buildings
   // themselves are not drawn. The loop flips: flat map 0-5 s,
   // rise 5-6.5 s, hold to 19 s, sink 19-20.5 s (stage.ts's
-  // ridgeExtrudeAt, one global factor). Framing is EXP-031's
-  // verbatim. The spike recipe above stays as the retained
-  // spike take. Design, measurement and CHECK criteria:
-  // EXP-039.md.
-  { id: "exp039-volume-ridge", experiment: "EXP-039", title: "体積の稜線 / 高さは体積だけが決める", place: "tokyo", time: "night", mode: "standard", cameraOverride: { lng: 139.7671, lat: 35.6812, distance: 1650, heading: 322, pitch: -48 }, performance: { loop: true, clouds: "off", voidGround: true, volumeRidge: { riseAtSec: 5, riseSec: 1.5, fallAtSec: 19, fallSec: 1.5 }, shots: [{ camera: { lng: 139.7671, lat: 35.6812, distance: 1450, heading: 316, pitch: -47 }, durationSec: 8, ease: "inout" }, { camera: { lng: 139.7671, lat: 35.6812, distance: 2000, heading: 315, pitch: -48 }, durationSec: 8, ease: "out" }, { camera: { lng: 139.7671, lat: 35.6812, distance: 2000, heading: 315, pitch: -48 }, durationSec: 8, ease: "out" }] }, seed: 42, codeVersion: CODE_VERSION },
+  // ridgeExtrudeAt, one global factor). Framing (session-2
+  // adjustment after CHECK 1 — the original EXP-031 framing
+  // cropped the field: at 2,000 m only ~37% of the field's
+  // geometry was in frame, so the palace void and the Otemachi
+  // peak were never visible; projection-verified offline in
+  // EXP-039.md): the wide shot (7,600 m / 315 / -45, Tokyo
+  // Station target) holds the whole +/-2,800 m field in frame
+  // (all 9,213 sampled geometry points inside, worst margin
+  // |fy| = 0.90 at the conservative FOV); the medium shot
+  // (1,700 m / 315 / -48, target midway between the station
+  // and the Otemachi peak cell) carries the cluster's texture
+  // with the 219.6 m peak in frame. Grammar is wide -> medium
+  // -> wide, and cameraOverride IS the wide shot so the loop
+  // seam is static. The spike recipe above stays as the
+  // retained spike take. Design, measurement and CHECK
+  // criteria: EXP-039.md.
+  { id: "exp039-volume-ridge", experiment: "EXP-039", title: "体積の稜線 / 高さは体積だけが決める", place: "tokyo", time: "night", mode: "standard", cameraOverride: { lng: 139.7671, lat: 35.6812, distance: 7600, heading: 315, pitch: -45 }, performance: { loop: true, clouds: "off", voidGround: true, volumeRidge: { riseAtSec: 5, riseSec: 1.5, fallAtSec: 19, fallSec: 1.5 }, shots: [{ camera: { lng: 139.7671, lat: 35.6812, distance: 7600, heading: 315, pitch: -45 }, durationSec: 8, ease: "inout" }, { camera: { lng: 139.76742, lat: 35.68416, distance: 1700, heading: 315, pitch: -48 }, durationSec: 8, ease: "out" }, { camera: { lng: 139.7671, lat: 35.6812, distance: 7600, heading: 315, pitch: -45 }, durationSec: 8, ease: "out" }] }, seed: 42, codeVersion: CODE_VERSION },
   { id: "exp021-breath-core", experiment: "EXP-021", title: "BREATHING CITY（試作）/ 街は自分の時間で呼吸する", place: "tokyo", time: "sunset", mode: "growth", growthOrder: "center-out", cameraOverride: { lng: 139.7585, lat: 35.6858, distance: 2100, heading: 320, pitch: -52 }, performance: { loop: true, progressCurve: "tide", shots: [{ camera: { lng: 139.7585, lat: 35.6858, distance: 2100, heading: 320, pitch: -52 }, durationSec: 24, ease: "inout" }, { camera: { lng: 139.7585, lat: 35.6858, distance: 1300, heading: 285, pitch: -38 }, durationSec: 24, ease: "inout" }] }, seed: 42, codeVersion: CODE_VERSION },
   { id: "exp021-breath-nocloud", experiment: "EXP-021", title: "BREATHING CITY（雲なし診断）/ 街は自分の時間で呼吸する", place: "tokyo", time: "sunset", mode: "growth", growthOrder: "center-out", cameraOverride: { lng: 139.7585, lat: 35.6858, distance: 2100, heading: 320, pitch: -52 }, performance: { loop: true, progressCurve: "tide", clouds: "off", shots: [{ camera: { lng: 139.7585, lat: 35.6858, distance: 2100, heading: 320, pitch: -52 }, durationSec: 24, ease: "inout" }, { camera: { lng: 139.7585, lat: 35.6858, distance: 1300, heading: 285, pitch: -38 }, durationSec: 24, ease: "inout" }] }, seed: 42, codeVersion: CODE_VERSION },
   { id: "exp003-porcelain", experiment: "EXP-003", title: "MATERIAL TOKYO / 陶器", place: "tokyo", time: "sunset", mode: "material", group: "controlled", material: "porcelain", seed: 1, codeVersion: CODE_VERSION },
