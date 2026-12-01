@@ -142,6 +142,13 @@ export interface Recipe {
     // so their behaviour is unchanged.
     shadowOnly?: boolean;
     sunSweep?: { fromIso: string; toIso: string };
+    // EXP-027 opt-in (viewer.ts / stage.ts). band renders the night city
+    // dark except the height stratum at the viewer's eye height: stage.ts
+    // derives the band height from the stage camera (distance x
+    // sin|pitch|) and the viewer glows every building whose real
+    // bldg:measuredHeight falls within halfWidth of it. Existing recipes
+    // never set this, so their behaviour is unchanged.
+    band?: { halfWidth: number };
   };
   seed: number;
   codeVersion: string;
@@ -211,6 +218,17 @@ export const RECIPES: Recipe[] = [
   // date 14:45 -> 16:35 across the 24s loop so the shadows crawl east
   // and lengthen. Clouds off: cloud shadows would break the one rule.
   { id: "exp026-shadow-only", experiment: "EXP-026", title: "影だけの街（試作）/ 建物は描かない、影だけを描く", place: "tokyo", time: "shadowpm", mode: "standard", cameraOverride: { lng: 139.7671, lat: 35.6812, distance: 1400, heading: 285, pitch: -50 }, performance: { loop: true, clouds: "off", sunFix: true, shadowOnly: true, sunSweep: { fromIso: "2026-11-05T14:45:00+09:00", toIso: "2026-11-05T16:35:00+09:00" }, shots: [{ camera: { lng: 139.7671, lat: 35.6812, distance: 1400, heading: 285, pitch: -50 }, durationSec: 8, ease: "inout" }, { camera: { lng: 139.7671, lat: 35.6812, distance: 800, heading: 262, pitch: -42 }, durationSec: 8, ease: "inout" }, { camera: { lng: 139.7671, lat: 35.6812, distance: 1100, heading: 300, pitch: -55 }, durationSec: 8, ease: "inout" }] }, seed: 42, codeVersion: CODE_VERSION },
+  // EXP-027: the cadence line's second piece, theme-bank seed S6 (see
+  // EXP-027.md). One rule: light exists only at the viewer's eye height.
+  // Night over Tokyo Station / Marunouchi; the stage camera's own height
+  // (distance x sin|pitch|) is the band, so as the camera climbs from
+  // ~63 m to ~228 m and descends back, the real height strata of the
+  // skyline ignite in turn — mid-rise Chuo first, the Marunouchi slab
+  // cluster at ~175 m, only the tallest towers at the ~228 m summit.
+  // Shot 3 returns to the cameraOverride framing so the 24 s loop wraps
+  // seamlessly. Clouds off: cloud glow/shadow would add light that is not
+  // at the eye height and break the one rule.
+  { id: "exp027-gaze-band", experiment: "EXP-027", title: "視線の帯（試作）/ 光は視線の高さにしかない", place: "tokyo", time: "night", mode: "standard", cameraOverride: { lng: 139.7671, lat: 35.6812, distance: 900, heading: 292, pitch: -4 }, performance: { loop: true, clouds: "off", band: { halfWidth: 16 }, shots: [{ camera: { lng: 139.7671, lat: 35.6812, distance: 780, heading: 285, pitch: -13 }, durationSec: 8, ease: "inout" }, { camera: { lng: 139.7671, lat: 35.6812, distance: 700, heading: 296, pitch: -19 }, durationSec: 8, ease: "inout" }, { camera: { lng: 139.7671, lat: 35.6812, distance: 900, heading: 292, pitch: -4 }, durationSec: 8, ease: "inout" }] }, seed: 42, codeVersion: CODE_VERSION },
   { id: "exp021-breath-core", experiment: "EXP-021", title: "BREATHING CITY（試作）/ 街は自分の時間で呼吸する", place: "tokyo", time: "sunset", mode: "growth", growthOrder: "center-out", cameraOverride: { lng: 139.7585, lat: 35.6858, distance: 2100, heading: 320, pitch: -52 }, performance: { loop: true, progressCurve: "tide", shots: [{ camera: { lng: 139.7585, lat: 35.6858, distance: 2100, heading: 320, pitch: -52 }, durationSec: 24, ease: "inout" }, { camera: { lng: 139.7585, lat: 35.6858, distance: 1300, heading: 285, pitch: -38 }, durationSec: 24, ease: "inout" }] }, seed: 42, codeVersion: CODE_VERSION },
   { id: "exp021-breath-nocloud", experiment: "EXP-021", title: "BREATHING CITY（雲なし診断）/ 街は自分の時間で呼吸する", place: "tokyo", time: "sunset", mode: "growth", growthOrder: "center-out", cameraOverride: { lng: 139.7585, lat: 35.6858, distance: 2100, heading: 320, pitch: -52 }, performance: { loop: true, progressCurve: "tide", clouds: "off", shots: [{ camera: { lng: 139.7585, lat: 35.6858, distance: 2100, heading: 320, pitch: -52 }, durationSec: 24, ease: "inout" }, { camera: { lng: 139.7585, lat: 35.6858, distance: 1300, heading: 285, pitch: -38 }, durationSec: 24, ease: "inout" }] }, seed: 42, codeVersion: CODE_VERSION },
   { id: "exp003-porcelain", experiment: "EXP-003", title: "MATERIAL TOKYO / 陶器", place: "tokyo", time: "sunset", mode: "material", group: "controlled", material: "porcelain", seed: 1, codeVersion: CODE_VERSION },
