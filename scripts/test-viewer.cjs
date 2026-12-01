@@ -68,7 +68,7 @@ const stageCode = stripTypeScriptTypes(read('src/stage.ts')).replace(/^import .*
 const recipeCode = stripTypeScriptTypes(recipes).replaceAll('export ', '');
 const timeline = vm.runInNewContext(recipeCode + '\n' + stageCode + '\n({stageFrame, RECIPES, PLACES});');
 const performances = timeline.RECIPES.filter(r => r.performance);
-assert.equal(performances.length, 23);
+assert.equal(performances.length, 24);
 for (const recipe of performances.filter(r => r.performance.progressCurve !== 'tide' && !r.performance.water)) {
   assert.equal(recipe.performance.shots.length, 3);
   const total = recipe.performance.shots.reduce((n, shot) => {
@@ -566,3 +566,81 @@ assert.ok(viewer.includes('radiusLitSet'), 'viewer counts currently-lit features
 assert.ok(viewer.includes('radiusEnteredMap'), 'viewer tracks per-feature entry for the flash');
 assert.ok(viewer.includes('灯りはカメラから半径'), 'caption states the rule and the radius');
 console.log('PASS: EXP-035 camera-relative gate (ground-point derivation, real-feature anchors, closed-loop path pinned, controls untouched)');
+// EXP-036 contract: the usage rotation is opt-in, its phase clock
+// is the single pure implementation in stage.ts (usagePhaseAt,
+// shared with the viewer), exactly one category is active at any
+// moment, and the anchors are REAL features from the tileset
+// census in EXP-036.md (Chiyoda + Chuo leaf B3DMs, 28,098
+// buildings within 3000 m of the station by centroid distance).
+const tl036 = vm.runInNewContext(recipeCode + '\n' + stageCode + '\n({stageFrame, usagePhaseAt});');
+const exp036 = performances.find(r => r.id === 'exp036-usage');
+assert.ok(exp036, 'exp036-usage performance exists');
+assert.deepEqual(JSON.parse(JSON.stringify(exp036.performance.usage)), { categories: ['業務施設', '住宅', '共同住宅', '商業施設', '店舗等併用住宅', '運輸倉庫施設'], phaseSec: 4, flashSec: 0.45 });
+assert.equal(exp036.performance.clouds, 'off');
+assert.equal(exp036.time, 'night');
+// The framing is EXP-031's wide framing frozen: cameraOverride and
+// every shot are the identical keyframe, so the loop never moves.
+const key036 = { lng: 139.7671, lat: 35.6812, distance: 2000, heading: 315, pitch: -48 };
+assert.deepEqual(JSON.parse(JSON.stringify(exp036.cameraOverride)), key036, 'cameraOverride is the frozen wide keyframe');
+assert.deepEqual(JSON.parse(JSON.stringify(exp036.performance.shots.map(s => s.camera))), [key036, key036, key036], 'all shots frozen on the wide keyframe');
+assert.deepEqual(JSON.parse(JSON.stringify(exp036.performance.shots.map(s => s.durationSec))), [8, 8, 8]);
+// Phase clock: six phases of 4 s tile the 24 s loop exactly, with
+// no gap and no overlap — at every instant exactly one index is
+// active, and the wrap returns to phase 0.
+for (let e = 0; e < 24; e += 0.25) {
+  const ph = tl036.usagePhaseAt(e, 6, 4);
+  assert.equal(ph.index, Math.floor(e / 4), `phase index at ${e}s`);
+  assert.ok(ph.phaseElapsed >= 0 && ph.phaseElapsed < 4, `phase elapsed at ${e}s`);
+}
+const wrap036 = tl036.usagePhaseAt(24, 6, 4);
+assert.equal(wrap036.index, 0, 'the rotation wraps with the loop');
+assert.equal(wrap036.phaseElapsed, 0, 'the rotation wraps with the loop');
+assert.equal(tl036.usagePhaseAt(23.999, 6, 4).index, 5, 'the last phase runs to the seam');
+// Stage state: the active category at each phase's midpoint is the
+// recipe's category in order, and stageFrame at 24 s equals 0 s.
+const cats036 = exp036.performance.usage.categories;
+for (let i = 0; i < 6; i++) {
+  const fr = tl036.stageFrame(exp036, i * 4 + 2);
+  assert.equal(fr.usageIndex, i, `phase ${i} index`);
+  assert.equal(fr.usageCategory, cats036[i], `phase ${i} category`);
+  assert.equal(fr.usageElapsed, 2, `phase ${i} elapsed`);
+}
+assert.equal(tl036.stageFrame(exp036, 24).usageCategory, cats036[0], 'loop wrap restarts the rotation');
+// Real-feature anchors: one representative building per shown
+// category (usage as recorded in the census). Each anchor's usage
+// equals exactly one phase's category — so it is lit in that
+// phase and dark in every other — and Tokyo Station itself
+// (bldg_ee9399f7, usage 運輸倉庫施設) is the final phase's anchor.
+const anchors036 = [
+  ['bldg_eac91745-fb36-49d7-972d-032abcc8a745', '業務施設', 211.6, 'the tallest office (Akashicho)'],
+  ['bldg_429c881f-3930-406d-9612-67f154b69337', '住宅', 34.7, 'the tallest house (Sotokanda)'],
+  ['bldg_fdcee253-7ae9-43a1-a69d-f220b83b94e8', '共同住宅', 203.5, 'the tallest apartment tower (Kachidoki)'],
+  ['bldg_f0028aa3-e666-4608-8b70-4e981a45d6b5', '商業施設', 205.2, 'the tallest commercial building (Marunouchi)'],
+  ['bldg_45237837-9f44-4e96-a489-aad446f1d740', '店舗等併用住宅', 141.8, 'the tallest shop-house (Ningyocho)'],
+  ['bldg_ee9399f7-2000-42f7-b2d3-1442504b4374', '運輸倉庫施設', 18.6, 'Tokyo Station itself'],
+];
+for (const [id, usage] of anchors036) {
+  const litPhases = cats036.filter(c => c === usage);
+  assert.equal(litPhases.length, 1, `${id} (${usage}) lights in exactly one phase`);
+}
+// The honest missingness: the district's tallest tower
+// (bldg_25d370de, 235.2 m) has usage null in the census, and null
+// is not a category — nor is the explicit 不明, nor any of the six
+// omitted categories. None of them can ever be the active
+// category, so none can ever light.
+for (const never of [null, '不明', '文教厚生施設', '作業所併用住宅', '官公庁施設', '宿泊施設', '供給処理施設', '工場']) {
+  assert.ok(!cats036.includes(never), `${never} is never shown`);
+}
+// Control recipes never expose usage state.
+assert.equal(tl036.stageFrame(exp031r, 5).usageCategory, undefined, 'control recipe exposes no usage category');
+assert.equal(tl036.stageFrame(exp034, 5).usageIndex, undefined, 'control recipe exposes no usage index');
+assert.equal(tl036.stageFrame(performances.find(r => r.id === 'exp035-radius'), 5).usageElapsed, undefined, 'control recipe exposes no usage clock');
+// Viewer wiring: the shared phase clock's published state, the
+// strict usage comparison, the truthful per-phase lit set, and
+// the captions (per-phase name + count; the final phase names the
+// omission).
+assert.ok(viewer.includes('usagePhaseAt') || viewer.includes('usageCategoryNow'), 'viewer consumes the published usage state');
+assert.ok(viewer.includes('p?.["bldg:usage"] !== usageCategoryNow'), 'viewer lights only the active usage');
+assert.ok(viewer.includes('usageLitSet'), 'viewer counts the active category truthfully');
+assert.ok(viewer.includes('残り6用途と、用途の記録がない棟は光らない'), 'final caption names the omission honestly');
+console.log('PASS: EXP-036 usage rotation (phase clock pinned, real-feature anchors, never-lit set pinned, controls untouched)');

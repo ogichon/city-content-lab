@@ -158,6 +158,23 @@ export function recordClassOf(usage: unknown, storeys: unknown, height: unknown,
   return 1;
 }
 
+// EXP-036: the usage rotation clock. One rule — at any moment
+// exactly ONE real usage category (bldg:usage) is lit; the city
+// rotates through its functions. The phase is a pure function of
+// the loop elapsed: phases of phaseSec each, in the recipe's
+// category order, wrapping with the loop. Returns the phase index
+// and the seconds since this phase began (the viewer flashes a
+// category for flashSec after its phase begins, then settles it).
+// Shared between viewer.ts and the tests. A usage value that is
+// not in the recipe's list — an omitted category, the explicit
+// 不明, or no record at all (null) — is never the active category,
+// so it can never light: the missingness stays visible as dark.
+export function usagePhaseAt(elapsedSec: number, phaseCount: number, phaseSec: number): { index: number; phaseElapsed: number } {
+  const total = phaseCount * phaseSec;
+  const t = ((elapsedSec % total) + total) % total;
+  return { index: Math.floor(t / phaseSec), phaseElapsed: t % phaseSec };
+}
+
 // ?stage=<recipeId> is the sole autoplay convention. Each shot is a travel
 // from the preceding target (initially effectiveCamera) to base + overrides.
 export function stageFrame(recipe: Recipe, elapsedSec: number) {
@@ -342,11 +359,28 @@ export function stageFrame(recipe: Recipe, elapsedSec: number) {
         radiusCenter = { lng: ground.lng, lat: ground.lat };
         radiusElapsed = elapsed;
       }
+      // EXP-036: the usage rotation. usagePhaseAt (above) is the
+      // single pure phase function: usageIndex is the active
+      // category's position in the recipe's list, usageElapsed the
+      // seconds since its phase began (the flash clock), and
+      // usageCategory the category string itself, so the viewer
+      // compares each feature's real bldg:usage against it without
+      // re-deriving the phase. Recipes without performance.usage
+      // get undefined and the viewer never touches the usage state.
+      let usageIndex: number | undefined;
+      let usageElapsed: number | undefined;
+      let usageCategory: string | undefined;
+      if (performance.usage) {
+        const phase = usagePhaseAt(elapsed, performance.usage.categories.length, performance.usage.phaseSec);
+        usageIndex = phase.index;
+        usageElapsed = phase.phaseElapsed;
+        usageCategory = performance.usage.categories[phase.index];
+      }
       // EXP-017: stage choreography is authoritative for lift too. The old
       // extra orbit (+1.2 deg/s) and distance breathing compounded with the
       // shot interpolation and pushed the camera into the lifted slab field,
       // so they are no longer applied during performances.
-      return { camera, shotIndex: i, progress: performance.progressCurve === "tide" ? 0.5 - 0.5 * Math.cos(2 * Math.PI * (elapsed / total)) : elapsed / total, waterLevel: performance.water ? waterLevelAt(performance.water, elapsed / total) : 0, sunDate, bandHeight, frontRadius, frontPlace, auditStep, auditGoneThrough, auditLabel, lookIndex, lookBlend, lookLabel, dropElapsed, dropCycle, corridorPhase, corridorProgress, recordElapsed, recordCycle, floorsElapsed, floorsCycle, floorsAxis, radiusCenter, radiusElapsed, playing: !finished };
+      return { camera, shotIndex: i, progress: performance.progressCurve === "tide" ? 0.5 - 0.5 * Math.cos(2 * Math.PI * (elapsed / total)) : elapsed / total, waterLevel: performance.water ? waterLevelAt(performance.water, elapsed / total) : 0, sunDate, bandHeight, frontRadius, frontPlace, auditStep, auditGoneThrough, auditLabel, lookIndex, lookBlend, lookLabel, dropElapsed, dropCycle, corridorPhase, corridorProgress, recordElapsed, recordCycle, floorsElapsed, floorsCycle, floorsAxis, radiusCenter, radiusElapsed, usageIndex, usageElapsed, usageCategory, playing: !finished };
     }
     remaining -= shot.durationSec;
     from = to;
