@@ -1282,6 +1282,66 @@
       "codeVersion": "0.1.0"
     },
     {
+      "id": "exp039-spike-prism",
+      "experiment": "EXP-039",
+      "title": "体積の稜線（スパイク）/ カスタムメッシュ最小実証 — 作品ではない",
+      "place": "tokyo",
+      "time": "night",
+      "mode": "standard",
+      "cameraOverride": {
+        "lng": 139.7671,
+        "lat": 35.6812,
+        "distance": 2000,
+        "heading": 315,
+        "pitch": -48
+      },
+      "performance": {
+        "loop": true,
+        "clouds": "off",
+        "spikeMesh": {
+          "volume": 2542545,
+          "radius": 60
+        },
+        "shots": [
+          {
+            "camera": {
+              "lng": 139.7671,
+              "lat": 35.6812,
+              "distance": 2000,
+              "heading": 315,
+              "pitch": -48
+            },
+            "durationSec": 8,
+            "ease": "inout"
+          },
+          {
+            "camera": {
+              "lng": 139.7671,
+              "lat": 35.6812,
+              "distance": 2000,
+              "heading": 315,
+              "pitch": -48
+            },
+            "durationSec": 8,
+            "ease": "inout"
+          },
+          {
+            "camera": {
+              "lng": 139.7671,
+              "lat": 35.6812,
+              "distance": 2000,
+              "heading": 315,
+              "pitch": -48
+            },
+            "durationSec": 8,
+            "ease": "inout"
+          }
+        ]
+      },
+      "seed": 42,
+      "codeVersion": "0.1.0"
+    },
+    {
       "id": "exp021-breath-core",
       "experiment": "EXP-021",
       "title": "BREATHING CITY（試作）/ 街は自分の時間で呼吸する",

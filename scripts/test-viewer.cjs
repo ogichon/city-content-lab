@@ -68,7 +68,7 @@ const stageCode = stripTypeScriptTypes(read('src/stage.ts')).replace(/^import .*
 const recipeCode = stripTypeScriptTypes(recipes).replaceAll('export ', '');
 const timeline = vm.runInNewContext(recipeCode + '\n' + stageCode + '\n({stageFrame, RECIPES, PLACES});');
 const performances = timeline.RECIPES.filter(r => r.performance);
-assert.equal(performances.length, 26);
+assert.equal(performances.length, 27);
 for (const recipe of performances.filter(r => r.performance.progressCurve !== 'tide' && !r.performance.water)) {
   assert.equal(recipe.performance.shots.length, 3);
   const total = recipe.performance.shots.reduce((n, shot) => {
@@ -831,3 +831,21 @@ assert.ok(viewer.includes('volumePopSet'), 'viewer counts the population truthfu
 assert.ok(viewer.includes('明るさ ＝ 体積（屋根面積 × 高さ）'), 'caption names the volume reading');
 assert.ok(viewer.includes('明るさ ＝ 高さ · 体積の分かる'), 'caption names the height reading and the fixed population');
 console.log('PASS: EXP-038 volume (two readings pinned, mapping anchors = the census inversion, null-volume set dark, controls untouched)');
+
+// EXP-039 SPIKE contract (static only — rendering is NOT established
+// by this test; the spike's visual CHECK is separate, EXP-039.md):
+// exactly one recipe carries the spikeMesh opt-in, the viewer wires
+// registerMesh + addMesh for it, and the desc source is a real
+// MeshDesc subclass computing geometry from the recipe's volume.
+const spikeRecipes = manifest.recipes.filter(r => r.performance && r.performance.spikeMesh);
+assert.equal(spikeRecipes.length, 1, 'exactly one spike recipe');
+assert.equal(spikeRecipes[0].id, 'exp039-spike-prism');
+assert.deepEqual(spikeRecipes[0].performance.spikeMesh, { volume: 2542545, radius: 60 });
+const spikeMeshSrc = read('src/spikeMesh.ts');
+assert.ok(spikeMeshSrc.includes('extends MeshDesc'), 'spike desc extends the SDK MeshDesc');
+assert.ok(spikeMeshSrc.includes('createMesh()'), 'spike desc implements createMesh');
+assert.ok(spikeMeshSrc.includes('volume / (Math.PI * radius * radius)'), 'spike geometry is computed from the volume value');
+assert.ok(viewer.includes('registerMesh("spikePrism", SpikePrismDesc as any)'), 'viewer registers the spike desc');
+assert.ok(viewer.includes('recipe.performance?.spikeMesh'), 'viewer spike block is opt-in on the flag');
+assert.ok(viewer.includes('heightReference: "terrain"'), 'spike prism is terrain-referenced');
+console.log('PASS: EXP-039 spike (custom MeshDesc wired behind the spikeMesh opt-in; rendering unconfirmed)');

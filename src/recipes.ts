@@ -276,6 +276,14 @@ export interface Recipe {
     // Existing recipes never set this, so their behaviour is
     // unchanged.
     volume?: { cycleSec: number; fadeSec: number; volRefLog: number; heightRefLog: number; refIntensity: number; volSlope: number; heightSlope: number; minIntensity: number; capIntensity: number };
+    // EXP-039 spike opt-in (viewer.ts / spikeMesh.ts). spikeMesh
+    // registers a custom MeshDesc and adds ONE hexagonal prism whose
+    // height is computed at runtime from a real volume value — the
+    // smallest proof of the custom-mesh mechanism class (humo's
+    // norm), gated in EXP-039.md. Throwaway: it is a spike, not the
+    // piece. Existing recipes never set this, so their behaviour is
+    // unchanged.
+    spikeMesh?: { volume: number; radius: number };
     // EXP-029 opt-in (viewer.ts / stage.ts). audit is the vanishing
     // audit: over the stage loop, buildings whose PLATEAU record is
     // incomplete are flagged (amber) and then removed, in audit order.
@@ -664,6 +672,13 @@ export const RECIPES: Recipe[] = [
   // is EXP-031's verbatim (near dolly -> wide hold), the
   // EXP-037 pattern. Night, clouds off.
   { id: "exp038-volume", experiment: "EXP-038", title: "体積の明るさ（試作）/ 明るさは体積である", place: "tokyo", time: "night", mode: "standard", cameraOverride: { lng: 139.7671, lat: 35.6812, distance: 1650, heading: 322, pitch: -48 }, performance: { loop: true, clouds: "off", volume: { cycleSec: 12, fadeSec: 1.5, volRefLog: 3.19, heightRefLog: 1.25, refIntensity: 0.32, volSlope: 0.226, heightSlope: 0.634, minIntensity: 0.1, capIntensity: 1 }, shots: [{ camera: { lng: 139.7671, lat: 35.6812, distance: 1450, heading: 316, pitch: -47 }, durationSec: 8, ease: "inout" }, { camera: { lng: 139.7671, lat: 35.6812, distance: 2000, heading: 315, pitch: -48 }, durationSec: 8, ease: "out" }, { camera: { lng: 139.7671, lat: 35.6812, distance: 2000, heading: 315, pitch: -48 }, durationSec: 8, ease: "out" }] }, seed: 42, codeVersion: CODE_VERSION },
+  // EXP-039 SPIKE (throwaway, NOT the piece): one custom-mesh
+  // prism at Tokyo Station whose height is computed at runtime
+  // from a real volume (the EXP-038 census #1: 2,542,545 m3 at
+  // radius 60 m -> height ~225 m). Proves the MeshDesc mechanism
+  // class in this viewer; verdict and limits in EXP-039.md.
+  // Static camera (EXP-036 pattern): the prism is the subject.
+  { id: "exp039-spike-prism", experiment: "EXP-039", title: "体積の稜線（スパイク）/ カスタムメッシュ最小実証 — 作品ではない", place: "tokyo", time: "night", mode: "standard", cameraOverride: { lng: 139.7671, lat: 35.6812, distance: 2000, heading: 315, pitch: -48 }, performance: { loop: true, clouds: "off", spikeMesh: { volume: 2542545, radius: 60 }, shots: [{ camera: { lng: 139.7671, lat: 35.6812, distance: 2000, heading: 315, pitch: -48 }, durationSec: 8, ease: "inout" }, { camera: { lng: 139.7671, lat: 35.6812, distance: 2000, heading: 315, pitch: -48 }, durationSec: 8, ease: "inout" }, { camera: { lng: 139.7671, lat: 35.6812, distance: 2000, heading: 315, pitch: -48 }, durationSec: 8, ease: "inout" }] }, seed: 42, codeVersion: CODE_VERSION },
   { id: "exp021-breath-core", experiment: "EXP-021", title: "BREATHING CITY（試作）/ 街は自分の時間で呼吸する", place: "tokyo", time: "sunset", mode: "growth", growthOrder: "center-out", cameraOverride: { lng: 139.7585, lat: 35.6858, distance: 2100, heading: 320, pitch: -52 }, performance: { loop: true, progressCurve: "tide", shots: [{ camera: { lng: 139.7585, lat: 35.6858, distance: 2100, heading: 320, pitch: -52 }, durationSec: 24, ease: "inout" }, { camera: { lng: 139.7585, lat: 35.6858, distance: 1300, heading: 285, pitch: -38 }, durationSec: 24, ease: "inout" }] }, seed: 42, codeVersion: CODE_VERSION },
   { id: "exp021-breath-nocloud", experiment: "EXP-021", title: "BREATHING CITY（雲なし診断）/ 街は自分の時間で呼吸する", place: "tokyo", time: "sunset", mode: "growth", growthOrder: "center-out", cameraOverride: { lng: 139.7585, lat: 35.6858, distance: 2100, heading: 320, pitch: -52 }, performance: { loop: true, progressCurve: "tide", clouds: "off", shots: [{ camera: { lng: 139.7585, lat: 35.6858, distance: 2100, heading: 320, pitch: -52 }, durationSec: 24, ease: "inout" }, { camera: { lng: 139.7585, lat: 35.6858, distance: 1300, heading: 285, pitch: -38 }, durationSec: 24, ease: "inout" }] }, seed: 42, codeVersion: CODE_VERSION },
   { id: "exp003-porcelain", experiment: "EXP-003", title: "MATERIAL TOKYO / 陶器", place: "tokyo", time: "sunset", mode: "material", group: "controlled", material: "porcelain", seed: 1, codeVersion: CODE_VERSION },
