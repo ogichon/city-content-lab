@@ -253,8 +253,11 @@ console.log('PASS: EXP-031 free-fall clock (exact landing law, cycle restart, co
 // pinned. The geometry anchors are REAL features from the tileset
 // census in EXP-032.md (Chiyoda + Chuo leaf B3DMs): the station
 // itself, the corridor's first blocker, its final gate, an edge
-// non-blocker 2.1 m outside the half-width, a sub-line building on
-// the axis itself, and a building behind the station.
+// non-blocker 3.4 m outside the half-width, a sub-line building on
+// the axis itself, and a building behind the station. (Session 2:
+// the camera pitch was recomputed from -2 deg to -3 deg after
+// CHECK 1 — see EXP-032.md; the anchors below are the new
+// geometry's real features.)
 const tl032 = vm.runInNewContext(recipeCode + '\n' + stageCode + '\n({stageFrame, sightLineFromCamera, corridorClass});');
 const exp032 = performances.find(r => r.id === 'exp032-corridor');
 assert.ok(exp032, 'exp032-corridor performance exists');
@@ -273,35 +276,35 @@ assert.equal(exp032.time, 'night');
 const cam032 = { ...timeline.PLACES.tokyo.camera, ...exp032.cameraOverride };
 for (const shot of exp032.performance.shots) assert.deepEqual({ ...timeline.PLACES.tokyo.camera, ...shot.camera }, cam032, 'frozen camera across all shots');
 // Sight-line derivation from the recipe camera: distance 1200,
-// pitch -2 deg -> camera height 1200 x sin(2 deg) = 41.88 m, ground
-// axis 1200 x cos(2 deg) = 1199.27 m.
+// pitch -3 deg -> camera height 1200 x sin(3 deg) = 62.80 m, ground
+// axis 1200 x cos(3 deg) = 1198.36 m.
 const sight032 = tl032.sightLineFromCamera(cam032, 139.7672512, 35.6813235);
-assert.ok(Math.abs(sight032.camH - 41.88) < 0.05, `camH ${sight032.camH}`);
-assert.ok(Math.abs(sight032.axisLen - 1199.27) < 0.5, `axisLen ${sight032.axisLen}`);
+assert.ok(Math.abs(sight032.camH - 62.80) < 0.05, `camH ${sight032.camH}`);
+assert.ok(Math.abs(sight032.axisLen - 1198.36) < 0.5, `axisLen ${sight032.axisLen}`);
 const cls032 = (x, y, h) => tl032.corridorClass(sight032, 139.7672512, 35.6813235, 18.6, 30, x, y, h);
 // The final gate: Gran Tokyo North Tower, 202.3 m, ~160 m before the
 // station — blocks.
 const gate032 = cls032(139.76902691094244, 35.68153644845603, 202.3);
 assert.equal(gate032.blocks, true, 'Gran Tokyo North Tower blocks');
-assert.ok(Math.abs(gate032.along - 1039) < 3 && Math.abs(gate032.perp - 23.5) < 1 && Math.abs(gate032.lineH - 21.7) < 0.3, JSON.stringify(gate032));
-// The first blocker from the camera: 82.3 m at along ~201 m, dead on
-// the axis (perp -0.6 m) — blocks.
+assert.ok(Math.abs(gate032.along - 1038) < 3 && Math.abs(gate032.perp - 23.5) < 1 && Math.abs(gate032.lineH - 24.5) < 0.3, JSON.stringify(gate032));
+// The first blocker from the camera: 82.3 m at along ~200 m, dead on
+// the axis (perp -0.5 m) — blocks.
 const first032 = cls032(139.77828886656306, 35.6813185535065, 82.3);
 assert.equal(first032.blocks, true, 'first blocker blocks');
-assert.ok(Math.abs(first032.along - 201) < 3 && Math.abs(first032.perp + 0.6) < 1, JSON.stringify(first032));
+assert.ok(Math.abs(first032.along - 200) < 3 && Math.abs(first032.perp + 0.5) < 1, JSON.stringify(first032));
 // Mid-axis named tower: Nihonbashi Takashimaya Mitsui Building,
-// 172.9 m at along ~604 m — blocks.
+// 172.9 m at along ~603 m — blocks.
 assert.equal(cls032(139.77383372386623, 35.6813211905163, 172.9).blocks, true, 'Takashimaya Mitsui blocks');
-// Edge non-blocker: 42.1 m, above its sight line (34.7 m) but with
-// perp -32.1 m — 2.1 m outside the half-width, so it STANDS.
-const edge032 = cls032(139.77641585636667, 35.68103323223349, 42.1);
+// Edge non-blocker: 38.7 m, above its sight line (32.8 m) but with
+// perp -33.4 m — 3.4 m outside the half-width, so it STANDS.
+const edge032 = cls032(139.77151921610243, 35.681021096320784, 38.7);
 assert.equal(edge032.blocks, false, 'edge building stands');
-assert.ok(Math.abs(edge032.perp + 32.1) < 1 && edge032.lineH < 42.1, JSON.stringify(edge032));
+assert.ok(Math.abs(edge032.perp + 33.4) < 1 && edge032.lineH < 38.7, JSON.stringify(edge032));
 // Sub-line non-blocker: 6.1 m at perp +0.4 m — dead centre of the
-// corridor but below the sight line (22.1 m), so it STANDS.
+// corridor but below the sight line (25.3 m), so it STANDS.
 const sub032 = cls032(139.7692477138556, 35.68132754770754, 6.1);
 assert.equal(sub032.blocks, false, 'sub-line building stands');
-assert.ok(Math.abs(sub032.perp - 0.4) < 1 && Math.abs(sub032.lineH - 22.1) < 0.3, JSON.stringify(sub032));
+assert.ok(Math.abs(sub032.perp - 0.4) < 1 && Math.abs(sub032.lineH - 25.3) < 0.3, JSON.stringify(sub032));
 // The station itself sits AT the target (along = axisLen): never a
 // blocker, never hidden.
 assert.equal(cls032(139.76725119307451, 35.68132354731679, 18.6).blocks, false, 'the station never blocks');
