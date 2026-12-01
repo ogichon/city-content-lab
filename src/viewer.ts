@@ -258,15 +258,34 @@ async function main() {
       // AND roof-edge area all null together — the block-missing
       // class of the census) is carved out FIRST, because it also
       // satisfies step 1's raw condition (usage null) and would
-      // otherwise leave step 4 empty by construction; then (1) usage
-      // null or the explicit 不明 category, (2) storeysAboveGround
-      // null, (3) measuredHeight null. Everything else is class 0 —
-      // the recorded city, which never vanishes. Disappearance uses
-      // the proven per-feature hide path: show:false, the same switch
-      // EXP-021 growth and EXP-023 waterHide use (there is no
+      // otherwise swallow the later classes; then (1) usage null or
+      // the explicit 不明 category, (2) storeysAboveGround null,
+      // (3) measuredHeight null. Everything else is class 0 — the
+      // recorded city, which never vanishes. Steps and classes are
+      // decoupled: each recipe step names its class (`cls`), so the
+      // audit can skip a class — session 2 dropped the storeys step
+      // because the diagnosis round proved storeys missingness is
+      // perfectly nested inside class 4 (0 of 6,399 sampled
+      // buildings), leaving class 2 structurally empty. Disappearance
+      // uses the proven per-feature hide path: show:false, the same
+      // switch EXP-021 growth and EXP-023 waterHide use (there is no
       // per-feature opacity fade in this evaluator usage). A class in
       // its flag window glows amber first, so the eye registers the
       // building before it goes (the EXP-021 basemap-paradox guard).
+      // FINAL PHASE (all steps applied): survivors (class 0) get a
+      // porcelain emissive lift so the recorded city reads as LIT and
+      // the vanished holes read as dark gaps in it — CHECK 1's final
+      // state failed exactly here (black silhouettes on dark ground,
+      // holes indistinguishable from roads). Lift: 0xbfc9d9 (sRGB
+      // luma ~0.784) x 0.75 = ~0.59, inside the 0.5-0.65 target band
+      // and just over the 0.55 selective-bloom threshold; the 0.9-1.0
+      // intensity range computes to 0.71-0.78, the zone that blew
+      // pale under the night exposure stack in EXP-027, so it was
+      // deliberately not used. The lift applies ONLY in the final
+      // phase, never during the audit steps.
+      const stepClasses = recipe.performance.audit.steps.map((s) => s.cls);
+      const goneClasses = stepClasses.slice(0, auditGoneThrough);
+      const flagCls = auditStepNow > 0 ? stepClasses[auditStepNow - 1] : 0;
       const isNull = (v: unknown) => v === null || v === undefined || v === "";
       const usage = p?.["bldg:usage"];
       const storeys = p?.["bldg:storeysAboveGround"];
@@ -285,11 +304,17 @@ async function main() {
       const gmlId = p?.["gml:id"];
       const key = typeof gmlId === "string" && gmlId ? `g:${gmlId}` : finite(p?._x) && finite(p?._y) ? `c:${p?._x},${p?._y}` : null;
       if (key) auditClassSets[cls].add(key);
-      if (cls > 0 && cls <= auditGoneThrough) {
+      if (cls > 0 && goneClasses.includes(cls)) {
         return { color: new Color().setHex(0x141c2c), emissive: new Color().setHex(0x000000), emissiveIntensity: 0, metalness: 0, roughness: 1, opacity: 1, show: false };
       }
-      if (cls > 0 && cls === auditStepNow) {
+      if (cls > 0 && cls === flagCls) {
         return { color: new Color().setHex(0x141c2c), emissive: new Color().setHex(0xff9d1c), emissiveIntensity: 1.2, metalness: 0, roughness: 1, opacity: 1, show: true };
+      }
+      if (cls === 0 && auditGoneThrough >= stepClasses.length) {
+        // Final phase only: the recorded city, lit porcelain. The
+        // holes are the show:false buildings above — dark gaps in
+        // this lit field.
+        return { color: new Color().setHex(0x141c2c), emissive: new Color().setHex(0xbfc9d9), emissiveIntensity: 0.75, metalness: 0, roughness: 1, opacity: 1, show: true };
       }
       return { color: new Color().setHex(0x141c2c), emissive: new Color().setHex(0x000000), emissiveIntensity: 0, metalness: 0, roughness: 1, opacity: 1, show: true };
     }
@@ -456,7 +481,7 @@ async function main() {
       // ticks — the heartbeat that provably runs.
       if (!stageStarted && probeSecs >= 5) beginStage();
       const el = document.getElementById("stage-probe");
-      if (el) el.textContent = `probe ${probeSecs}s f${probeState.frames} ${stageStarted ? "run" : "wait"} · ${probeState.text}${(stageState as any).waterLevel !== undefined ? ` · w${((stageState as any).waterLevel as number).toFixed(1)}` : ""}${(stageState as any).bandHeight !== undefined ? ` · band${Math.round((stageState as any).bandHeight as number)}m` : ""}${(stageState as any).frontRadius !== undefined ? ` · front${Math.round((stageState as any).frontRadius as number)}m${(stageState as any).frontPlace ? ` ${(stageState as any).frontPlace}` : ""}` : ""}${(stageState as any).auditLabel !== undefined ? ` · audit ${(stageState as any).auditLabel} · 消去 用途${(stageState as any).auditVanishedCounts?.[1] ?? 0} 階数${(stageState as any).auditVanishedCounts?.[2] ?? 0} 高さ${(stageState as any).auditVanishedCounts?.[3] ?? 0} 詳細${(stageState as any).auditVanishedCounts?.[4] ?? 0}` : ""}`;
+      if (el) el.textContent = `probe ${probeSecs}s f${probeState.frames} ${stageStarted ? "run" : "wait"} · ${probeState.text}${(stageState as any).waterLevel !== undefined ? ` · w${((stageState as any).waterLevel as number).toFixed(1)}` : ""}${(stageState as any).bandHeight !== undefined ? ` · band${Math.round((stageState as any).bandHeight as number)}m` : ""}${(stageState as any).frontRadius !== undefined ? ` · front${Math.round((stageState as any).frontRadius as number)}m${(stageState as any).frontPlace ? ` ${(stageState as any).frontPlace}` : ""}` : ""}${(stageState as any).auditLabel !== undefined ? ` · audit ${(stageState as any).auditLabel} · 消去 用途${(stageState as any).auditVanishedCounts?.[1] ?? 0} 高さ${(stageState as any).auditVanishedCounts?.[3] ?? 0} 詳細${(stageState as any).auditVanishedCounts?.[4] ?? 0}` : ""}`;
     }, 1000);
   }
   beginStage = () => {
@@ -517,8 +542,13 @@ async function main() {
         (stageState as any).auditLabel = frame.auditLabel;
         refresh();
         (stageState as any).auditCounts = auditClassSets.map((s) => s.size);
-        (stageState as any).auditVanishedCounts = auditClassSets.map((s, k) => (k >= 1 && k <= auditGoneThrough ? s.size : 0));
-        (stageState as any).auditVanished = auditClassSets.reduce((sum, s, k) => sum + (k >= 1 && k <= auditGoneThrough ? s.size : 0), 0);
+        // Vanished counts publish per CLASS, gated on the classes the
+        // applied steps actually name (step.cls) — not on class index
+        // vs step count, which would never publish class 4 now that
+        // the audit has 3 steps for classes 1/3/4.
+        const goneClsSet = new Set(recipe.performance!.audit!.steps.slice(0, auditGoneThrough).map((s) => s.cls));
+        (stageState as any).auditVanishedCounts = auditClassSets.map((s, k) => (goneClsSet.has(k) ? s.size : 0));
+        (stageState as any).auditVanished = auditClassSets.reduce((sum, s, k) => sum + (goneClsSet.has(k) ? s.size : 0), 0);
       }
       if (!frame.playing) stop();
     };

@@ -163,10 +163,15 @@ export interface Recipe {
     // incomplete are flagged (amber) and then removed, in audit order.
     // steps are ordered; from/hide are ratios of the whole loop —
     // a step's class flashes from `from` and is gone from `hide` on,
-    // and stays gone for the rest of the loop. Class assignment itself
-    // lives in viewer.ts (it needs the feature attributes). Existing
+    // and stays gone for the rest of the loop. Each step names the
+    // viewer.ts class it applies via `cls`: step order and class
+    // numbering are decoupled (classes keep the census numbering of
+    // EXP-029.md — 1 usage, 2 storeys, 3 height, 4 no detail record —
+    // and a class with no step, like the structurally empty class 2,
+    // simply never flags or vanishes). Class assignment itself lives
+    // in viewer.ts (it needs the feature attributes). Existing
     // recipes never set this, so their behaviour is unchanged.
-    audit?: { steps: Array<{ label: string; from: number; hide: number }> };
+    audit?: { steps: Array<{ label: string; from: number; hide: number; cls: number }> };
   };
   seed: number;
   codeVersion: string;
@@ -271,15 +276,25 @@ export const RECIPES: Recipe[] = [
   // EXP-029.md). One rule: only buildings whose record is missing
   // disappear. Night over Chuo (Ginza -> Tsukiji), where the attribute
   // census (2026-12-01, actual viewer tilesets) found the block-missing
-  // cluster — buildings with no BuildingDetail record at all. The audit
-  // walks the loop in four steps (ratios of the 24 s loop): usage
-  // unknown/unrecorded (flash 0.08-0.20), storeys unrecorded
-  // (0.28-0.40), height unrecorded (0.48-0.60), no detail record at all
-  // (0.68-0.80); from 0.80 the recorded city holds alone. Each step's
-  // class flashes amber, then hides via the proven per-feature
-  // show:false path (EXP-021 growth / EXP-023 waterHide) and stays
-  // gone. Clouds off: no light that is not the audit's.
-  { id: "exp029-vanishing", experiment: "EXP-029", title: "消える棟（試作）/ データが欠けたものだけが消える", place: "tokyo", time: "night", mode: "standard", cameraOverride: { lng: 139.7705, lat: 35.6745, distance: 1500, heading: 305, pitch: -47 }, performance: { loop: true, clouds: "off", audit: { steps: [{ label: "用途が不明・記録なし", from: 0.08, hide: 0.20 }, { label: "階数が記録なし", from: 0.28, hide: 0.40 }, { label: "高さが記録なし", from: 0.48, hide: 0.60 }, { label: "詳細記録が丸ごとない", from: 0.68, hide: 0.80 }] }, shots: [{ camera: { lng: 139.7725, lat: 35.6715, distance: 1250, heading: 322, pitch: -44 }, durationSec: 8, ease: "inout" }, { camera: { lng: 139.7690, lat: 35.6760, distance: 1700, heading: 288, pitch: -50 }, durationSec: 8, ease: "inout" }, { camera: { lng: 139.7705, lat: 35.6745, distance: 1500, heading: 305, pitch: -47 }, durationSec: 8, ease: "out" }] }, seed: 42, codeVersion: CODE_VERSION },
+  // cluster — buildings with no BuildingDetail record at all.
+  // Session-2 adjustment (see EXP-029.md): the audit walks THREE steps
+  // (ratios of the 24 s loop), rebuilt to the true class distribution
+  // measured in the diagnosis round — usage unknown/unrecorded
+  // (cls 1, flash 0.08-0.18), height unrecorded (cls 3, 0.24-0.34),
+  // no detail record at all (cls 4, 0.42-0.62; ~85% of all vanishing,
+  // so its amber flag runs 4.8 s, twice the other steps'). The storeys
+  // step was removed: storeys missingness is perfectly nested inside
+  // the no-detail class (0 of 6,399 sampled buildings), so the step
+  // was structurally empty. From 0.62 the recorded city holds alone
+  // and the survivors get a porcelain emissive lift (viewer.ts) so the
+  // vanished holes read as dark gaps in a lit city. Each step's class
+  // flashes amber, then hides via the proven per-feature show:false
+  // path (EXP-021 growth / EXP-023 waterHide) and stays gone. Framing
+  // widened and shifted ~360 m SE so both the Tsukiji side and the
+  // Chiyoda edge (the denser no-detail field, 25.4%) stay in frame at
+  // every shot (footprint-verified under a conservative 45° vertical
+  // FOV; see EXP-029.md). Clouds off: no light that is not the audit's.
+  { id: "exp029-vanishing", experiment: "EXP-029", title: "消える棟（試作）/ データが欠けたものだけが消える", place: "tokyo", time: "night", mode: "standard", cameraOverride: { lng: 139.7728, lat: 35.6718, distance: 1900, heading: 315, pitch: -48 }, performance: { loop: true, clouds: "off", audit: { steps: [{ label: "用途が不明・記録なし", cls: 1, from: 0.08, hide: 0.18 }, { label: "高さが記録なし", cls: 3, from: 0.24, hide: 0.34 }, { label: "詳細記録が丸ごとない", cls: 4, from: 0.42, hide: 0.62 }] }, shots: [{ camera: { lng: 139.7738, lat: 35.6708, distance: 1700, heading: 306, pitch: -46 }, durationSec: 8, ease: "inout" }, { camera: { lng: 139.7718, lat: 35.6730, distance: 2100, heading: 324, pitch: -50 }, durationSec: 8, ease: "inout" }, { camera: { lng: 139.7728, lat: 35.6718, distance: 1900, heading: 315, pitch: -48 }, durationSec: 8, ease: "out" }] }, seed: 42, codeVersion: CODE_VERSION },
   { id: "exp021-breath-core", experiment: "EXP-021", title: "BREATHING CITY（試作）/ 街は自分の時間で呼吸する", place: "tokyo", time: "sunset", mode: "growth", growthOrder: "center-out", cameraOverride: { lng: 139.7585, lat: 35.6858, distance: 2100, heading: 320, pitch: -52 }, performance: { loop: true, progressCurve: "tide", shots: [{ camera: { lng: 139.7585, lat: 35.6858, distance: 2100, heading: 320, pitch: -52 }, durationSec: 24, ease: "inout" }, { camera: { lng: 139.7585, lat: 35.6858, distance: 1300, heading: 285, pitch: -38 }, durationSec: 24, ease: "inout" }] }, seed: 42, codeVersion: CODE_VERSION },
   { id: "exp021-breath-nocloud", experiment: "EXP-021", title: "BREATHING CITY（雲なし診断）/ 街は自分の時間で呼吸する", place: "tokyo", time: "sunset", mode: "growth", growthOrder: "center-out", cameraOverride: { lng: 139.7585, lat: 35.6858, distance: 2100, heading: 320, pitch: -52 }, performance: { loop: true, progressCurve: "tide", clouds: "off", shots: [{ camera: { lng: 139.7585, lat: 35.6858, distance: 2100, heading: 320, pitch: -52 }, durationSec: 24, ease: "inout" }, { camera: { lng: 139.7585, lat: 35.6858, distance: 1300, heading: 285, pitch: -38 }, durationSec: 24, ease: "inout" }] }, seed: 42, codeVersion: CODE_VERSION },
   { id: "exp003-porcelain", experiment: "EXP-003", title: "MATERIAL TOKYO / 陶器", place: "tokyo", time: "sunset", mode: "material", group: "controlled", material: "porcelain", seed: 1, codeVersion: CODE_VERSION },
