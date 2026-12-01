@@ -68,7 +68,7 @@ const stageCode = stripTypeScriptTypes(read('src/stage.ts')).replace(/^import .*
 const recipeCode = stripTypeScriptTypes(recipes).replaceAll('export ', '');
 const timeline = vm.runInNewContext(recipeCode + '\n' + stageCode + '\n({stageFrame, RECIPES, PLACES});');
 const performances = timeline.RECIPES.filter(r => r.performance);
-assert.equal(performances.length, 30);
+assert.equal(performances.length, 31);
 for (const recipe of performances.filter(r => r.performance.progressCurve !== 'tide' && !r.performance.water)) {
   assert.equal(recipe.performance.shots.length, 3);
   const total = recipe.performance.shots.reduce((n, shot) => {
@@ -1168,3 +1168,93 @@ assert.ok(viewer.includes('vclassPopSet'), 'viewer counts the fixed population t
 assert.ok(viewer.includes('明るさ ＝ 体積の級'), 'caption names the volume-class reading');
 assert.ok(viewer.includes('明るさ ＝ 高さの級'), 'caption names the height-class reading');
 console.log('PASS: EXP-041 volume classes (percentile thresholds pinned, anchor classes = the census re-sort, hard clock + flash predicate pinned, controls untouched)');
+
+// EXP-042 contract: the combination is opt-in and composes the
+// two proven pure functions — stageFrame publishes EXP-035's
+// ground point (cameraGroundPoint, the same centre the radius
+// gate uses) and EXP-036's phase state (usagePhaseAt) side by
+// side; the viewer conjoins them per feature via withinRadius.
+// The grammar (shown set, order, station placement) was measured
+// on the real path first (EXP-042.md): the disc x usage matrix
+// over the EXP-035 loop, census 28,174 buildings — every phase
+// has substance in its own window (min 32 in-disc, the transport
+// phase, anchored by Tokyo Station itself).
+const tl042 = vm.runInNewContext(recipeCode + '\n' + stageCode + '\n({stageFrame, withinRadius});');
+const exp042 = performances.find(r => r.id === 'exp042-radius-usage');
+assert.ok(exp042, 'exp042-radius-usage performance exists');
+assert.deepEqual(JSON.parse(JSON.stringify(exp042.performance.radiusUsage)), { radiusM: 800, categories: ["店舗等併用住宅", "業務施設", "共同住宅", "運輸倉庫施設", "商業施設", "住宅"], phaseSec: 4, flashSec: 0.45 });
+assert.equal(exp042.performance.clouds, 'off');
+assert.equal(exp042.time, 'night');
+// The combination is its own flag: exp042 sets neither parent
+// flag, and neither parent recipe sets radiusUsage.
+assert.equal(exp042.performance.radius, undefined, 'exp042 does not set EXP-035\'s radius flag');
+assert.equal(exp042.performance.usage, undefined, 'exp042 does not set EXP-036\'s usage flag');
+assert.equal(exp035.performance.radiusUsage, undefined, 'exp035 does not set the combined flag');
+assert.equal(exp036.performance.radiusUsage, undefined, 'exp036 does not set the combined flag');
+// Framing is EXP-035's verbatim (cameraOverride + shot cameras +
+// durations deep-equal) — the combination is compared under
+// identical conditions.
+assert.deepEqual(JSON.parse(JSON.stringify(exp042.cameraOverride)), JSON.parse(JSON.stringify(exp035.cameraOverride)), 'framing = EXP-035 verbatim (cameraOverride)');
+assert.deepEqual(JSON.parse(JSON.stringify(exp042.performance.shots)), JSON.parse(JSON.stringify(exp035.performance.shots)), 'framing = EXP-035 verbatim (shots)');
+// The published centre is the same point EXP-035's gate uses at
+// the same instant (one interpolation source, never re-derived).
+for (const t of [0, 5, 10, 14, 20]) {
+  assert.deepEqual(JSON.parse(JSON.stringify(tl042.stageFrame(exp042, t).ruCenter)), JSON.parse(JSON.stringify(tl035.stageFrame(exp035, t).radiusCenter)), `ruCenter = radius centre at t=${t}`);
+}
+// Phase clock: the six categories tile the 24 s loop in the
+// measured order and wrap at 24 s.
+const cats042 = ["店舗等併用住宅", "業務施設", "共同住宅", "運輸倉庫施設", "商業施設", "住宅"];
+for (let k = 0; k < 6; k++) {
+  const f = tl042.stageFrame(exp042, k * 4 + 2);
+  assert.equal(f.ruCategory, cats042[k], `phase ${k} category`);
+  assert.equal(f.ruIndex, k, `phase ${k} index`);
+  assert.ok(Math.abs(f.ruPhaseElapsed - 2) < 1e-9, `phase ${k} clock`);
+  assert.ok(Math.abs(f.ruElapsed - (k * 4 + 2)) < 1e-9, 'ruElapsed is the loop clock');
+}
+assert.equal(tl042.stageFrame(exp042, 24).ruCategory, cats042[0], 'loop wraps to phase 0');
+assert.equal(tl042.stageFrame(exp042, 24).ruIndex, 0);
+// Conjunction anchors (REAL features from the census in
+// EXP-042.md): lit(t, feature) = inside the disc at t AND the
+// feature's usage is the active category at t.
+const lit042 = (t, lng, lat, usage) => { const f = tl042.stageFrame(exp042, t); return f.ruCategory === usage && tl042.withinRadius(f.ruCenter.lng, f.ruCenter.lat, lng, lat, 800); };
+// Each shown category has a real building that lights in its own
+// phase (measured distances from the phase-midpoint centres are
+// 14-62 m — these stand at the disc's heart, not its rim).
+assert.equal(lit042(2, 139.77821548278314, 35.67026758262005, '店舗等併用住宅'), true, 'shop-res anchor lights in phase 0 (bldg_9709a7f4)');
+assert.equal(lit042(6, 139.77504671193316, 35.674014589235384, '業務施設'), true, 'office anchor lights in phase 1 (bldg_6ce61b98)');
+assert.equal(lit042(10, 139.7738748383506, 35.67588935203392, '共同住宅'), true, 'apartment anchor lights in phase 2 (bldg_0798989a)');
+assert.equal(lit042(18, 139.76902691094244, 35.68153644845603, '商業施設'), true, 'commerce anchor lights in phase 4 (Gran Tokyo North Tower, bldg_b5b4d7d4)');
+assert.equal(lit042(22, 139.77770452773134, 35.67154099254675, '住宅'), true, 'house anchor lights in phase 5 (bldg_d1be3e18)');
+// The station event: Tokyo Station (bldg_ee9399f7, usage
+// 運輸倉庫施設) is inside the disc from t=10 to t~20 but lights
+// ONLY in the transport phase [12,16) — the conjunction, not
+// either gate alone.
+assert.equal(lit042(10, 139.76725119307451, 35.68132354731679, '運輸倉庫施設'), false, 'station inside at t=10 but the category is 共同住宅 — dark');
+assert.equal(lit042(14, 139.76725119307451, 35.68132354731679, '運輸倉庫施設'), true, 'station lights at t=14 (inside, 210.7 m from the centre, category active)');
+assert.equal(lit042(2, 139.76725119307451, 35.68132354731679, '運輸倉庫施設'), false, 'station outside the disc at t=2 — dark');
+assert.equal(lit042(22, 139.76725119307451, 35.68132354731679, '運輸倉庫施設'), false, 'station outside the disc at t=22 — dark');
+// Inside but never lit: the 235.2 m tower (usage null) stands
+// inside the disc at t=14 and stays dark; an omitted category
+// (文教厚生施設) inside at t=14 stays dark too.
+assert.equal(lit042(14, 139.7690955618694, 35.67906639075454, null), false, 'the 235.2 m tower (usage null) never lights');
+assert.equal(lit042(14, 139.77217910008255, 35.682425038158755, '文教厚生施設'), false, 'omitted category inside the disc never lights');
+// Cross-phase darkness: the phase-0 anchor is inside again at
+// t=22, but its category is not the active one — dark.
+assert.equal(lit042(22, 139.77821548278314, 35.67026758262005, '店舗等併用住宅'), false, 'shop-res anchor inside at t=22 but the category is 住宅 — dark');
+// Control recipes never expose combined state, and exp042 does
+// not publish either parent's state.
+assert.equal(tl042.stageFrame(exp035, 5).ruCategory, undefined, 'exp035 exposes no combined state');
+assert.equal(tl042.stageFrame(exp036, 5).ruCategory, undefined, 'exp036 exposes no combined state');
+assert.equal(tl042.stageFrame(exp031r, 5).ruCenter, undefined, 'control recipe exposes no combined centre');
+assert.equal(tl042.stageFrame(exp042, 5).radiusCenter, undefined, 'exp042 does not publish EXP-035 state');
+assert.equal(tl042.stageFrame(exp042, 5).usageCategory, undefined, 'exp042 does not publish EXP-036 state');
+// Viewer wiring: the conjunction via the shared withinRadius,
+// the entered-map (becoming lit for either reason flashes), the
+// current-state lit set, and the captions (the rule; the final
+// phase names the omission).
+assert.ok(viewer.includes('ruLitSet'), 'viewer counts combined lit features truthfully');
+assert.ok(viewer.includes('ruEnteredMap'), 'viewer tracks becoming-lit for the flash');
+assert.ok(viewer.includes('withinRadius(ruCenterNow.lng'), 'viewer applies the shared radius gate to the published centre');
+assert.ok(viewer.includes('の中で光るのは'), 'caption names the rule (radius + active usage + count)');
+assert.ok(viewer.includes('円の外と、残り6用途と、用途の記録がない棟は光らない'), 'final caption names the omission');
+console.log('PASS: EXP-042 radius x usage combination (measured grammar pinned, conjunction anchors = the census, station event pinned, controls untouched)');

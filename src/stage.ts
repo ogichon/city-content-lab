@@ -570,6 +570,33 @@ export function stageFrame(recipe: Recipe, elapsedSec: number) {
         usageElapsed = phase.phaseElapsed;
         usageCategory = performance.usage.categories[phase.index];
       }
+      // EXP-042: the combination of the two gates above. The
+      // composition is literal — no new clock and no new centre:
+      // ruCenter is EXP-035's ground point derived from the same
+      // interpolated camera (cameraGroundPoint), ruElapsed is the
+      // loop elapsed (the viewer's per-feature entry/flash clock,
+      // the radius pattern), and ruIndex / ruPhaseElapsed /
+      // ruCategory are EXP-036's phase state from the same
+      // usagePhaseAt. The conjunction itself (inside AND of the
+      // active category) is applied per feature in viewer.ts via
+      // withinRadius. Recipes without performance.radiusUsage get
+      // undefined for all five and the viewer never touches the
+      // combined state; EXP-035/036 recipes are unaffected (their
+      // own fields stay as they were).
+      let ruCenter: { lng: number; lat: number } | undefined;
+      let ruElapsed: number | undefined;
+      let ruIndex: number | undefined;
+      let ruPhaseElapsed: number | undefined;
+      let ruCategory: string | undefined;
+      if (performance.radiusUsage) {
+        const ground = cameraGroundPoint(camera);
+        ruCenter = { lng: ground.lng, lat: ground.lat };
+        ruElapsed = elapsed;
+        const phase = usagePhaseAt(elapsed, performance.radiusUsage.categories.length, performance.radiusUsage.phaseSec);
+        ruIndex = phase.index;
+        ruPhaseElapsed = phase.phaseElapsed;
+        ruCategory = performance.radiusUsage.categories[phase.index];
+      }
       // EXP-037: the descending threshold. skylinePhaseAt (above)
       // is the single pure step function: skylineIndex is the
       // current step's position in the recipe's threshold list,
@@ -663,7 +690,7 @@ export function stageFrame(recipe: Recipe, elapsedSec: number) {
       // extra orbit (+1.2 deg/s) and distance breathing compounded with the
       // shot interpolation and pushed the camera into the lifted slab field,
       // so they are no longer applied during performances.
-      return { camera, shotIndex: i, progress: performance.progressCurve === "tide" ? 0.5 - 0.5 * Math.cos(2 * Math.PI * (elapsed / total)) : elapsed / total, waterLevel: performance.water ? waterLevelAt(performance.water, elapsed / total) : 0, sunDate, bandHeight, frontRadius, frontPlace, auditStep, auditGoneThrough, auditLabel, lookIndex, lookBlend, lookLabel, dropElapsed, dropCycle, corridorPhase, corridorProgress, recordElapsed, recordCycle, floorsElapsed, floorsCycle, floorsAxis, radiusCenter, radiusElapsed, usageIndex, usageElapsed, usageCategory, skylineIndex, skylineElapsed, skylineThreshold, volumeCycle, volumeWeight, volumeLabel, volumeClassCycle, volumeClassElapsed, volumeClassLabel, ridgeExtrude, ridgePhase, calendarIndex, calendarElapsed, playing: !finished };
+      return { camera, shotIndex: i, progress: performance.progressCurve === "tide" ? 0.5 - 0.5 * Math.cos(2 * Math.PI * (elapsed / total)) : elapsed / total, waterLevel: performance.water ? waterLevelAt(performance.water, elapsed / total) : 0, sunDate, bandHeight, frontRadius, frontPlace, auditStep, auditGoneThrough, auditLabel, lookIndex, lookBlend, lookLabel, dropElapsed, dropCycle, corridorPhase, corridorProgress, recordElapsed, recordCycle, floorsElapsed, floorsCycle, floorsAxis, radiusCenter, radiusElapsed, usageIndex, usageElapsed, usageCategory, ruCenter, ruElapsed, ruIndex, ruPhaseElapsed, ruCategory, skylineIndex, skylineElapsed, skylineThreshold, volumeCycle, volumeWeight, volumeLabel, volumeClassCycle, volumeClassElapsed, volumeClassLabel, ridgeExtrude, ridgePhase, calendarIndex, calendarElapsed, playing: !finished };
     }
     remaining -= shot.durationSec;
     from = to;

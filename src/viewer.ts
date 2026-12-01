@@ -146,6 +146,36 @@ async function main() {
   let usageCategoryNow: string | undefined;
   const usageLitSet = new Set<string>();
   let usageCaptionShown = "";
+  // EXP-042: combined radius x usage state. ruCenterNow is the
+  // stage camera's ground point, ruCategoryNow the moment's one
+  // active usage category and ruPhaseElapsedNow the seconds
+  // since its phase began, all published by the stage tick from
+  // stage.ts's pure functions (cameraGroundPoint / usagePhaseAt
+  // via stageFrame); ruElapsedNow is the loop-relative elapsed
+  // (the entry clock). All undefined / -1 means no combined frame
+  // is running, so the conjunction is empty and everything is
+  // dark. ruLitSet counts DISTINCT features lit in the CURRENT
+  // tick (the EXP-035 radius pattern — the tick clears it before
+  // every refresh, because the disc moves: it is a current-state
+  // count, not a per-phase accumulation). ruEnteredMap remembers,
+  // per feature (gml id, else centroid — the EXP-029 key
+  // pattern), the loop elapsed at which it last BECAME lit —
+  // whether by entering the disc or by the phase turning to its
+  // usage while it stood inside — so the style can flash it for
+  // flashSec after becoming lit; leaving the lit set for either
+  // reason deletes the stamp. A stamp from a previous loop reads
+  // as long-settled after the wrap (elapsed - enteredAt < 0).
+  // ruIndexNow tracks the phase for the caption.
+  // ruCaptionShown tracks the caption text so the tick only
+  // rewrites the DOM when the composed readout actually changes.
+  let ruElapsedNow = -1;
+  let ruCenterNow: { lng: number; lat: number } | undefined;
+  let ruIndexNow = -1;
+  let ruPhaseElapsedNow = -1;
+  let ruCategoryNow: string | undefined;
+  const ruLitSet = new Set<string>();
+  const ruEnteredMap = new Map<string, number>();
+  let ruCaptionShown = "";
   // EXP-037: skyline state. skylineThresholdNow is the current
   // step's height threshold (metres) and skylineElapsedNow the
   // seconds since the step began (the flash clock for newly
@@ -820,6 +850,64 @@ async function main() {
       }
       return { color: new Color().setHex(0x141c2c), emissive: new Color().setHex(0xffa64d), emissiveIntensity: 0.7, metalness: 0, roughness: 1, opacity: 1, show: true };
     }
+    if (recipe.performance?.radiusUsage) {
+      // EXP-042: the combination. One rule — inside the camera's
+      // radius, only the usage of the moment is lit. A feature is
+      // lit iff BOTH proven gates pass: its real centroid is
+      // within radiusM of the stage camera's ground point
+      // (stage.ts's withinRadius against the published
+      // ruCenterNow — the EXP-035 gate, the centre never
+      // re-interpolated here) AND its real bldg:usage IS the
+      // active category (ruCategoryNow, stage.ts's usagePhaseAt
+      // via stageFrame — the EXP-036 gate). Everything failing
+      // either gate is the dark base mass (0x141c2c): the active
+      // category outside the disc, other categories inside it,
+      // categories the recipe omits, the explicit 不明, and
+      // buildings with no usage record at all (including the
+      // district's tallest tower, 235.2 m, usage null — it stands
+      // inside the disc mid-loop and stays dark).
+      // Becoming lit — for either reason — is one transition in
+      // ruEnteredMap (the EXP-035 entry pattern, its predicate
+      // widened to the conjunction): a lit feature with no stamp
+      // is stamped with the current loop elapsed and flashes for
+      // flashSec (0xdde3ff x 1.8, the EXP-028/031 values), then
+      // settles warm (0xffa64d x 0.7); leaving the lit set for
+      // either reason (the disc moved off, the phase turned away)
+      // deletes the stamp and returns the building to the dark
+      // mass at once — no overlap, no residue. A stamp from a
+      // previous loop makes elapsed - enteredAt negative after
+      // the wrap, which reads as settled. Buildings without a
+      // centroid are never inside (withinRadius is false) and
+      // stay dark.
+      // Truthful counting: a feature registers in ruLitSet while
+      // it evaluates lit; the tick clears the set before every
+      // refresh, so the published count is the number of distinct
+      // features lit in the current tick (the EXP-035
+      // current-state pattern — the disc moves, so a per-phase
+      // accumulation would overstate).
+      const ru = recipe.performance.radiusUsage;
+      const dark = { color: new Color().setHex(0x141c2c), emissive: new Color().setHex(0x000000), emissiveIntensity: 0, metalness: 0, roughness: 1, opacity: 1, show: true };
+      const x = p?._x, y = p?._y;
+      const lit = ruCenterNow !== undefined && ruCategoryNow !== undefined
+        && p?.["bldg:usage"] === ruCategoryNow
+        && withinRadius(ruCenterNow.lng, ruCenterNow.lat, x, y, ru.radiusM);
+      const gmlId = p?.["gml:id"];
+      const key = typeof gmlId === "string" && gmlId ? `g:${gmlId}` : finite(x) && finite(y) ? `c:${x},${y}` : null;
+      if (!lit) {
+        if (key) ruEnteredMap.delete(key);
+        return dark;
+      }
+      if (key) {
+        ruLitSet.add(key);
+        if (!ruEnteredMap.has(key)) ruEnteredMap.set(key, ruElapsedNow);
+      }
+      const enteredAt = key ? ruEnteredMap.get(key)! : ruElapsedNow;
+      const sinceEntry = ruElapsedNow - enteredAt;
+      if (sinceEntry >= 0 && sinceEntry <= ru.flashSec) {
+        return { color: new Color().setHex(0x141c2c), emissive: new Color().setHex(0xdde3ff), emissiveIntensity: 1.8, metalness: 0, roughness: 1, opacity: 1, show: true };
+      }
+      return { color: new Color().setHex(0x141c2c), emissive: new Color().setHex(0xffa64d), emissiveIntensity: 0.7, metalness: 0, roughness: 1, opacity: 1, show: true };
+    }
     if (recipe.performance?.skyline) {
       // EXP-037: the skyline in the void. One rule — only
       // buildings above the height threshold glow, and the
@@ -1261,7 +1349,7 @@ async function main() {
   let probeSecs = 0;
   const renderProbeText = () => {
     const el = document.getElementById("stage-probe");
-    if (el) el.textContent = `probe ${probeSecs}s f${probeState.frames} ${stageStarted ? "run" : "wait"} · ${probeState.text}${(stageState as any).waterLevel !== undefined ? ` · w${((stageState as any).waterLevel as number).toFixed(1)}` : ""}${(stageState as any).bandHeight !== undefined ? ` · band${Math.round((stageState as any).bandHeight as number)}m` : ""}${(stageState as any).frontRadius !== undefined ? ` · front${Math.round((stageState as any).frontRadius as number)}m${(stageState as any).frontPlace ? ` ${(stageState as any).frontPlace}` : ""}` : ""}${(stageState as any).auditLabel !== undefined ? ` · audit ${(stageState as any).auditLabel} · 消去 用途${(stageState as any).auditVanishedCounts?.[1] ?? 0} 高さ${(stageState as any).auditVanishedCounts?.[3] ?? 0} 詳細${(stageState as any).auditVanishedCounts?.[4] ?? 0}` : ""}${(stageState as any).lookLabel !== undefined ? ` · look ${(stageState as any).lookLabel}` : ""}${(stageState as any).dropElapsed !== undefined ? ` · drop ${((stageState as any).dropElapsed as number).toFixed(1)}s landed ${(stageState as any).dropLanded ?? 0}` : ""}${(stageState as any).corridorPhase !== undefined ? ` · corridor p${(stageState as any).corridorPhase} blockers ${(stageState as any).corridorBlockers ?? 0} hidden ${(stageState as any).corridorHidden ?? 0}` : ""}${(stageState as any).recordElapsed !== undefined ? ` · record ${((stageState as any).recordElapsed as number).toFixed(1)}s 完全${(stageState as any).recordCounts?.[0] ?? 0} 部分${(stageState as any).recordCounts?.[1] ?? 0} 詳細なし${(stageState as any).recordCounts?.[2] ?? 0}` : ""}${(stageState as any).floorsElapsed !== undefined ? ` · floors ${(stageState as any).floorsAxis ?? ""} ${((stageState as any).floorsElapsed as number).toFixed(1)}s lit ${(stageState as any).floorsLit ?? 0}` : ""}${(stageState as any).radiusElapsed !== undefined ? ` · radius ${((stageState as any).radiusElapsed as number).toFixed(1)}s lit ${(stageState as any).radiusLit ?? 0}` : ""}${(stageState as any).usageCategory !== undefined ? ` · usage ${(stageState as any).usageCategory} ${((stageState as any).usageElapsed as number).toFixed(1)}s lit ${(stageState as any).usageLit ?? 0}` : ""}${(stageState as any).skylineThreshold !== undefined ? ` · skyline ${Math.round((stageState as any).skylineThreshold as number)}m lit ${(stageState as any).skylineLit ?? 0}` : ""}${(stageState as any).volumeLabel !== undefined ? ` · volume ${(stageState as any).volumeLabel} w${((stageState as any).volumeWeight as number).toFixed(2)} pop ${(stageState as any).volumePop ?? 0}` : ""}${(stageState as any).volumeClassLabel !== undefined ? ` · vclass ${(stageState as any).volumeClassLabel} pop ${(stageState as any).vclassPop ?? 0}` : ""}${(stageState as any).calendarKind !== undefined ? ` · calendar ${(stageState as any).calendarDate} ${(stageState as any).calendarKind} lit ${(stageState as any).calendarLit ?? 0}` : ""}`;
+    if (el) el.textContent = `probe ${probeSecs}s f${probeState.frames} ${stageStarted ? "run" : "wait"} · ${probeState.text}${(stageState as any).waterLevel !== undefined ? ` · w${((stageState as any).waterLevel as number).toFixed(1)}` : ""}${(stageState as any).bandHeight !== undefined ? ` · band${Math.round((stageState as any).bandHeight as number)}m` : ""}${(stageState as any).frontRadius !== undefined ? ` · front${Math.round((stageState as any).frontRadius as number)}m${(stageState as any).frontPlace ? ` ${(stageState as any).frontPlace}` : ""}` : ""}${(stageState as any).auditLabel !== undefined ? ` · audit ${(stageState as any).auditLabel} · 消去 用途${(stageState as any).auditVanishedCounts?.[1] ?? 0} 高さ${(stageState as any).auditVanishedCounts?.[3] ?? 0} 詳細${(stageState as any).auditVanishedCounts?.[4] ?? 0}` : ""}${(stageState as any).lookLabel !== undefined ? ` · look ${(stageState as any).lookLabel}` : ""}${(stageState as any).dropElapsed !== undefined ? ` · drop ${((stageState as any).dropElapsed as number).toFixed(1)}s landed ${(stageState as any).dropLanded ?? 0}` : ""}${(stageState as any).corridorPhase !== undefined ? ` · corridor p${(stageState as any).corridorPhase} blockers ${(stageState as any).corridorBlockers ?? 0} hidden ${(stageState as any).corridorHidden ?? 0}` : ""}${(stageState as any).recordElapsed !== undefined ? ` · record ${((stageState as any).recordElapsed as number).toFixed(1)}s 完全${(stageState as any).recordCounts?.[0] ?? 0} 部分${(stageState as any).recordCounts?.[1] ?? 0} 詳細なし${(stageState as any).recordCounts?.[2] ?? 0}` : ""}${(stageState as any).floorsElapsed !== undefined ? ` · floors ${(stageState as any).floorsAxis ?? ""} ${((stageState as any).floorsElapsed as number).toFixed(1)}s lit ${(stageState as any).floorsLit ?? 0}` : ""}${(stageState as any).radiusElapsed !== undefined ? ` · radius ${((stageState as any).radiusElapsed as number).toFixed(1)}s lit ${(stageState as any).radiusLit ?? 0}` : ""}${(stageState as any).usageCategory !== undefined ? ` · usage ${(stageState as any).usageCategory} ${((stageState as any).usageElapsed as number).toFixed(1)}s lit ${(stageState as any).usageLit ?? 0}` : ""}${(stageState as any).ruCategory !== undefined ? ` · ru ${(stageState as any).ruCategory} ${((stageState as any).ruPhaseElapsed as number).toFixed(1)}s lit ${(stageState as any).ruLit ?? 0}` : ""}${(stageState as any).skylineThreshold !== undefined ? ` · skyline ${Math.round((stageState as any).skylineThreshold as number)}m lit ${(stageState as any).skylineLit ?? 0}` : ""}${(stageState as any).volumeLabel !== undefined ? ` · volume ${(stageState as any).volumeLabel} w${((stageState as any).volumeWeight as number).toFixed(2)} pop ${(stageState as any).volumePop ?? 0}` : ""}${(stageState as any).volumeClassLabel !== undefined ? ` · vclass ${(stageState as any).volumeClassLabel} pop ${(stageState as any).vclassPop ?? 0}` : ""}${(stageState as any).calendarKind !== undefined ? ` · calendar ${(stageState as any).calendarDate} ${(stageState as any).calendarKind} lit ${(stageState as any).calendarLit ?? 0}` : ""}`;
   };
   if (stage) {
     try { (view as any).on("postRender", probeHandler); } catch (error) { probeState.text = `on-err ${(error as any)?.name ?? "unknown"}`; }
@@ -1531,6 +1619,46 @@ async function main() {
           renderProbeText();
         }
       }
+      if (frame.ruCategory !== undefined) {
+        // EXP-042: same per-frame pattern as radius/usage — publish
+        // the combined state, re-evaluate feature styles against
+        // it, then publish the count the style evaluations
+        // actually produced. ruLitSet is cleared BEFORE refresh,
+        // the EXP-035 current-state pattern: the published count
+        // is the number of distinct features lit in this tick,
+        // never a phase accumulation (the disc moves). The caption
+        // names the one rule (radius + the active usage + the
+        // count); the FINAL phase's caption also names the
+        // omission — the six unshown categories and the buildings
+        // with no usage record never light — the EXP-036 honesty
+        // pattern. The DOM is rewritten only when the composed
+        // caption actually changes (the count changes every tick).
+        ruElapsedNow = frame.ruElapsed ?? -1;
+        ruCenterNow = frame.ruCenter;
+        ruIndexNow = frame.ruIndex ?? -1;
+        ruPhaseElapsedNow = frame.ruPhaseElapsed ?? -1;
+        ruCategoryNow = frame.ruCategory;
+        (stageState as any).ruElapsed = frame.ruElapsed;
+        (stageState as any).ruCenter = frame.ruCenter;
+        (stageState as any).ruIndex = frame.ruIndex;
+        (stageState as any).ruPhaseElapsed = frame.ruPhaseElapsed;
+        (stageState as any).ruCategory = frame.ruCategory;
+        ruLitSet.clear();
+        refresh();
+        (stageState as any).ruLit = ruLitSet.size;
+        const ru = recipe.performance!.radiusUsage!;
+        const lastPhase = ruIndexNow === ru.categories.length - 1;
+        const captionText = lastPhase
+          ? `${recipe.title} / 半径 ${ru.radiusM}mの中で光るのは ${frame.ruCategory} ${ruLitSet.size}棟 — 円の外と、残り6用途と、用途の記録がない棟は光らない`
+          : `${recipe.title} / 半径 ${ru.radiusM}mの中で光るのは ${frame.ruCategory} ${ruLitSet.size}棟`;
+        if (captionText !== ruCaptionShown) {
+          ruCaptionShown = captionText;
+          (stageState as any).caption = captionText;
+          const captionEl = document.getElementById("stage-caption");
+          if (captionEl) captionEl.textContent = captionText;
+          renderProbeText();
+        }
+      }
       if (frame.skylineThreshold !== undefined) {
         // EXP-037: same per-frame pattern as the drop tick —
         // publish the step's threshold and the step clock, reset
@@ -1784,7 +1912,7 @@ async function main() {
       stop(); stageStarted = false; stageReady = true;
       Object.assign(stageState, { playing: false, shotIndex: 0, progress: 0 });
       document.getElementById("stage-caption")?.classList.remove("playing");
-      view.setCamera(camera); progress = -1; waterLevel = 0; bandLevel = 100000; frontRadius = -1; auditStepNow = 0; auditGoneThrough = 0; for (const s of auditClassSets) s.clear(); lookIndexNow = 0; lookBlendNow = 0; lookLabelShown = ""; dropElapsedNow = -1; dropCycleNow = 0; dropLandedSet.clear(); dropCaptionShown = ""; corridorPhaseNow = 0; corridorProgressNow = 0; corridorBlockerSet.clear(); corridorHiddenSet.clear(); corridorCaptionShown = ""; recordElapsedNow = -1; recordCycleNow = 0; for (const s of recordClassSets) s.clear(); recordCaptionShown = ""; floorsElapsedNow = -1; floorsCycleNow = 0; floorsAxisNow = "storeys"; floorsLitSet.clear(); floorsCaptionShown = ""; radiusElapsedNow = -1; radiusCenterNow = undefined; radiusLitSet.clear(); radiusEnteredMap.clear(); radiusCaptionShown = ""; usageIndexNow = -1; usageElapsedNow = -1; usageCategoryNow = undefined; usageLitSet.clear(); usageCaptionShown = ""; skylineIndexNow = -1; skylineElapsedNow = -1; skylineThresholdNow = undefined; skylineLitSet.clear(); skylineCaptionShown = ""; volumeWeightNow = undefined; volumeLabelNow = undefined; volumePopSet.clear(); volumeCaptionShown = ""; volumeClassCycleNow = undefined; volumeClassElapsedNow = 0; for (const s of volClassSets) s.clear(); for (const s of heightClassSets) s.clear(); vclassPopSet.clear(); volumeClassCaptionShown = ""; calendarIndexNow = -1; calendarKindNow = undefined; calendarLitSet.clear(); calendarCaptionShown = "";
+      view.setCamera(camera); progress = -1; waterLevel = 0; bandLevel = 100000; frontRadius = -1; auditStepNow = 0; auditGoneThrough = 0; for (const s of auditClassSets) s.clear(); lookIndexNow = 0; lookBlendNow = 0; lookLabelShown = ""; dropElapsedNow = -1; dropCycleNow = 0; dropLandedSet.clear(); dropCaptionShown = ""; corridorPhaseNow = 0; corridorProgressNow = 0; corridorBlockerSet.clear(); corridorHiddenSet.clear(); corridorCaptionShown = ""; recordElapsedNow = -1; recordCycleNow = 0; for (const s of recordClassSets) s.clear(); recordCaptionShown = ""; floorsElapsedNow = -1; floorsCycleNow = 0; floorsAxisNow = "storeys"; floorsLitSet.clear(); floorsCaptionShown = ""; radiusElapsedNow = -1; radiusCenterNow = undefined; radiusLitSet.clear(); radiusEnteredMap.clear(); radiusCaptionShown = ""; usageIndexNow = -1; usageElapsedNow = -1; usageCategoryNow = undefined; usageLitSet.clear(); usageCaptionShown = ""; ruElapsedNow = -1; ruCenterNow = undefined; ruIndexNow = -1; ruPhaseElapsedNow = -1; ruCategoryNow = undefined; ruLitSet.clear(); ruEnteredMap.clear(); ruCaptionShown = ""; skylineIndexNow = -1; skylineElapsedNow = -1; skylineThresholdNow = undefined; skylineLitSet.clear(); skylineCaptionShown = ""; volumeWeightNow = undefined; volumeLabelNow = undefined; volumePopSet.clear(); volumeCaptionShown = ""; volumeClassCycleNow = undefined; volumeClassElapsedNow = 0; for (const s of volClassSets) s.clear(); for (const s of heightClassSets) s.clear(); vclassPopSet.clear(); volumeClassCaptionShown = ""; calendarIndexNow = -1; calendarKindNow = undefined; calendarLitSet.clear(); calendarCaptionShown = "";
       if (waterPlane) {
         waterPlaneLevel = 0;
         try { waterPlane.update({ geodetic: { height: WATER_GROUND_DATUM } } as any); }

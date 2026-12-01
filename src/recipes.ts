@@ -233,6 +233,24 @@ export interface Recipe {
     // usage record never light. Existing recipes never set this, so
     // their behaviour is unchanged.
     usage?: { categories: string[]; phaseSec: number; flashSec: number };
+    // EXP-042 opt-in (viewer.ts / stage.ts). radiusUsage is the
+    // COMBINATION of EXP-035's radius gate and EXP-036's usage
+    // rotation: a building is lit only while it is BOTH inside the
+    // camera-relative disc (radiusM from the stage camera's ground
+    // point, stage.ts's withinRadius) AND of the moment's one
+    // active usage category (stage.ts's usagePhaseAt over the
+    // recipe's categories, phaseSec each). stage.ts publishes the
+    // two proven states side by side (the ground point from the
+    // interpolated camera; the phase from the loop clock) and the
+    // viewer conjoins them per feature. Becoming lit — by entering
+    // the disc, or by the phase turning to the building's usage
+    // while it stands inside — flashes (flashSec, the EXP-028/031
+    // values), then settles warm; ceasing to be lit for either
+    // reason returns to the dark mass at once. Categories not in
+    // the list, the explicit 不明, and buildings with no usage
+    // record never light. Existing recipes never set this, so
+    // their behaviour is unchanged.
+    radiusUsage?: { radiusM: number; categories: string[]; phaseSec: number; flashSec: number };
     // EXP-037 opt-in (viewer.ts). voidGround replaces the time
     // preset's groundTint with 0x000000 for this recipe's photo
     // raster layer only: the stage ground is unlit and governed by
@@ -828,6 +846,22 @@ export const RECIPES: Recipe[] = [
   // criterion (iii) in EXP-040.md judges exactly that. Night,
   // clouds off.
   { id: "exp040-two-colours", experiment: "EXP-040", title: "二色だけ（試作）/ 色は磁器と闇の2色だけ、切替は実在のライトアップ暦", place: "tokyo", time: "night", mode: "standard", cameraOverride: { lng: 139.7671, lat: 35.6812, distance: 2000, heading: 315, pitch: -48 }, performance: { loop: true, clouds: "off", calendar: { dayCount: 31, towerThresholdM: 100 }, shots: [{ camera: { lng: 139.7671, lat: 35.6812, distance: 2000, heading: 315, pitch: -48 }, durationSec: 8, ease: "inout" }, { camera: { lng: 139.7671, lat: 35.6812, distance: 2000, heading: 315, pitch: -48 }, durationSec: 8, ease: "inout" }, { camera: { lng: 139.7671, lat: 35.6812, distance: 2000, heading: 315, pitch: -48 }, durationSec: 8, ease: "inout" }] }, seed: 42, codeVersion: CODE_VERSION },
+  // EXP-042: the combination. One rule — inside the camera's
+  // radius of 800 m, only the usage of the moment is lit
+  // (EXP-035's travelling disc x EXP-036's rotation, both proven;
+  // see EXP-042.md). The path/framing is EXP-035's verbatim (the
+  // closed loop Ginza-east -> station -> palace edge). The
+  // category ORDER is not EXP-036's: it was re-derived from the
+  // measured disc x usage matrix on this path (EXP-042.md) so
+  // every phase has substance in its own window and the transport
+  // phase [12,16) holds Tokyo Station itself — the disc passes
+  // over the station t=10..20 s, closest ~211 m at t=14 s, while
+  // EXP-036's order would have run the transport phase at
+  // [20,24), after the station had left the disc. Shown set is
+  // EXP-036's six; the six omitted categories and buildings with
+  // no usage record never light (the final caption names the
+  // omission, EXP-036's pattern). Night, clouds off.
+  { id: "exp042-radius-usage", experiment: "EXP-042", title: "半径の中の用途（試作）/ 半径800mの中で、その時刻の用途だけが灯る", place: "tokyo", time: "night", mode: "standard", cameraOverride: { lng: 139.7725, lat: 35.6762, distance: 1500, heading: 322, pitch: -50 }, performance: { loop: true, clouds: "off", radiusUsage: { radiusM: 800, categories: ["店舗等併用住宅", "業務施設", "共同住宅", "運輸倉庫施設", "商業施設", "住宅"], phaseSec: 4, flashSec: 0.45 }, shots: [{ camera: { lng: 139.7671, lat: 35.6812, distance: 1500, heading: 318, pitch: -50 }, durationSec: 8, ease: "inout" }, { camera: { lng: 139.7585, lat: 35.6878, distance: 1400, heading: 295, pitch: -50 }, durationSec: 8, ease: "inout" }, { camera: { lng: 139.7725, lat: 35.6762, distance: 1500, heading: 322, pitch: -50 }, durationSec: 8, ease: "inout" }] }, seed: 42, codeVersion: CODE_VERSION },
   { id: "exp021-breath-core", experiment: "EXP-021", title: "BREATHING CITY（試作）/ 街は自分の時間で呼吸する", place: "tokyo", time: "sunset", mode: "growth", growthOrder: "center-out", cameraOverride: { lng: 139.7585, lat: 35.6858, distance: 2100, heading: 320, pitch: -52 }, performance: { loop: true, progressCurve: "tide", shots: [{ camera: { lng: 139.7585, lat: 35.6858, distance: 2100, heading: 320, pitch: -52 }, durationSec: 24, ease: "inout" }, { camera: { lng: 139.7585, lat: 35.6858, distance: 1300, heading: 285, pitch: -38 }, durationSec: 24, ease: "inout" }] }, seed: 42, codeVersion: CODE_VERSION },
   { id: "exp021-breath-nocloud", experiment: "EXP-021", title: "BREATHING CITY（雲なし診断）/ 街は自分の時間で呼吸する", place: "tokyo", time: "sunset", mode: "growth", growthOrder: "center-out", cameraOverride: { lng: 139.7585, lat: 35.6858, distance: 2100, heading: 320, pitch: -52 }, performance: { loop: true, progressCurve: "tide", clouds: "off", shots: [{ camera: { lng: 139.7585, lat: 35.6858, distance: 2100, heading: 320, pitch: -52 }, durationSec: 24, ease: "inout" }, { camera: { lng: 139.7585, lat: 35.6858, distance: 1300, heading: 285, pitch: -38 }, durationSec: 24, ease: "inout" }] }, seed: 42, codeVersion: CODE_VERSION },
   { id: "exp003-porcelain", experiment: "EXP-003", title: "MATERIAL TOKYO / 陶器", place: "tokyo", time: "sunset", mode: "material", group: "controlled", material: "porcelain", seed: 1, codeVersion: CODE_VERSION },
