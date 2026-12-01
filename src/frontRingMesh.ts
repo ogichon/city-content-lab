@@ -100,7 +100,7 @@ const fragmentShader = /* glsl */ `
   varying vec3 vPosV;
   void main() {
     // setupMaterialForMRT's injected G-buffer write references a
-    // view-space variable named `normal` (the SDK's documented
+    // view-space variable named "normal" (the SDK's documented
     // contract for custom ShaderMaterials: "the fragment shader
     // must expose a view-space normal", default name "normal").
     // The aerial-perspective effect keeps the normal buffer
