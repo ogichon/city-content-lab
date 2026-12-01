@@ -802,9 +802,9 @@
           },
           {
             "camera": {
-              "lng": 139.7728,
-              "lat": 35.6718,
-              "distance": 2100,
+              "lng": 139.7671,
+              "lat": 35.6812,
+              "distance": 2000,
               "heading": 315,
               "pitch": -48
             },
@@ -813,9 +813,9 @@
           },
           {
             "camera": {
-              "lng": 139.7728,
-              "lat": 35.6718,
-              "distance": 2100,
+              "lng": 139.7671,
+              "lat": 35.6812,
+              "distance": 2000,
               "heading": 315,
               "pitch": -48
             },
