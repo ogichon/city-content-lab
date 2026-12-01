@@ -68,7 +68,7 @@ const stageCode = stripTypeScriptTypes(read('src/stage.ts')).replace(/^import .*
 const recipeCode = stripTypeScriptTypes(recipes).replaceAll('export ', '');
 const timeline = vm.runInNewContext(recipeCode + '\n' + stageCode + '\n({stageFrame, RECIPES, PLACES});');
 const performances = timeline.RECIPES.filter(r => r.performance);
-assert.equal(performances.length, 25);
+assert.equal(performances.length, 26);
 for (const recipe of performances.filter(r => r.performance.progressCurve !== 'tide' && !r.performance.water)) {
   assert.equal(recipe.performance.shots.length, 3);
   const total = recipe.performance.shots.reduce((n, shot) => {
@@ -728,3 +728,102 @@ assert.ok(viewer.includes('skylineStateAt'), 'viewer uses the shared skyline sta
 assert.ok(viewer.includes('skylineLitSet'), 'viewer counts the lit set truthfully');
 assert.ok(viewer.includes('稜線 — ${frame.skylineThreshold}m以上 ${skylineLitSet.size}棟'), 'caption names the threshold and the count');
 console.log('PASS: EXP-037 skyline (void opt-in pinned to one recipe, step clock pinned, real-feature anchors, controls untouched)');
+
+// EXP-038 contract: the volume piece is opt-in (performance.volume),
+// its mapping and clock are the single pure implementations in
+// stage.ts (volumeOf / brightnessForLog / volumePhaseAt, shared with
+// the viewer), the normalisation anchors are the census-measured
+// log-medians of EXP-038.md (field <=3000 m, both records present
+// n=24,795: log10 volume median 3.19, log10 height median 1.25), and
+// the ground stays the PHOTO — exp038 does NOT opt into voidGround
+// (that was EXP-037's stage picture; the decision is in EXP-038.md).
+const tl038 = vm.runInNewContext(recipeCode + '\n' + stageCode + '\n({stageFrame, volumeOf, brightnessForLog, volumePhaseAt, RECIPES});');
+const exp038 = performances.find(r => r.id === 'exp038-volume');
+assert.ok(exp038, 'exp038-volume performance exists');
+assert.deepEqual(JSON.parse(JSON.stringify(exp038.performance.volume)), { cycleSec: 12, fadeSec: 1.5, volRefLog: 3.19, heightRefLog: 1.25, refIntensity: 0.4, volSlope: 0.55, heightSlope: 1.5, minIntensity: 0.12, capIntensity: 2 });
+assert.equal(exp038.performance.voidGround, undefined, 'exp038 keeps the photo ground (no voidGround)');
+// The volume flag is this recipe's alone: no other recipe sets it,
+// so no other recipe's behaviour can change.
+for (const r of tl038.RECIPES) {
+  if (r.id === 'exp038-volume') continue;
+  assert.equal(r.performance?.volume, undefined, `${r.id} must not set volume`);
+}
+// volumeOf: the product exists only when BOTH records exist and
+// are positive. The district's tallest tower (bldg_25d370de,
+// 235.2 m, roof record null) has NO volume — it never lights
+// under either reading.
+assert.ok(Math.abs(tl038.volumeOf(15495.4279, 60.9) - 943671.6) < 0.5, 'volume is roof x height');
+assert.equal(tl038.volumeOf(null, 235.2), null, 'tallest tower: height without a roof record has no volume');
+assert.equal(tl038.volumeOf(5000, null), null, 'roof without a height record has no volume');
+assert.equal(tl038.volumeOf(undefined, 30), null);
+assert.equal(tl038.volumeOf(0, 30), null, 'zero roof is no volume');
+assert.equal(tl038.volumeOf(100, -3), null, 'negative height is no volume');
+// The two-readings clock: 12 s cycles tile the 24 s loop; each
+// cycle holds its pure reading, then blends toward the next over
+// the final fadeSec (smoothstep: midpoint of the fade is 0.5).
+const phase038 = (t) => tl038.volumePhaseAt(t, 12, 1.5);
+assert.equal(phase038(0).cycle, 0); assert.equal(phase038(0).blend, 0);
+assert.equal(phase038(10.4).cycle, 0); assert.equal(phase038(10.4).blend, 0, 'volume cycle holds pure until the fade');
+assert.ok(Math.abs(phase038(11.25).blend - 0.5) < 1e-9, 'fade midpoint is 0.5');
+assert.equal(phase038(12).cycle, 1); assert.equal(phase038(12).blend, 0, 'height cycle starts pure');
+assert.equal(phase038(23.9).cycle, 1);
+assert.ok(phase038(23.99).blend > 0.99, 'height cycle fades back at the seam');
+assert.equal(phase038(24).cycle, 0); assert.equal(phase038(24).blend, 0, 'loop wraps to the volume reading');
+// stageFrame publishes the height-reading weight (0 = pure
+// volume, 1 = pure height) and the dominant reading's name,
+// flipping at the weight's halfway.
+assert.equal(tl038.stageFrame(exp038, 5).volumeWeight, 0, 'mid volume cycle: pure volume');
+assert.equal(tl038.stageFrame(exp038, 5).volumeLabel, '体積');
+assert.equal(tl038.stageFrame(exp038, 17).volumeWeight, 1, 'mid height cycle: pure height');
+assert.equal(tl038.stageFrame(exp038, 17).volumeLabel, '高さ');
+assert.ok(Math.abs(tl038.stageFrame(exp038, 11.25).volumeWeight - 0.5) < 1e-9, 'fade midpoint weight 0.5');
+assert.ok(Math.abs(tl038.stageFrame(exp038, 23.25).volumeWeight - 0.5) < 1e-9, 'wrap fade midpoint weight 0.5');
+assert.equal(tl038.stageFrame(exp038, 11.2).volumeLabel, '体積', 'volume keeps the name before the midpoint');
+assert.equal(tl038.stageFrame(exp038, 11.3).volumeLabel, '高さ', 'height takes the name after the midpoint');
+// Mapping anchors (census values, EXP-038.md; the recipe's own
+// normalisation constants):
+const V038 = exp038.performance.volume;
+const intVol = (roof, h) => tl038.brightnessForLog(Math.log10(tl038.volumeOf(roof, h)), V038.volRefLog, V038.refIntensity, V038.volSlope, V038.minIntensity, V038.capIntensity);
+const intH = (h) => tl038.brightnessForLog(Math.log10(h), V038.heightRefLog, V038.refIntensity, V038.heightSlope, V038.minIntensity, V038.capIntensity);
+// - The wide low giant (bldg_55be59b9, Nihonbashi-Hongokucho:
+//   roof 15,495.4 m2 x 60.9 m = 943,672 m3, volume rank 23 /
+//   height rank 381 of 24,795) vs the thin tower by the station
+//   (bldg_cbea6733, Marunouchi: 209.5 m, height rank 2, roof only
+//   2,765.5 m2, volume rank 63). THE INVERSION: under the volume
+//   reading the giant OUTSHINES the tower 149 m taller than it;
+//   under the height reading the tower hits the cap and the
+//   giant falls back.
+const giantA = intVol(15495.4279, 60.9), giantB = intH(60.9);
+const towerA = intVol(2765.50346, 209.5), towerB = intH(209.5);
+assert.ok(Math.abs(giantA - 1.93) < 0.01, `giant volume intensity ${giantA}`);
+assert.ok(Math.abs(giantB - 1.20) < 0.01, `giant height intensity ${giantB}`);
+assert.ok(Math.abs(towerA - 1.82) < 0.01, `tower volume intensity ${towerA}`);
+assert.equal(towerB, 2, 'thin tower hits the cap under the height reading');
+assert.ok(giantA > towerA, 'volume reading: the wide giant outshines the thin tower');
+assert.ok(giantB < towerB, 'height reading: the order inverts');
+// - The field's volume #1 (bldg_e10b086f, Kioicho: 22,322.6 m2 x
+//   113.9 m = 2,542,545 m3, height rank only 113) caps the volume
+//   reading and stays below the cap under height.
+assert.equal(intVol(22322.60974, 113.9), 2, 'volume #1 caps the volume reading');
+assert.ok(Math.abs(intH(113.9) - 1.61) < 0.01, 'volume #1 under the height reading');
+// - The field's middle building sits at the anchor intensity
+//   under both readings (the shared grammar): median volume
+//   1,535.5 m3 -> ~0.40, median height 17.7 m -> ~0.40.
+assert.ok(Math.abs(intVol(1535.5 / 17.7, 17.7) - 0.40) < 0.01, 'median volume at the anchor intensity');
+assert.ok(Math.abs(intH(17.7) - 0.40) < 0.01, 'median height at the anchor intensity');
+// - The smallest recorded volume (7.3 m3) sits at the floor:
+//   faint, but not zero — every building in the population is
+//   present in the field.
+assert.equal(intVol(7.3 / 3, 3), 0.12, 'smallest volume at the intensity floor');
+// Control recipes never expose volume state.
+assert.equal(tl038.stageFrame(exp031r, 5).volumeWeight, undefined, 'control recipe exposes no volume weight');
+assert.equal(tl038.stageFrame(exp037, 5).volumeLabel, undefined, 'control recipe exposes no volume label');
+assert.equal(tl038.stageFrame(exp036, 5).volumeCycle, undefined, 'control recipe exposes no volume cycle');
+// Viewer wiring: the shared mapping functions, the population
+// set, and the captions (each names the reading in force).
+assert.ok(viewer.includes('volumeOf'), 'viewer uses the shared volume function');
+assert.ok(viewer.includes('brightnessForLog'), 'viewer uses the shared brightness map');
+assert.ok(viewer.includes('volumePopSet'), 'viewer counts the population truthfully');
+assert.ok(viewer.includes('明るさ ＝ 体積（屋根面積 × 高さ）'), 'caption names the volume reading');
+assert.ok(viewer.includes('明るさ ＝ 高さ · 体積の分かる'), 'caption names the height reading and the fixed population');
+console.log('PASS: EXP-038 volume (two readings pinned, mapping anchors = the census inversion, null-volume set dark, controls untouched)');

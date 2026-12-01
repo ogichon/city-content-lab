@@ -257,6 +257,25 @@ export interface Recipe {
     // no measured height never light. Existing recipes never set
     // this, so their behaviour is unchanged.
     skyline?: { thresholds: number[]; stepSec: number; flashSec: number };
+    // EXP-038 opt-in (viewer.ts / stage.ts). volume is the
+    // two-readings piece: a building's emissive intensity is a
+    // continuous function of its real size — cycle 0 reads
+    // bigness by VOLUME (roof-edge area x measured height,
+    // stage.ts's volumeOf), cycle 1 re-reads the SAME buildings
+    // by HEIGHT alone, crossfading over fadeSec at each cycle
+    // boundary (stage.ts's volumePhaseAt). Both readings share
+    // one mapping grammar (stage.ts's brightnessForLog): intensity
+    // linear in log10 of the measure, anchored at the measure's
+    // measured log-median (volRefLog / heightRefLog -> the field's
+    // middle building at refIntensity), with per-measure slopes
+    // (volSlope / heightSlope) from the measured spreads, clamped
+    // to [minIntensity, capIntensity]. The population is FIXED
+    // across both readings — a building with no computable volume
+    // (either record missing) never lights in either cycle, so
+    // the cycles differ only in the ranking, never in who exists.
+    // Existing recipes never set this, so their behaviour is
+    // unchanged.
+    volume?: { cycleSec: number; fadeSec: number; volRefLog: number; heightRefLog: number; refIntensity: number; volSlope: number; heightSlope: number; minIntensity: number; capIntensity: number };
     // EXP-029 opt-in (viewer.ts / stage.ts). audit is the vanishing
     // audit: over the stage loop, buildings whose PLATEAU record is
     // incomplete are flagged (amber) and then removed, in audit order.
@@ -629,6 +648,22 @@ export const RECIPES: Recipe[] = [
   // buildings at once and dissolve the ridge). Framing is
   // EXP-031's verbatim (near dolly, then the wide hold).
   { id: "exp037-skyline", experiment: "EXP-037", title: "稜線だけ（試作）/ 閾値を超えた建物だけが虚空に灯る", place: "tokyo", time: "night", mode: "standard", cameraOverride: { lng: 139.7671, lat: 35.6812, distance: 1650, heading: 322, pitch: -48 }, performance: { loop: true, clouds: "off", voidGround: true, skyline: { thresholds: [200, 150, 100, 75, 60, 50], stepSec: 4, flashSec: 0.45 }, shots: [{ camera: { lng: 139.7671, lat: 35.6812, distance: 1450, heading: 316, pitch: -47 }, durationSec: 8, ease: "inout" }, { camera: { lng: 139.7671, lat: 35.6812, distance: 2000, heading: 315, pitch: -48 }, durationSec: 8, ease: "out" }, { camera: { lng: 139.7671, lat: 35.6812, distance: 2000, heading: 315, pitch: -48 }, durationSec: 8, ease: "out" }] }, seed: 42, codeVersion: CODE_VERSION },
+  // EXP-038: brightness is volume. The loop reads the same city
+  // twice — 12 s by real volume (roof-edge area x measured
+  // height), 12 s by height alone, crossfading 1.5 s at each
+  // boundary — and the same buildings swap ranks between the
+  // readings: the wide low giants of Marunouchi/Nihonbashi lead
+  // the volume reading and fall back in the height reading, the
+  // thin towers the reverse (measured anchors in EXP-038.md).
+  // The mapping is one grammar for both readings (log-linear,
+  // anchored at each measure's measured log-median: log10 volume
+  // 3.19 / log10 height 1.25 -> 0.40; slopes 0.55 / 1.50 per dex
+  // from the measured spreads; floor 0.12, cap 2.0). Ground is
+  // the PHOTO (no voidGround): judging bigness needs the place
+  // context, and the void was EXP-037's stage picture. Framing
+  // is EXP-031's verbatim (near dolly -> wide hold), the
+  // EXP-037 pattern. Night, clouds off.
+  { id: "exp038-volume", experiment: "EXP-038", title: "体積の明るさ（試作）/ 明るさは体積である", place: "tokyo", time: "night", mode: "standard", cameraOverride: { lng: 139.7671, lat: 35.6812, distance: 1650, heading: 322, pitch: -48 }, performance: { loop: true, clouds: "off", volume: { cycleSec: 12, fadeSec: 1.5, volRefLog: 3.19, heightRefLog: 1.25, refIntensity: 0.4, volSlope: 0.55, heightSlope: 1.5, minIntensity: 0.12, capIntensity: 2 }, shots: [{ camera: { lng: 139.7671, lat: 35.6812, distance: 1450, heading: 316, pitch: -47 }, durationSec: 8, ease: "inout" }, { camera: { lng: 139.7671, lat: 35.6812, distance: 2000, heading: 315, pitch: -48 }, durationSec: 8, ease: "out" }, { camera: { lng: 139.7671, lat: 35.6812, distance: 2000, heading: 315, pitch: -48 }, durationSec: 8, ease: "out" }] }, seed: 42, codeVersion: CODE_VERSION },
   { id: "exp021-breath-core", experiment: "EXP-021", title: "BREATHING CITY（試作）/ 街は自分の時間で呼吸する", place: "tokyo", time: "sunset", mode: "growth", growthOrder: "center-out", cameraOverride: { lng: 139.7585, lat: 35.6858, distance: 2100, heading: 320, pitch: -52 }, performance: { loop: true, progressCurve: "tide", shots: [{ camera: { lng: 139.7585, lat: 35.6858, distance: 2100, heading: 320, pitch: -52 }, durationSec: 24, ease: "inout" }, { camera: { lng: 139.7585, lat: 35.6858, distance: 1300, heading: 285, pitch: -38 }, durationSec: 24, ease: "inout" }] }, seed: 42, codeVersion: CODE_VERSION },
   { id: "exp021-breath-nocloud", experiment: "EXP-021", title: "BREATHING CITY（雲なし診断）/ 街は自分の時間で呼吸する", place: "tokyo", time: "sunset", mode: "growth", growthOrder: "center-out", cameraOverride: { lng: 139.7585, lat: 35.6858, distance: 2100, heading: 320, pitch: -52 }, performance: { loop: true, progressCurve: "tide", clouds: "off", shots: [{ camera: { lng: 139.7585, lat: 35.6858, distance: 2100, heading: 320, pitch: -52 }, durationSec: 24, ease: "inout" }, { camera: { lng: 139.7585, lat: 35.6858, distance: 1300, heading: 285, pitch: -38 }, durationSec: 24, ease: "inout" }] }, seed: 42, codeVersion: CODE_VERSION },
   { id: "exp003-porcelain", experiment: "EXP-003", title: "MATERIAL TOKYO / 陶器", place: "tokyo", time: "sunset", mode: "material", group: "controlled", material: "porcelain", seed: 1, codeVersion: CODE_VERSION },
