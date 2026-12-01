@@ -457,6 +457,69 @@
       "codeVersion": "0.1.0"
     },
     {
+      "id": "exp026-shadow-diag",
+      "experiment": "EXP-026",
+      "title": "影だけの街（診断用 D1）/ 影マップビューアでキャスター側・受け側を切り分ける",
+      "place": "tokyo",
+      "time": "shadowpm",
+      "mode": "standard",
+      "cameraOverride": {
+        "lng": 139.7671,
+        "lat": 35.6812,
+        "distance": 1400,
+        "heading": 285,
+        "pitch": -50
+      },
+      "performance": {
+        "loop": true,
+        "clouds": "off",
+        "sunFix": true,
+        "shadowOnly": true,
+        "shadowDiag": true,
+        "sunSweep": {
+          "fromIso": "2026-11-05T14:45:00+09:00",
+          "toIso": "2026-11-05T16:35:00+09:00"
+        },
+        "shots": [
+          {
+            "camera": {
+              "lng": 139.7671,
+              "lat": 35.6812,
+              "distance": 1400,
+              "heading": 285,
+              "pitch": -50
+            },
+            "durationSec": 8,
+            "ease": "inout"
+          },
+          {
+            "camera": {
+              "lng": 139.7671,
+              "lat": 35.6812,
+              "distance": 800,
+              "heading": 262,
+              "pitch": -42
+            },
+            "durationSec": 8,
+            "ease": "inout"
+          },
+          {
+            "camera": {
+              "lng": 139.7671,
+              "lat": 35.6812,
+              "distance": 1100,
+              "heading": 300,
+              "pitch": -55
+            },
+            "durationSec": 8,
+            "ease": "inout"
+          }
+        ]
+      },
+      "seed": 42,
+      "codeVersion": "0.1.0"
+    },
+    {
       "id": "exp027-gaze-band",
       "experiment": "EXP-027",
       "title": "視線の帯（試作）/ 光は視線の高さにしかない",

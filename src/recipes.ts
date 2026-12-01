@@ -142,6 +142,16 @@ export interface Recipe {
     // so their behaviour is unchanged.
     shadowOnly?: boolean;
     sunSweep?: { fromIso: string; toIso: string };
+    // D1 diagnostic opt-in (viewer.ts; EXP-026 appendix). NOT a piece:
+    // on a shadowOnly clone, additionally enable the SDK's shadow map
+    // debug viewers (view.shadowMapViewersEnabled) so a real-Chrome
+    // session can see whether building depth reaches the cascade
+    // shadow maps at all — the caster-side / receive-side
+    // discrimination for the EXP-026 shadow blocker. Viewer-side only:
+    // stage.ts is untouched and the stage timeline is identical to
+    // exp026-shadow-only. Existing recipes never set this, so their
+    // behaviour is unchanged.
+    shadowDiag?: boolean;
     // EXP-027 opt-in (viewer.ts / stage.ts). band renders the night city
     // dark except the height stratum at the viewer's eye height: stage.ts
     // derives the band height from the stage camera (distance x
@@ -533,6 +543,14 @@ export const RECIPES: Recipe[] = [
   // date 14:45 -> 16:35 across the 24s loop so the shadows crawl east
   // and lengthen. Clouds off: cloud shadows would break the one rule.
   { id: "exp026-shadow-only", experiment: "EXP-026", title: "影だけの街（試作）/ 建物は描かない、影だけを描く", place: "tokyo", time: "shadowpm", mode: "standard", cameraOverride: { lng: 139.7671, lat: 35.6812, distance: 1400, heading: 285, pitch: -50 }, performance: { loop: true, clouds: "off", sunFix: true, shadowOnly: true, sunSweep: { fromIso: "2026-11-05T14:45:00+09:00", toIso: "2026-11-05T16:35:00+09:00" }, shots: [{ camera: { lng: 139.7671, lat: 35.6812, distance: 1400, heading: 285, pitch: -50 }, durationSec: 8, ease: "inout" }, { camera: { lng: 139.7671, lat: 35.6812, distance: 800, heading: 262, pitch: -42 }, durationSec: 8, ease: "inout" }, { camera: { lng: 139.7671, lat: 35.6812, distance: 1100, heading: 300, pitch: -55 }, durationSec: 8, ease: "inout" }] }, seed: 42, codeVersion: CODE_VERSION },
+  // D1 (EXP-026 appendix): the shadow-blocker diagnostic — NOT a piece.
+  // A verbatim clone of exp026-shadow-only (same field, sun, sweep,
+  // invisibility) plus shadowDiag: the viewer enables the SDK's shadow
+  // map debug viewers so the cascade maps themselves can be
+  // screenshotted. Building-shaped depth in the maps => receive-side;
+  // empty/flat maps => caster-side (the ModelMesh onBeforeShadow
+  // hypothesis). One bounded diagnostic run; see EXP-026.md.
+  { id: "exp026-shadow-diag", experiment: "EXP-026", title: "影だけの街（診断用 D1）/ 影マップビューアでキャスター側・受け側を切り分ける", place: "tokyo", time: "shadowpm", mode: "standard", cameraOverride: { lng: 139.7671, lat: 35.6812, distance: 1400, heading: 285, pitch: -50 }, performance: { loop: true, clouds: "off", sunFix: true, shadowOnly: true, shadowDiag: true, sunSweep: { fromIso: "2026-11-05T14:45:00+09:00", toIso: "2026-11-05T16:35:00+09:00" }, shots: [{ camera: { lng: 139.7671, lat: 35.6812, distance: 1400, heading: 285, pitch: -50 }, durationSec: 8, ease: "inout" }, { camera: { lng: 139.7671, lat: 35.6812, distance: 800, heading: 262, pitch: -42 }, durationSec: 8, ease: "inout" }, { camera: { lng: 139.7671, lat: 35.6812, distance: 1100, heading: 300, pitch: -55 }, durationSec: 8, ease: "inout" }] }, seed: 42, codeVersion: CODE_VERSION },
   // EXP-027: the cadence line's second piece, theme-bank seed S6 (see
   // EXP-027.md). One rule: light exists only at the viewer's eye height.
   // Night over Tokyo Station / Marunouchi; the stage camera's own height
