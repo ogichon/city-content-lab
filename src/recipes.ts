@@ -197,6 +197,19 @@ export interface Recipe {
     // holds. NONE-record buildings never light. Existing recipes
     // never set this, so their behaviour is unchanged.
     record?: { cycleSec: number; fullFromSec: number; partialFromSec: number; holdFromSec: number };
+    // EXP-034 opt-in (viewer.ts / stage.ts). floors reads the city
+    // by TWO rulers in alternating cycles of cycleSec: even cycles
+    // ignite each building at secPerFloor x its real
+    // bldg:storeysAboveGround (stage.ts's storeysTimeSec — counting,
+    // a uniform tick per floor), odd cycles re-read the same city by
+    // real bldg:measuredHeight via stage.ts's landingTimeSec (the
+    // EXP-031 fall, g from the recipe). Encoding is EXP-031's
+    // verbatim: flashSec flash (0xdde3ff x 1.8) at the ignition
+    // moment, then a steady warm emissive for the rest of the cycle.
+    // A building whose value on the cycle's axis is unrecorded never
+    // ignites in that cycle. Existing recipes never set this, so
+    // their behaviour is unchanged.
+    floors?: { secPerFloor: number; flashSec: number; cycleSec: number; g: number };
     // EXP-029 opt-in (viewer.ts / stage.ts). audit is the vanishing
     // audit: over the stage loop, buildings whose PLATEAU record is
     // incomplete are flagged (amber) and then removed, in audit order.
@@ -475,6 +488,34 @@ export const RECIPES: Recipe[] = [
   // emissive/opacity encodings and night is the proven stage floor.
   // Clouds off: no light that is not the record's.
   { id: "exp033-record-density", experiment: "EXP-033", title: "記録の濃さ（試作）/ 建物の実在感は記録の完全さだけで決まる", place: "tokyo", time: "night", mode: "standard", cameraOverride: { lng: 139.7671, lat: 35.6812, distance: 1650, heading: 322, pitch: -48 }, performance: { loop: true, clouds: "off", record: { cycleSec: 12, fullFromSec: 2, partialFromSec: 5, holdFromSec: 8 }, shots: [{ camera: { lng: 139.7671, lat: 35.6812, distance: 1450, heading: 316, pitch: -47 }, durationSec: 8, ease: "inout" }, { camera: { lng: 139.7671, lat: 35.6812, distance: 2000, heading: 315, pitch: -48 }, durationSec: 8, ease: "out" }, { camera: { lng: 139.7671, lat: 35.6812, distance: 2000, heading: 315, pitch: -48 }, durationSec: 8, ease: "out" }] }, seed: 42, codeVersion: CODE_VERSION },
+  // EXP-034: the cadence line's ninth piece, theme-bank N2 (see
+  // EXP-034.md). One rule: buildings light in the order of their
+  // real recorded storeys — and the second cycle re-reads the same
+  // city by real measured height. Measured on the actual tilesets
+  // first (2026-12-02, the EXP-033 census field): storeys coverage
+  // 89.4% (25,196 of 28,174), median 5, near-field max 42 floors
+  // (Gran Tokyo South Tower, 209.5 m, ~284 m from the station),
+  // wide max 54. The storeys clock is a uniform tick — 0.2 s per
+  // floor (counting, not falling): the near max lands at 8.4 s,
+  // isolated 0.8 s after the 37-38-floor group; k = 0.25 was
+  // rejected because the wide max would land at 13.5 s, past the
+  // 12 s cycle (the law would silently truncate). The height cycle
+  // reuses EXP-031's landing law verbatim (a linear height clock
+  // was computed and rejected — it spends 95% of the city in ~3 s).
+  // The two rulers DISAGREE on real buildings, and the disagreement
+  // is the piece: Gran Tokyo North Tower (202.3 m) records ONE
+  // floor, so it ignites at 0.2 s by floors and falls at 6.43 s by
+  // height; a 25.5 m building records 38 floors (7.6 s by floors,
+  // 2.28 s by height); the 235.2 m tower records NO floors, so it
+  // stays dark through the whole storeys cycle and falls last in
+  // the height cycle. The record is read as recorded — the quirks
+  // are data, not bugs to fix. Encoding is EXP-031's verbatim
+  // (dark base, 0.45 s flash 0xdde3ff x 1.8, settled warm 0xffa64d
+  // x 0.7), so the only difference between the cycles — and from
+  // EXP-031 — is the ordering attribute. Framings are EXP-031's
+  // two verified framings VERBATIM. Night, clouds off: no light
+  // that is not an ignition.
+  { id: "exp034-storeys", experiment: "EXP-034", title: "階の順番（試作）/ 建物は実測の階数の順に光る", place: "tokyo", time: "night", mode: "standard", cameraOverride: { lng: 139.7671, lat: 35.6812, distance: 1650, heading: 322, pitch: -48 }, performance: { loop: true, clouds: "off", floors: { secPerFloor: 0.2, flashSec: 0.45, cycleSec: 12, g: 9.8 }, shots: [{ camera: { lng: 139.7671, lat: 35.6812, distance: 1450, heading: 316, pitch: -47 }, durationSec: 8, ease: "inout" }, { camera: { lng: 139.7671, lat: 35.6812, distance: 2000, heading: 315, pitch: -48 }, durationSec: 8, ease: "out" }, { camera: { lng: 139.7671, lat: 35.6812, distance: 2000, heading: 315, pitch: -48 }, durationSec: 8, ease: "out" }] }, seed: 42, codeVersion: CODE_VERSION },
   { id: "exp021-breath-core", experiment: "EXP-021", title: "BREATHING CITY（試作）/ 街は自分の時間で呼吸する", place: "tokyo", time: "sunset", mode: "growth", growthOrder: "center-out", cameraOverride: { lng: 139.7585, lat: 35.6858, distance: 2100, heading: 320, pitch: -52 }, performance: { loop: true, progressCurve: "tide", shots: [{ camera: { lng: 139.7585, lat: 35.6858, distance: 2100, heading: 320, pitch: -52 }, durationSec: 24, ease: "inout" }, { camera: { lng: 139.7585, lat: 35.6858, distance: 1300, heading: 285, pitch: -38 }, durationSec: 24, ease: "inout" }] }, seed: 42, codeVersion: CODE_VERSION },
   { id: "exp021-breath-nocloud", experiment: "EXP-021", title: "BREATHING CITY（雲なし診断）/ 街は自分の時間で呼吸する", place: "tokyo", time: "sunset", mode: "growth", growthOrder: "center-out", cameraOverride: { lng: 139.7585, lat: 35.6858, distance: 2100, heading: 320, pitch: -52 }, performance: { loop: true, progressCurve: "tide", clouds: "off", shots: [{ camera: { lng: 139.7585, lat: 35.6858, distance: 2100, heading: 320, pitch: -52 }, durationSec: 24, ease: "inout" }, { camera: { lng: 139.7585, lat: 35.6858, distance: 1300, heading: 285, pitch: -38 }, durationSec: 24, ease: "inout" }] }, seed: 42, codeVersion: CODE_VERSION },
   { id: "exp003-porcelain", experiment: "EXP-003", title: "MATERIAL TOKYO / 陶器", place: "tokyo", time: "sunset", mode: "material", group: "controlled", material: "porcelain", seed: 1, codeVersion: CODE_VERSION },

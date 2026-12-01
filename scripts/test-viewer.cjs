@@ -68,7 +68,7 @@ const stageCode = stripTypeScriptTypes(read('src/stage.ts')).replace(/^import .*
 const recipeCode = stripTypeScriptTypes(recipes).replaceAll('export ', '');
 const timeline = vm.runInNewContext(recipeCode + '\n' + stageCode + '\n({stageFrame, RECIPES, PLACES});');
 const performances = timeline.RECIPES.filter(r => r.performance);
-assert.equal(performances.length, 21);
+assert.equal(performances.length, 22);
 for (const recipe of performances.filter(r => r.performance.progressCurve !== 'tide' && !r.performance.water)) {
   assert.equal(recipe.performance.shots.length, 3);
   const total = recipe.performance.shots.reduce((n, shot) => {
@@ -412,3 +412,74 @@ assert.ok(viewer.includes('recordClassSets'), 'viewer counts evaluated features 
 assert.ok(viewer.includes('...(recipe.performance?.record ? { transparent: true } : {})'), 'record layers opt into transparent for the ghost class');
 assert.ok(viewer.includes('0xbfc9d9'), 'FULL lift is the EXP-029 survivor-lift value');
 console.log('PASS: EXP-033 record portrait (census anchors, cycle clock, EXP-031 framings verbatim, controls untouched)');
+
+// EXP-034 contract: the two-ruler piece is opt-in, its storeys law
+// is the single pure implementation in stage.ts (storeysTimeSec,
+// shared with the viewer), its height cycle reuses EXP-031's
+// landingTimeSec verbatim, its cycle clock and axis alternation are
+// pure functions of elapsed, and its framings are EXP-031's verified
+// framings verbatim. The law anchors are REAL features from the
+// tileset census in EXP-034.md (Chiyoda + Chuo leaf B3DMs, 28,174
+// buildings; storeys coverage 89.4%, median 5, near max 42, wide
+// max 54).
+const tl034 = vm.runInNewContext(recipeCode + '\n' + stageCode + '\n({stageFrame, storeysTimeSec, landingTimeSec});');
+const exp034 = performances.find(r => r.id === 'exp034-storeys');
+assert.ok(exp034, 'exp034-storeys performance exists');
+assert.deepEqual(JSON.parse(JSON.stringify(exp034.performance.floors)), { secPerFloor: 0.2, flashSec: 0.45, cycleSec: 12, g: 9.8 });
+assert.equal(exp034.performance.clouds, 'off');
+assert.equal(exp034.time, 'night');
+// Framings verbatim from EXP-031.
+assert.deepEqual(exp034.cameraOverride, exp031r.cameraOverride, 'near framing verbatim from EXP-031');
+assert.deepEqual(exp034.performance.shots.map(s => s.camera), exp031r.performance.shots.map(s => s.camera), 'shot cameras verbatim from EXP-031');
+assert.deepEqual(exp034.performance.shots.map(s => s.durationSec), exp031r.performance.shots.map(s => s.durationSec));
+// The storeys law: t = 0.2 s per recorded floor (counting, not
+// falling). Anchors from the measured distribution:
+// - a 1-floor building ignites at 0.2 s (Gran Tokyo North Tower,
+//   bldg_b5b4d7d4-a078-4ca9-8ec3-87e5bdc63cde, 202.3 m tall but ONE
+//   recorded floor — the record is read as recorded);
+// - 0 floors is a recorded value: ignites at the cycle start;
+// - Gran Tokyo South Tower (bldg_cbea6733-379b-4490-b641-
+//   a1e68192107d, 42 floors, the near-field maximum, ~284 m from
+//   the station) ignites at 8.4 s, the cycle-A finale, 0.8 s after
+//   the 38-floor group at 7.6 s;
+// - the wide-field maximum (bldg_7aa9b49b-e1b4-4d50-96ff-
+//   6893e645cdd9, 54 floors, Tsukida) ignites at 10.8 s — inside
+//   the 12 s cycle (k = 0.25 would put it at 13.5 s and silently
+//   truncate the law; that is why 0.2 was chosen).
+assert.ok(Math.abs(tl034.storeysTimeSec(1, 0.2) - 0.2) < 1e-12, 'one floor ignites at 0.2s');
+assert.equal(tl034.storeysTimeSec(0, 0.2), 0, 'zero floors ignite at the cycle start');
+assert.ok(Math.abs(tl034.storeysTimeSec(42, 0.2) - 8.4) < 1e-9, 'the 42-floor near maximum ignites at 8.4s');
+assert.ok(Math.abs(tl034.storeysTimeSec(38, 0.2) - 7.6) < 1e-9, 'the 38-floor group ignites at 7.6s');
+assert.ok(Math.abs(tl034.storeysTimeSec(54, 0.2) - 10.8) < 1e-9, 'the 54-floor wide maximum ignites at 10.8s');
+// The ruler disagreement, pinned on real features:
+// - Gran Tokyo North Tower (202.3 m, 1 floor): storeys 0.2 s vs
+//   height ~6.43 s — first by floors, nearly last by height.
+// - bldg_dc5474c1-dd52-4e65-8ae8-912818c0358b (25.5 m, 38 floors):
+//   storeys 7.6 s vs height ~2.28 s — the mirror image.
+// - the district's tallest tower (bldg_25d370de-2c35-457b-b756-
+//   3444a3d02eb3, 235.2 m) records NO floors (all detail attributes
+//   null, EXP-033's NONE signature), so it never ignites in a
+//   storeys cycle, and in a height cycle it ignites last, at
+//   sqrt(48) ~ 6.93 s.
+assert.ok(Math.abs(tl034.landingTimeSec(202.3, 9.8) - 6.4254) < 1e-3, 'the 202.3 m tower falls at ~6.43s in a height cycle');
+assert.ok(Math.abs(tl034.landingTimeSec(25.5, 9.8) - 2.2810) < 1e-3, 'the 25.5 m / 38-floor building falls at ~2.28s in a height cycle');
+assert.ok(Math.abs(tl034.landingTimeSec(235.2, 9.8) - Math.sqrt(48)) < 1e-9, 'the 235.2 m tower falls last at sqrt(48) in a height cycle');
+// Cycle clock and axis alternation: 24 s loop, two 12 s cycles —
+// cycle 0 reads by storeys, cycle 1 by height, the loop wrap
+// restarts the storeys reading.
+for (const [e, cyc, el, axis] of [[0, 0, 0, 'storeys'], [8.4, 0, 8.4, 'storeys'], [11.99, 0, 11.99, 'storeys'], [12, 1, 0, 'height'], [18.93, 1, 6.93, 'height'], [23.5, 1, 11.5, 'height'], [24, 0, 0, 'storeys'], [36, 1, 0, 'height']]) {
+  const frame = tl034.stageFrame(exp034, e);
+  assert.equal(frame.floorsCycle, cyc, `floors cycle at ${e}s`);
+  assert.ok(Math.abs(frame.floorsElapsed - el) < 1e-9, `floors elapsed at ${e}s`);
+  assert.equal(frame.floorsAxis, axis, `floors axis at ${e}s`);
+}
+assert.equal(tl034.stageFrame(exp031r, 5).floorsElapsed, undefined, 'control recipe exposes no floors state');
+assert.equal(tl034.stageFrame(exp033, 5).floorsElapsed, undefined, 'control recipe exposes no floors state');
+assert.equal(tl034.stageFrame(performances.find(r => r.id === 'exp028-sound-front'), 5).floorsElapsed, undefined, 'control recipe exposes no floors state');
+// Viewer wiring: the shared laws, the truthful lit set, and the
+// axis-named caption.
+assert.ok(viewer.includes('storeysTimeSec(axisValue, fl.secPerFloor)'), 'viewer keys storeys ignitions on the stage.ts law');
+assert.ok(viewer.includes('landingTimeSec(axisValue, fl.g)'), 'viewer keys height ignitions on the EXP-031 law');
+assert.ok(viewer.includes('floorsLitSet'), 'viewer counts ignited features truthfully');
+assert.ok(viewer.includes('階数で読む') && viewer.includes('高さで読み直す'), 'caption names the active ruler');
+console.log('PASS: EXP-034 two rulers (storeys law anchors, ruler disagreement pinned, cycle/axis clock, controls untouched)');
