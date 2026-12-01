@@ -178,8 +178,15 @@ async function main() {
       // without a measured height never light.
       const height = p?.["bldg:measuredHeight"];
       const inBand = finite(height) && Math.abs(height - bandLevel) <= recipe.performance.band.halfWidth;
+      // EXP-027 CHECK 1 adjustment: 0xffc98a x 1.6 blew out to pale
+      // cream under the night stage exposure (1.7 x 1.25 = 2.125) — its
+      // post-exposure blue channel reached ~1.84, so all channels
+      // compressed together and the hue collapsed toward white. The
+      // deeper 0xffa64d x 1.15 keeps blue at ~0.74 post-exposure (hue
+      // survives as amber) while its emissive luminance (~0.81, Rec.709)
+      // still clears the ccl-bloom threshold 0.55, so the halo survives.
       return inBand
-        ? { color: new Color().setHex(0x141c2c), emissive: new Color().setHex(0xffc98a), emissiveIntensity: 1.6, metalness: 0, roughness: 1, opacity: 1, show: true }
+        ? { color: new Color().setHex(0x141c2c), emissive: new Color().setHex(0xffa64d), emissiveIntensity: 1.15, metalness: 0, roughness: 1, opacity: 1, show: true }
         : { color: new Color().setHex(0x141c2c), emissive: new Color().setHex(0x000000), emissiveIntensity: 0, metalness: 0, roughness: 1, opacity: 1, show: true };
     }
     if (recipe.performance?.water) {
