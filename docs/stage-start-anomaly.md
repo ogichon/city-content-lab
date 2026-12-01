@@ -126,3 +126,7 @@ stale (see also the `verify_measured_artifact` skill).
 If the stage shows `unknown stage: <id>`, the bundle is stale:
 do not record a creative verdict; refresh the deploy/cache and
 re-run the CHECK from step 1.
+
+## 追補（2026-12-01、EXP-029 のプリフライトで判明）
+
+運用ルールの grep 対象について訂正: レシピ ID は viewer 本体チャンクではなく、別チャンク `assets/recipes-<hash>.js` に収録されている（viewer.html が参照する全 JS を対象にすること）。EXP-029 のプリフライトでは、viewer チャンク側の機構マーカー（auditVanishedCounts 等）と recipes チャンク側のレシピ ID の両方を確認してから CHECK を開始し、誤判定なく判定できた。
