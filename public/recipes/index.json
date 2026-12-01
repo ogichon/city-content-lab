@@ -839,7 +839,7 @@
         "lat": 35.6813235,
         "distance": 1200,
         "heading": 270,
-        "pitch": -2
+        "pitch": -3
       },
       "performance": {
         "loop": true,
@@ -861,7 +861,7 @@
               "lat": 35.6813235,
               "distance": 1200,
               "heading": 270,
-              "pitch": -2
+              "pitch": -3
             },
             "durationSec": 8,
             "ease": "inout"
@@ -872,7 +872,7 @@
               "lat": 35.6813235,
               "distance": 1200,
               "heading": 270,
-              "pitch": -2
+              "pitch": -3
             },
             "durationSec": 8,
             "ease": "inout"
@@ -883,7 +883,7 @@
               "lat": 35.6813235,
               "distance": 1200,
               "heading": 270,
-              "pitch": -2
+              "pitch": -3
             },
             "durationSec": 8,
             "ease": "inout"
