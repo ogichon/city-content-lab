@@ -466,35 +466,24 @@
       "cameraOverride": {
         "lng": 139.7671,
         "lat": 35.6812,
-        "distance": 900,
+        "distance": 950,
         "heading": 292,
-        "pitch": -4
+        "pitch": -3.8
       },
       "performance": {
         "loop": true,
         "clouds": "off",
         "band": {
-          "halfWidth": 16
+          "halfWidth": 26
         },
         "shots": [
           {
             "camera": {
               "lng": 139.7671,
               "lat": 35.6812,
-              "distance": 780,
+              "distance": 920,
               "heading": 285,
-              "pitch": -13
-            },
-            "durationSec": 8,
-            "ease": "inout"
-          },
-          {
-            "camera": {
-              "lng": 139.7671,
-              "lat": 35.6812,
-              "distance": 700,
-              "heading": 296,
-              "pitch": -19
+              "pitch": -11
             },
             "durationSec": 8,
             "ease": "inout"
@@ -504,8 +493,19 @@
               "lng": 139.7671,
               "lat": 35.6812,
               "distance": 900,
+              "heading": 296,
+              "pitch": -14.7
+            },
+            "durationSec": 8,
+            "ease": "inout"
+          },
+          {
+            "camera": {
+              "lng": 139.7671,
+              "lat": 35.6812,
+              "distance": 950,
               "heading": 292,
-              "pitch": -4
+              "pitch": -3.8
             },
             "durationSec": 8,
             "ease": "inout"
