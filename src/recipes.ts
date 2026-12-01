@@ -210,6 +210,17 @@ export interface Recipe {
     // ignites in that cycle. Existing recipes never set this, so
     // their behaviour is unchanged.
     floors?: { secPerFloor: number; flashSec: number; cycleSec: number; g: number };
+    // EXP-035 opt-in (viewer.ts / stage.ts). radius is the camera-
+    // relative gate: a building is lit only while the HORIZONTAL
+    // distance between its real centroid and the stage camera's own
+    // ground point is within radiusM (stage.ts's withinRadius,
+    // shared with the tests; the centre is derived in stage.ts from
+    // the interpolated stage camera). Entering the disc flashes
+    // (flashSec, the EXP-028/031 flash values), inside settles to a
+    // steady warm emissive, leaving returns to the dark mass at
+    // once. Existing recipes never set this, so their behaviour is
+    // unchanged.
+    radius?: { radiusM: number; flashSec: number };
     // EXP-029 opt-in (viewer.ts / stage.ts). audit is the vanishing
     // audit: over the stage loop, buildings whose PLATEAU record is
     // incomplete are flagged (amber) and then removed, in audit order.
@@ -516,6 +527,43 @@ export const RECIPES: Recipe[] = [
   // two verified framings VERBATIM. Night, clouds off: no light
   // that is not an ignition.
   { id: "exp034-storeys", experiment: "EXP-034", title: "階の順番（試作）/ 建物は実測の階数の順に光る", place: "tokyo", time: "night", mode: "standard", cameraOverride: { lng: 139.7671, lat: 35.6812, distance: 1650, heading: 322, pitch: -48 }, performance: { loop: true, clouds: "off", floors: { secPerFloor: 0.2, flashSec: 0.45, cycleSec: 12, g: 9.8 }, shots: [{ camera: { lng: 139.7671, lat: 35.6812, distance: 1450, heading: 316, pitch: -47 }, durationSec: 8, ease: "inout" }, { camera: { lng: 139.7671, lat: 35.6812, distance: 2000, heading: 315, pitch: -48 }, durationSec: 8, ease: "out" }, { camera: { lng: 139.7671, lat: 35.6812, distance: 2000, heading: 315, pitch: -48 }, durationSec: 8, ease: "out" }] }, seed: 42, codeVersion: CODE_VERSION },
+  // EXP-035: the cadence line's tenth piece, theme-bank N3 (see
+  // EXP-035.md). One rule: light reaches only within a fixed radius
+  // of the camera — a building is lit only while the horizontal
+  // distance between its real centroid and the stage camera's own
+  // ground point is within 800 m. The gate's centre is NOT world-
+  // fixed (EXP-027's band rode the camera's height, EXP-028's front
+  // was fixed on the station): it travels with the camera, so the
+  // lit disc is a pool of light at the viewer's feet that sweeps
+  // the district as the stage camera flies. Distance definition was
+  // decided by arithmetic (EXP-035.md): at these framings the
+  // camera flies 1,072-1,149 m up, so a 3D gate under any candidate
+  // radius would light nothing, and a larger 3D radius would
+  // project to an altitude-varying ground radius — not a fixed
+  // radius on the city. Radius 800 m was chosen by measurement on
+  // the actual tilesets: R=400 puts the rim at the frame's near
+  // edge (at most 37 lit buildings ever visible), R=600 thins to
+  // ~35 visible on the palace leg, R=800 keeps 132-1,287 buildings
+  // visibly lit (4-22% of the frame, always a minority) with
+  // 1,658-4,739 inside the disc along the path. The camera path is
+  // a CLOSED loop (shot 3 returns exactly to the cameraOverride
+  // framing — no seam cut): Ginza -> Tokyo Station -> the palace's
+  // east edge -> back. The DISC's track (camera ground points,
+  // derived in stage.ts) runs Tsukiji/Ginza-east -> Ginza ->
+  // Marunouchi-north -> Yurakucho/Ginza: its east rim crosses the
+  // Sumida river at the start (~21% of the disc is river), it
+  // passes over Tokyo Station itself mid-loop (the station is
+  // outside at the B keyframe, 965 m, enters the light at ~10 s,
+  // closest 211 m at 14 s, leaves at ~20 s), and its west rim cuts
+  // ~165 m into the palace grounds at the end (~6.9% void).
+  // Footprint-verified (EXP-031 method): 98.2% inside the Chiyoda
+  // + Chuo tilesets this place loads, 0.0% Minato. Encoding is
+  // binary (no annulus — the boundary reads as the wave of entry
+  // flashes itself): entry flash 0xdde3ff x 1.8 for 0.45 s (the
+  // EXP-028/031 values), settled warm 0xffa64d x 0.7 inside, the
+  // dark base mass outside. Night, clouds off: no light that is
+  // not within the radius.
+  { id: "exp035-radius", experiment: "EXP-035", title: "灯りの半径（試作）/ 灯りはカメラから一定の距離までしか届かない", place: "tokyo", time: "night", mode: "standard", cameraOverride: { lng: 139.7725, lat: 35.6762, distance: 1500, heading: 322, pitch: -50 }, performance: { loop: true, clouds: "off", radius: { radiusM: 800, flashSec: 0.45 }, shots: [{ camera: { lng: 139.7671, lat: 35.6812, distance: 1500, heading: 318, pitch: -50 }, durationSec: 8, ease: "inout" }, { camera: { lng: 139.7585, lat: 35.6878, distance: 1400, heading: 295, pitch: -50 }, durationSec: 8, ease: "inout" }, { camera: { lng: 139.7725, lat: 35.6762, distance: 1500, heading: 322, pitch: -50 }, durationSec: 8, ease: "inout" }] }, seed: 42, codeVersion: CODE_VERSION },
   { id: "exp021-breath-core", experiment: "EXP-021", title: "BREATHING CITY（試作）/ 街は自分の時間で呼吸する", place: "tokyo", time: "sunset", mode: "growth", growthOrder: "center-out", cameraOverride: { lng: 139.7585, lat: 35.6858, distance: 2100, heading: 320, pitch: -52 }, performance: { loop: true, progressCurve: "tide", shots: [{ camera: { lng: 139.7585, lat: 35.6858, distance: 2100, heading: 320, pitch: -52 }, durationSec: 24, ease: "inout" }, { camera: { lng: 139.7585, lat: 35.6858, distance: 1300, heading: 285, pitch: -38 }, durationSec: 24, ease: "inout" }] }, seed: 42, codeVersion: CODE_VERSION },
   { id: "exp021-breath-nocloud", experiment: "EXP-021", title: "BREATHING CITY（雲なし診断）/ 街は自分の時間で呼吸する", place: "tokyo", time: "sunset", mode: "growth", growthOrder: "center-out", cameraOverride: { lng: 139.7585, lat: 35.6858, distance: 2100, heading: 320, pitch: -52 }, performance: { loop: true, progressCurve: "tide", clouds: "off", shots: [{ camera: { lng: 139.7585, lat: 35.6858, distance: 2100, heading: 320, pitch: -52 }, durationSec: 24, ease: "inout" }, { camera: { lng: 139.7585, lat: 35.6858, distance: 1300, heading: 285, pitch: -38 }, durationSec: 24, ease: "inout" }] }, seed: 42, codeVersion: CODE_VERSION },
   { id: "exp003-porcelain", experiment: "EXP-003", title: "MATERIAL TOKYO / 陶器", place: "tokyo", time: "sunset", mode: "material", group: "controlled", material: "porcelain", seed: 1, codeVersion: CODE_VERSION },

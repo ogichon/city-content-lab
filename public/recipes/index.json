@@ -1018,6 +1018,66 @@
       "codeVersion": "0.1.0"
     },
     {
+      "id": "exp035-radius",
+      "experiment": "EXP-035",
+      "title": "灯りの半径（試作）/ 灯りはカメラから一定の距離までしか届かない",
+      "place": "tokyo",
+      "time": "night",
+      "mode": "standard",
+      "cameraOverride": {
+        "lng": 139.7725,
+        "lat": 35.6762,
+        "distance": 1500,
+        "heading": 322,
+        "pitch": -50
+      },
+      "performance": {
+        "loop": true,
+        "clouds": "off",
+        "radius": {
+          "radiusM": 800,
+          "flashSec": 0.45
+        },
+        "shots": [
+          {
+            "camera": {
+              "lng": 139.7671,
+              "lat": 35.6812,
+              "distance": 1500,
+              "heading": 318,
+              "pitch": -50
+            },
+            "durationSec": 8,
+            "ease": "inout"
+          },
+          {
+            "camera": {
+              "lng": 139.7585,
+              "lat": 35.6878,
+              "distance": 1400,
+              "heading": 295,
+              "pitch": -50
+            },
+            "durationSec": 8,
+            "ease": "inout"
+          },
+          {
+            "camera": {
+              "lng": 139.7725,
+              "lat": 35.6762,
+              "distance": 1500,
+              "heading": 322,
+              "pitch": -50
+            },
+            "durationSec": 8,
+            "ease": "inout"
+          }
+        ]
+      },
+      "seed": 42,
+      "codeVersion": "0.1.0"
+    },
+    {
       "id": "exp021-breath-core",
       "experiment": "EXP-021",
       "title": "BREATHING CITY（試作）/ 街は自分の時間で呼吸する",

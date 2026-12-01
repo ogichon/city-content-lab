@@ -68,7 +68,7 @@ const stageCode = stripTypeScriptTypes(read('src/stage.ts')).replace(/^import .*
 const recipeCode = stripTypeScriptTypes(recipes).replaceAll('export ', '');
 const timeline = vm.runInNewContext(recipeCode + '\n' + stageCode + '\n({stageFrame, RECIPES, PLACES});');
 const performances = timeline.RECIPES.filter(r => r.performance);
-assert.equal(performances.length, 22);
+assert.equal(performances.length, 23);
 for (const recipe of performances.filter(r => r.performance.progressCurve !== 'tide' && !r.performance.water)) {
   assert.equal(recipe.performance.shots.length, 3);
   const total = recipe.performance.shots.reduce((n, shot) => {
@@ -483,3 +483,86 @@ assert.ok(viewer.includes('landingTimeSec(axisValue, fl.g)'), 'viewer keys heigh
 assert.ok(viewer.includes('floorsLitSet'), 'viewer counts ignited features truthfully');
 assert.ok(viewer.includes('階数で読む') && viewer.includes('高さで読み直す'), 'caption names the active ruler');
 console.log('PASS: EXP-034 two rulers (storeys law anchors, ruler disagreement pinned, cycle/axis clock, controls untouched)');
+
+// EXP-035 contract: the camera-relative gate is opt-in, its centre
+// and its inside/outside test are the single pure implementations
+// in stage.ts (cameraGroundPoint / withinRadius, shared with the
+// viewer), the centre is derived from the INTERPOLATED stage camera
+// (never re-interpolated in the viewer), and the camera path is the
+// measured closed loop pinned below. The gate anchors are REAL
+// features from the tileset census in EXP-035.md (Chiyoda + Chuo
+// leaf B3DMs, 28,174 buildings), measured from the B keyframe's
+// camera ground point (139.77423, 35.67472).
+const tl035 = vm.runInNewContext(recipeCode + '\n' + stageCode + '\n({stageFrame, cameraGroundPoint, withinRadius, sightLineFromCamera});');
+const exp035 = performances.find(r => r.id === 'exp035-radius');
+assert.ok(exp035, 'exp035-radius performance exists');
+assert.deepEqual(JSON.parse(JSON.stringify(exp035.performance.radius)), { radiusM: 800, flashSec: 0.45 });
+assert.equal(exp035.performance.clouds, 'off');
+assert.equal(exp035.time, 'night');
+// The path is a closed loop: cameraOverride is the A keyframe and
+// shot 3 returns to it exactly, so the loop wraps without a cut.
+const keyA035 = { lng: 139.7725, lat: 35.6762, distance: 1500, heading: 322, pitch: -50 };
+const keyB035 = { lng: 139.7671, lat: 35.6812, distance: 1500, heading: 318, pitch: -50 };
+const keyC035 = { lng: 139.7585, lat: 35.6878, distance: 1400, heading: 295, pitch: -50 };
+assert.deepEqual(JSON.parse(JSON.stringify(exp035.cameraOverride)), keyA035, 'cameraOverride is the A keyframe');
+assert.deepEqual(JSON.parse(JSON.stringify(exp035.performance.shots.map(s => s.camera))), [keyB035, keyC035, keyA035], 'shot keyframes pinned (A -> B -> C -> A)');
+assert.deepEqual(JSON.parse(JSON.stringify(exp035.performance.shots.map(s => s.durationSec))), [8, 8, 8]);
+// Ground-point derivation at the B keyframe: distance 1500,
+// pitch -50 deg -> height 1500 x sin(50 deg) = 1149.1 m, horizontal
+// offset 1500 x cos(50 deg) = 964.2 m behind the station target.
+const camB035 = { ...timeline.PLACES.tokyo.camera, ...keyB035 };
+const groundB035 = tl035.cameraGroundPoint(camB035);
+assert.ok(Math.abs(groundB035.height - 1149.1) < 0.5, `camera height ${groundB035.height}`);
+assert.ok(Math.abs(groundB035.horiz - 964.2) < 0.5, `horizontal offset ${groundB035.horiz}`);
+assert.ok(Math.abs(groundB035.lng - 139.77423) < 0.0001 && Math.abs(groundB035.lat - 35.67472) < 0.0001, `ground point ${groundB035.lng}, ${groundB035.lat}`);
+// The derivation agrees with the shipped EXP-032 sight line when
+// the target is the camera's own target (camE/camN are the ground
+// point's offset from the target, in metres).
+const sightB035 = tl035.sightLineFromCamera(camB035, camB035.lng, camB035.lat);
+const kxB035 = 111320 * Math.cos(camB035.lat * Math.PI / 180);
+assert.ok(Math.abs((groundB035.lng - camB035.lng) * kxB035 - sightB035.camE) < 1e-6, 'ground point E agrees with sightLineFromCamera');
+assert.ok(Math.abs((groundB035.lat - camB035.lat) * 110540 - sightB035.camN) < 1e-6, 'ground point N agrees with sightLineFromCamera');
+assert.ok(Math.abs(groundB035.height - sightB035.camH) < 1e-9, 'ground point height agrees with sightLineFromCamera');
+// Gate anchors (withinRadius from ground B, R = 800): real
+// features at measured distances — 18.9 m and 300.2 m inside, the
+// district's tallest tower (235.2 m) inside at 668.1 m, a
+// Nihonbashi building inside near the rim at 700.2 m, a Tsukiji
+// building outside near the rim at 850.1 m, and Tokyo Station
+// itself outside at 964.9 m (it enters the light mid-loop, below).
+const wr035 = (x, y) => tl035.withinRadius(groundB035.lng, groundB035.lat, x, y, 800);
+assert.equal(wr035(139.77423080343377, 35.67489069098842), true, 'bldg_c12e9ea4 (18.9 m) is inside');
+assert.equal(wr035(139.77672259064167, 35.67651349406773), true, 'bldg_6cbd6c16 (300.2 m) is inside');
+assert.equal(wr035(139.7690955618694, 35.67906639075454), true, 'the 235.2 m tower (668.1 m) is inside at the B keyframe');
+assert.equal(wr035(139.78031238122725, 35.678639252272326), true, 'bldg_10dc0890 (700.2 m) is inside near the rim');
+assert.equal(wr035(139.7738647199803, 35.66703516997018), false, 'bldg_755e1543 (850.1 m) is outside near the rim');
+assert.equal(wr035(139.76725119307451, 35.68132354731679), false, 'Tokyo Station (964.9 m) is outside at the B keyframe');
+// No centroid: never inside.
+assert.equal(tl035.withinRadius(groundB035.lng, groundB035.lat, undefined, undefined, 800), false, 'no centroid is never inside');
+// Stage state: the centre comes from the interpolated camera — at
+// 0 s it is the A keyframe's ground point, at 12 s it has travelled
+// to the measured mid-leg position, and the closed loop wraps to
+// the identical centre. The station feature, tested against each
+// frame's own centre, is outside at 0 s and inside at 14 s (the
+// disc passes over the station mid-loop, EXP-035.md).
+const frame035a = tl035.stageFrame(exp035, 0);
+const groundA035 = tl035.cameraGroundPoint({ ...timeline.PLACES.tokyo.camera, ...keyA035 });
+assert.ok(Math.abs(frame035a.radiusCenter.lng - groundA035.lng) < 1e-9 && Math.abs(frame035a.radiusCenter.lat - groundA035.lat) < 1e-9, 'centre at 0 s is the A ground point');
+assert.equal(frame035a.radiusElapsed, 0);
+const frame035mid = tl035.stageFrame(exp035, 12);
+assert.ok(Math.abs(frame035mid.radiusCenter.lng - 139.77109) < 0.0005 && Math.abs(frame035mid.radiusCenter.lat - 35.67948) < 0.0005, `centre at 12 s ${frame035mid.radiusCenter.lng}, ${frame035mid.radiusCenter.lat}`);
+assert.equal(frame035mid.radiusElapsed, 12);
+assert.deepEqual(tl035.stageFrame(exp035, 24).radiusCenter, frame035a.radiusCenter, 'closed loop wraps to the identical centre');
+assert.equal(tl035.withinRadius(frame035a.radiusCenter.lng, frame035a.radiusCenter.lat, 139.76725119307451, 35.68132354731679, 800), false, 'station outside the disc at 0 s');
+const frame035st = tl035.stageFrame(exp035, 14);
+assert.equal(tl035.withinRadius(frame035st.radiusCenter.lng, frame035st.radiusCenter.lat, 139.76725119307451, 35.68132354731679, 800), true, 'station inside the disc at 14 s');
+// Control recipes never expose radius state.
+assert.equal(tl035.stageFrame(exp031r, 5).radiusCenter, undefined, 'control recipe exposes no radius centre');
+assert.equal(tl035.stageFrame(exp034, 5).radiusCenter, undefined, 'control recipe exposes no radius centre');
+assert.equal(tl035.stageFrame(performances.find(r => r.id === 'exp028-sound-front'), 5).radiusElapsed, undefined, 'control recipe exposes no radius clock');
+// Viewer wiring: the shared gate, the truthful lit set, the entry
+// state, and the radius caption.
+assert.ok(viewer.includes('withinRadius('), 'viewer wires the shared gate');
+assert.ok(viewer.includes('radiusLitSet'), 'viewer counts currently-lit features truthfully');
+assert.ok(viewer.includes('radiusEnteredMap'), 'viewer tracks per-feature entry for the flash');
+assert.ok(viewer.includes('灯りはカメラから半径'), 'caption states the rule and the radius');
+console.log('PASS: EXP-035 camera-relative gate (ground-point derivation, real-feature anchors, closed-loop path pinned, controls untouched)');
