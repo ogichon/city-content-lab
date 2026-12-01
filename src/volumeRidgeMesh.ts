@@ -42,7 +42,11 @@
 // ridgeCells() hook to feed src/storeysCells.ts instead. The
 // shaders know nothing of either quantity: aData.x is a prism
 // height, aData.y a flat-phase shading norm, aData.z the dark
-// flag, whichever aggregation baked them.
+// flag, whichever aggregation baked them. Session 2 of EXP-044
+// added a second hook, ridgeShading(): the fragment shader's
+// shade constants are per-desc uniforms whose defaults here are
+// EXP-039's literals (its rendering is unchanged); the storeys
+// desc overrides them for its much lower prisms.
 import {
   MeshDescWithSelectiveEffect,
   setupMaterialForMRT,
@@ -77,6 +81,25 @@ export type RidgeCellData = {
   dark: 0 | 1;
 };
 
+/** Per-desc shading constants for the fragment shader (EXP-044
+ *  session 2): top-face shade = base + slope * vn in the flat
+ *  (map) and ridge (cap) phases; wall shade = (wallBase +
+ *  wallSlope * up) * (wallLightBase + wallLightSlope * diff).
+ *  The defaults on VolumeRidgeDesc are EXP-039's proven literals,
+ *  so its rendering is unchanged; StoreysRidgeDesc overrides the
+ *  hook with softer caps and darker walls (its prisms are ~20x
+ *  shorter, so the step between neighbours needs the contrast). */
+export type RidgeShading = {
+  mapBase: number;
+  mapSlope: number;
+  capBase: number;
+  capSlope: number;
+  wallBase: number;
+  wallSlope: number;
+  wallLightBase: number;
+  wallLightSlope: number;
+};
+
 const vertexShader = /* glsl */ `
   attribute vec3 aInfo; // x: 0 top, 1 wall; y: 0 at the foot, 1 at the head
   attribute vec3 aData; // x: prism height (m), y: log-volume norm (map shading), z: dark flag
@@ -102,6 +125,14 @@ const vertexShader = /* glsl */ `
 // closing brace, so keep main() last (humo's discipline).
 const fragmentShader = /* glsl */ `
   uniform float uExtrude;
+  uniform float uMapBase;
+  uniform float uMapSlope;
+  uniform float uCapBase;
+  uniform float uCapSlope;
+  uniform float uWallBase;
+  uniform float uWallSlope;
+  uniform float uWallLightBase;
+  uniform float uWallLightSlope;
   varying vec3 vInfo;
   varying float vNorm;
   varying vec3 vPosV;
@@ -125,13 +156,16 @@ const fragmentShader = /* glsl */ `
       // CHECK 1: at 0.82 + 0.28 the brightest caps crossed 1.0
       // with the diffuse term and blew out to flat white,
       // weakening the height read; this material is the piece's
-      // own, no shared preset is touched).
-      float mapShade = 0.45 + 0.55 * vNorm;
-      float capShade = 0.70 + 0.22 * vNorm;
+      // own, no shared preset is touched). The shade constants
+      // arrive through the ridgeShading() hook (EXP-044
+      // session 2): the defaults below reproduce this piece's
+      // literals exactly; the storeys desc overrides them.
+      float mapShade = uMapBase + uMapSlope * vNorm;
+      float capShade = uCapBase + uCapSlope * vNorm;
       c = porcelain * mix(mapShade, capShade, uExtrude) * (0.75 + 0.45 * diff);
     } else {
       // Wall: darker toward the foot, so the ridge reads as form.
-      c = porcelain * (0.38 + 0.42 * vInfo.y) * (0.7 + 0.5 * diff);
+      c = porcelain * (uWallBase + uWallSlope * vInfo.y) * (uWallLightBase + uWallLightSlope * diff);
     }
     gl_FragColor = vec4(c, 1.0);
   }
@@ -161,6 +195,20 @@ export class VolumeRidgeDesc extends MeshDescWithSelectiveEffect<VolumeRidgeConf
    *  registration / config key) differ between the two pieces. */
   protected ridgeCells(): ReadonlyArray<RidgeCellData> {
     return VOLUME_CELLS;
+  }
+
+  /** The fragment shader's shading constants (see RidgeShading).
+   *  These defaults are EXP-039's literals — the values its
+   *  CHECK 2 established the piece with — so the volume ridge
+   *  renders exactly as before. StoreysRidgeDesc overrides this
+   *  one hook, like ridgeCells(), for its own presentation. */
+  protected ridgeShading(): RidgeShading {
+    return {
+      mapBase: 0.45, mapSlope: 0.55,
+      capBase: 0.70, capSlope: 0.22,
+      wallBase: 0.38, wallSlope: 0.42,
+      wallLightBase: 0.7, wallLightSlope: 0.5,
+    };
   }
 
   createMesh() {
@@ -215,12 +263,21 @@ export class VolumeRidgeDesc extends MeshDescWithSelectiveEffect<VolumeRidgeConf
     geometry.setAttribute("aData", new BufferAttribute(data, 3));
     geometry.setIndex(new BufferAttribute(index, 1));
 
+    const shading = this.ridgeShading();
     const material = new ShaderMaterial({
       vertexShader,
       fragmentShader,
       uniforms: {
         uExtrude: this.extrude,
         uTileHeight: { value: tileHeight },
+        uMapBase: { value: shading.mapBase },
+        uMapSlope: { value: shading.mapSlope },
+        uCapBase: { value: shading.capBase },
+        uCapSlope: { value: shading.capSlope },
+        uWallBase: { value: shading.wallBase },
+        uWallSlope: { value: shading.wallSlope },
+        uWallLightBase: { value: shading.wallLightBase },
+        uWallLightSlope: { value: shading.wallLightSlope },
       },
       side: DoubleSide, // derivative normals are flipped to the viewer in the shader
     });
