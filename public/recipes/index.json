@@ -614,11 +614,11 @@
       "time": "night",
       "mode": "standard",
       "cameraOverride": {
-        "lng": 139.7705,
-        "lat": 35.6745,
-        "distance": 1500,
-        "heading": 305,
-        "pitch": -47
+        "lng": 139.7728,
+        "lat": 35.6718,
+        "distance": 1900,
+        "heading": 315,
+        "pitch": -48
       },
       "performance": {
         "loop": true,
@@ -627,44 +627,42 @@
           "steps": [
             {
               "label": "用途が不明・記録なし",
+              "cls": 1,
               "from": 0.08,
-              "hide": 0.2
-            },
-            {
-              "label": "階数が記録なし",
-              "from": 0.28,
-              "hide": 0.4
+              "hide": 0.18
             },
             {
               "label": "高さが記録なし",
-              "from": 0.48,
-              "hide": 0.6
+              "cls": 3,
+              "from": 0.24,
+              "hide": 0.34
             },
             {
               "label": "詳細記録が丸ごとない",
-              "from": 0.68,
-              "hide": 0.8
+              "cls": 4,
+              "from": 0.42,
+              "hide": 0.62
             }
           ]
         },
         "shots": [
           {
             "camera": {
-              "lng": 139.7725,
-              "lat": 35.6715,
-              "distance": 1250,
-              "heading": 322,
-              "pitch": -44
+              "lng": 139.7738,
+              "lat": 35.6708,
+              "distance": 1700,
+              "heading": 306,
+              "pitch": -46
             },
             "durationSec": 8,
             "ease": "inout"
           },
           {
             "camera": {
-              "lng": 139.769,
-              "lat": 35.676,
-              "distance": 1700,
-              "heading": 288,
+              "lng": 139.7718,
+              "lat": 35.673,
+              "distance": 2100,
+              "heading": 324,
               "pitch": -50
             },
             "durationSec": 8,
@@ -672,11 +670,11 @@
           },
           {
             "camera": {
-              "lng": 139.7705,
-              "lat": 35.6745,
-              "distance": 1500,
-              "heading": 305,
-              "pitch": -47
+              "lng": 139.7728,
+              "lat": 35.6718,
+              "distance": 1900,
+              "heading": 315,
+              "pitch": -48
             },
             "durationSec": 8,
             "ease": "out"
