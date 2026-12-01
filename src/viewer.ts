@@ -2,6 +2,7 @@ import { stageFrame, landingTimeSec, storeysTimeSec, sightLineFromCamera, corrid
 import ThreeView, { Color } from "@navaramap/three";
 import { DefaultPlugin, type DefaultDescriptions } from "@navaramap/three-default-plugin";
 import { getRecipe, getRecipeOrNull, RECIPES, PLACES, TIMES, MATERIALS, seededRank, effectiveCamera } from "./recipes";
+import { SpikePrismDesc } from "./spikeMesh";
 
 const status = (message: string) => { document.getElementById("status")!.textContent = message; (window as any).__status = message; };
 const finite = (n: unknown): n is number => typeof n === "number" && Number.isFinite(n);
@@ -985,6 +986,22 @@ async function main() {
       } as any);
       waterPlaneLevel = 0;
     } catch (error) { console.warn("water plane unavailable", error); }
+  }
+  if (stage && recipe.performance?.spikeMesh) {
+    // EXP-039 SPIKE (throwaway, not the piece): register the custom
+    // MeshDesc from src/spikeMesh.ts and add ONE prism at the recipe
+    // target, terrain-referenced. Its geometry is computed at runtime
+    // from the recipe's real volume value. This is the first custom
+    // mesh descriptor CCL has ever added — the mechanism class behind
+    // humo's pieces (registerMesh + addMesh), proven here in
+    // miniature. Verdict and limits: EXP-039.md.
+    try {
+      view.registerMesh("spikePrism", SpikePrismDesc as any);
+      view.addMesh({
+        geodetic: { lng: camera.lng, lat: camera.lat, height: 0, heightReference: "terrain" },
+        spikePrism: { volume: recipe.performance.spikeMesh.volume, radius: recipe.performance.spikeMesh.radius },
+      } as any);
+    } catch (error) { console.warn("spike prism unavailable", error); }
   }
   if (fixedProgress !== undefined) { progress = fixedProgress; refresh(); }
   try {
