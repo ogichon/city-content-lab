@@ -261,6 +261,59 @@ export function volumePhaseAt(elapsedSec: number, cycleSec: number, fadeSec: num
   return { cycle, blend };
 }
 
+// EXP-041: the class of one value against ascending thresholds —
+// the count of thresholds the value reaches or passes (0 =
+// below the first threshold, thresholds.length = at or above
+// the last). The thresholds are the recipe's baked percentile
+// landmarks of the measured field (EXP-041.md: the [50 / 90 /
+// 99 / 99.9] percentile values of the volume and of the height
+// distributions over the FIXED population — the buildings whose
+// volume is computable, stage.ts's volumeOf). A value that is
+// not a positive finite number has no class (-1): no volume, no
+// class, never lit — the same honesty as volumeOf itself. Pure,
+// shared between viewer.ts and the tests.
+export function volumeClassOf(value: unknown, thresholds: number[]): number {
+  if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) return -1;
+  let c = 0;
+  for (const t of thresholds) if (value >= t) c++;
+  return c;
+}
+
+// EXP-041: the two-readings clock, HARD edition. The loop is
+// two cycles of cycleSec (cycle 0 reads bigness by volume
+// class, cycle 1 by height class) with an instant re-sort at
+// each boundary — NO crossfade: fading between class levels
+// would pass through intensities that belong to no class,
+// re-creating the continuous field EXP-038's prescription
+// forbids (the hard phase cut is the EXP-036 / EXP-040 grammar
+// in this viewer). inCycle is the seconds since the current
+// cycle began — the flash clock for the re-sort instant. Pure,
+// shared between viewer.ts (via stageFrame) and the tests.
+export function volumeClassCycleAt(elapsedSec: number, cycleSec: number): { cycle: number; inCycle: number } {
+  const total = cycleSec * 2;
+  const t = ((elapsedSec % total) + total) % total;
+  const cycle = Math.floor(t / cycleSec);
+  return { cycle, inCycle: t - cycle * cycleSec };
+}
+
+// EXP-041: is this building's re-sort NEWS? At each switch the
+// buildings that moved a lot flash (the lab's standard flash):
+// a jump of two or more classes, or any move across the top
+// class's boundary (entering or leaving the crown). The rule
+// is symmetric in the two classes, so the same measured set
+// (150 of 24,795 in the census — EXP-041.md) flashes at both
+// switches. Flashing EVERY mover was measured and rejected:
+// 4,722 buildings (19.0% of the population) blinking at once
+// reads as a global pulse, not as information, and the anchor
+// events drown in it. A one-class move that does not cross the
+// crown is read from the class steps themselves — the flash
+// marks the headlines, not the full re-ranking. Pure, shared
+// between viewer.ts and the tests.
+export function volumeClassMoved(vClass: number, hClass: number, topClass: number): boolean {
+  if (vClass < 0 || hClass < 0) return false;
+  return Math.abs(vClass - hClass) >= 2 || (vClass === topClass) !== (hClass === topClass);
+}
+
 // EXP-039: the flip clock. One rule for the ridge's time grammar:
 // the loop starts as a flat map (extrude 0 — H3 tiles shaded by
 // value), the prisms rise to their full real-volume heights over
@@ -557,6 +610,25 @@ export function stageFrame(recipe: Recipe, elapsedSec: number) {
         volumeWeight = phase.cycle === 0 ? phase.blend : 1 - phase.blend;
         volumeLabel = volumeWeight < 0.5 ? "体積" : "高さ";
       }
+      // EXP-041: the two readings of bigness, quantised.
+      // volumeClassCycleAt (above) is the single pure clock:
+      // volumeClassCycle is the cycle being read (0 = volume
+      // classes, 1 = height classes), volumeClassElapsed the
+      // seconds since that cycle began (the re-sort flash
+      // clock), and volumeClassLabel the reading's name. The
+      // re-sort at each boundary is HARD — no weight, no blend
+      // (contrast performance.volume's crossfade, EXP-038).
+      // Recipes without performance.volumeClasses get undefined
+      // and the viewer never touches the class state.
+      let volumeClassCycle: number | undefined;
+      let volumeClassElapsed: number | undefined;
+      let volumeClassLabel: string | undefined;
+      if (performance.volumeClasses) {
+        const cls = volumeClassCycleAt(elapsed, performance.volumeClasses.cycleSec);
+        volumeClassCycle = cls.cycle;
+        volumeClassElapsed = cls.inCycle;
+        volumeClassLabel = cls.cycle === 0 ? "体積" : "高さ";
+      }
       // EXP-039: the flip. ridgeExtrudeAt (above) is the single
       // pure clock: ridgeExtrude is the one global extrusion
       // factor the viewer hands to the ridge mesh's shader
@@ -591,7 +663,7 @@ export function stageFrame(recipe: Recipe, elapsedSec: number) {
       // extra orbit (+1.2 deg/s) and distance breathing compounded with the
       // shot interpolation and pushed the camera into the lifted slab field,
       // so they are no longer applied during performances.
-      return { camera, shotIndex: i, progress: performance.progressCurve === "tide" ? 0.5 - 0.5 * Math.cos(2 * Math.PI * (elapsed / total)) : elapsed / total, waterLevel: performance.water ? waterLevelAt(performance.water, elapsed / total) : 0, sunDate, bandHeight, frontRadius, frontPlace, auditStep, auditGoneThrough, auditLabel, lookIndex, lookBlend, lookLabel, dropElapsed, dropCycle, corridorPhase, corridorProgress, recordElapsed, recordCycle, floorsElapsed, floorsCycle, floorsAxis, radiusCenter, radiusElapsed, usageIndex, usageElapsed, usageCategory, skylineIndex, skylineElapsed, skylineThreshold, volumeCycle, volumeWeight, volumeLabel, ridgeExtrude, ridgePhase, calendarIndex, calendarElapsed, playing: !finished };
+      return { camera, shotIndex: i, progress: performance.progressCurve === "tide" ? 0.5 - 0.5 * Math.cos(2 * Math.PI * (elapsed / total)) : elapsed / total, waterLevel: performance.water ? waterLevelAt(performance.water, elapsed / total) : 0, sunDate, bandHeight, frontRadius, frontPlace, auditStep, auditGoneThrough, auditLabel, lookIndex, lookBlend, lookLabel, dropElapsed, dropCycle, corridorPhase, corridorProgress, recordElapsed, recordCycle, floorsElapsed, floorsCycle, floorsAxis, radiusCenter, radiusElapsed, usageIndex, usageElapsed, usageCategory, skylineIndex, skylineElapsed, skylineThreshold, volumeCycle, volumeWeight, volumeLabel, volumeClassCycle, volumeClassElapsed, volumeClassLabel, ridgeExtrude, ridgePhase, calendarIndex, calendarElapsed, playing: !finished };
     }
     remaining -= shot.durationSec;
     from = to;
