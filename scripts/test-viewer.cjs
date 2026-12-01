@@ -68,7 +68,7 @@ const stageCode = stripTypeScriptTypes(read('src/stage.ts')).replace(/^import .*
 const recipeCode = stripTypeScriptTypes(recipes).replaceAll('export ', '');
 const timeline = vm.runInNewContext(recipeCode + '\n' + stageCode + '\n({stageFrame, RECIPES, PLACES});');
 const performances = timeline.RECIPES.filter(r => r.performance);
-assert.equal(performances.length, 33);
+assert.equal(performances.length, 34);
 for (const recipe of performances.filter(r => r.performance.progressCurve !== 'tide' && !r.performance.water)) {
   assert.equal(recipe.performance.shots.length, 3);
   const total = recipe.performance.shots.reduce((n, shot) => {
@@ -1498,3 +1498,132 @@ assert.ok(sridgeMeshSrc.includes('capBase: 0.56, capSlope: 0.20'), 'storeys caps
 assert.ok(sridgeMeshSrc.includes('wallBase: 0.16, wallSlope: 0.36'), 'storeys walls are darkened (session 2)');
 assert.ok(!html.includes('#stage-caption.playing{opacity:0}'), 'stage caption is not faded out during playback (EXP-044 session 2)');
 console.log('PASS: EXP-044 storeys terrain (aggregation pinned cell-for-cell vs EXP-039, standard-floor invariant, inversion pinned, flip published only for exp044)');
+
+// EXP-045 contract: the Tocho calendar piece is opt-in
+// (performance.tochoCalendar — a flag SEPARATE from EXP-040's
+// performance.calendar; the two calendars share only the pure
+// clock, stage.ts's calendarDayAt), the per-feature decision is
+// stage.ts's tochoLit, and the baked month (src/tochoCalendar.ts,
+// October 2025) is pinned for integrity — row count, sequential
+// dates, a kind on every day, real programme names + published
+// colours on every special day, and the type counts the
+// pre-registered month-selection rule in EXP-045.md records
+// (special 16 / none 15 / programmes 6). The data verdict is
+// DATA PARTIAL (EXP-045.md): the official diary determines the
+// dated special programmes but not every date's state, so
+// no-record days are an honest designed state and the captions
+// say 記録がない — never that the real building is dark.
+const tl045 = vm.runInNewContext(recipeCode + '\n' + stageCode + '\n({stageFrame, calendarDayAt, tochoLit, RECIPES, PLACES});');
+const exp045 = performances.find(r => r.id === 'exp045-tocho-calendar');
+assert.ok(exp045, 'exp045-tocho-calendar performance exists');
+assert.deepEqual(JSON.parse(JSON.stringify(exp045.performance.tochoCalendar)), { dayCount: 31, towerThresholdM: 100 });
+assert.equal(exp045.performance.calendar, undefined, 'exp045 does not set EXP-040\'s calendar flag');
+assert.equal(exp045.performance.clouds, 'off');
+assert.equal(exp045.time, 'night');
+assert.equal(exp045.place, 'tocho');
+assert.equal(exp045.performance.voidGround, undefined, 'the photo ground stays (no-record days read against it)');
+// Framing: PLACES tocho's target / heading / pitch verbatim,
+// distance widened to 1600 m on the EXP-045 census measurement
+// (the >=100 m stratum's 90% radius around Tocho is 765 m);
+// cameraOverride and every shot are the identical keyframe, so
+// the frame never moves and the day states compare in one
+// fixed picture (the EXP-030/036/040 freeze contract).
+const key045 = { lng: 139.6917, lat: 35.6896, distance: 1600, heading: 40, pitch: -46 };
+assert.deepEqual(JSON.parse(JSON.stringify(exp045.cameraOverride)), key045, 'cameraOverride is the frozen keyframe');
+assert.deepEqual(JSON.parse(JSON.stringify(exp045.performance.shots.map(s => s.camera))), [key045, key045, key045], 'all shots frozen on the keyframe');
+assert.deepEqual(JSON.parse(JSON.stringify(exp045.performance.shots.map(s => s.durationSec))), [8, 8, 8]);
+const place045 = tl045.PLACES.tocho.camera;
+assert.equal(key045.lng, place045.lng, 'target lng verbatim from PLACES tocho');
+assert.equal(key045.lat, place045.lat, 'target lat verbatim from PLACES tocho');
+assert.equal(key045.heading, place045.heading, 'heading verbatim from PLACES tocho');
+assert.equal(key045.pitch, place045.pitch, 'pitch verbatim from PLACES tocho');
+// The tochoCalendar flag is this recipe's alone, and EXP-040's
+// calendar flag stays EXP-040's alone.
+for (const r of tl045.RECIPES) {
+  if (r.id === 'exp045-tocho-calendar') continue;
+  assert.equal(r.performance?.tochoCalendar, undefined, `${r.id} must not set tochoCalendar`);
+}
+// Day clock: stageFrame publishes the Tocho day index through
+// the month in order and wraps at the seam (the shared
+// calendarDayAt tiles the 24 s loop in 31 hard cuts — pinned
+// exhaustively in the EXP-040 block); control recipes expose
+// no Tocho state, and exp045 exposes no EXP-040 calendar state.
+const daySec045 = 24 / 31;
+for (let k = 0; k < 31; k++) assert.equal(tl045.stageFrame(exp045, k * daySec045 + 0.1).tochoIndex, k, `stage day ${k}`);
+assert.equal(tl045.stageFrame(exp045, 24).tochoIndex, 0, 'loop wrap returns to Oct 1');
+assert.equal(tl045.stageFrame(exp045, 5).calendarIndex, undefined, 'exp045 exposes no EXP-040 calendar state');
+assert.equal(tl045.stageFrame(exp040, 5).tochoIndex, undefined, 'control recipe exposes no Tocho index');
+assert.equal(tl045.stageFrame(exp036, 5).tochoElapsed, undefined, 'control recipe exposes no Tocho clock');
+// Per-feature law (stage.ts's tochoLit) on REAL census features
+// (the EXP-045 census of the Shinjuku tileset the viewer reads,
+// EXP-045.md): the stratum boundary is the measured one — the
+// field has a real empty band at the threshold (highest below:
+// 96.6 m; lowest above: 101.5 m).
+assert.equal(tl045.tochoLit('special', 226.0, 100), true, '都庁第一本庁舎 itself (226.0 m, bldg_94caaf2f) is in the stratum');
+assert.equal(tl045.tochoLit('special', 101.5, 100), true, 'the lowest >=100 m building (bldg_2f0dc7ab, 101.5 m) lights');
+assert.equal(tl045.tochoLit('special', 96.6, 100), false, 'the highest <100 m building (bldg_1a5c5048, 96.6 m) stays dark');
+assert.equal(tl045.tochoLit('special', 94.1, 100), false, '新宿エルタワー (94.1 m, named) stays dark');
+assert.equal(tl045.tochoLit('special', 103.3, 100), true, 'ヒルトン東京 (103.3 m, named) lights');
+assert.equal(tl045.tochoLit('special', null, 100), false, 'no measured height never enters the stratum');
+assert.equal(tl045.tochoLit('special', undefined, 100), false, 'missing height never enters the stratum');
+// No-record days light NOTHING, whatever the building — not
+// even the anchor whose diary drives the piece.
+for (const h of [226.0, 101.5, 18.6, null]) assert.equal(tl045.tochoLit('none', h, 100), false, `none day: ${h} stays dark`);
+// The baked table: integrity pins (EXP-045.md). The module is
+// evaluated directly, like EXP-040's lightingCalendar.
+const tochoCode = stripTypeScriptTypes(read('src/tochoCalendar.ts')).replaceAll('export ', '');
+const tochoMod = vm.runInNewContext(tochoCode + '\n({TOCHO_CALENDAR_2025_10, TOCHO_CALENDAR_META});');
+const table045 = tochoMod.TOCHO_CALENDAR_2025_10;
+const meta045 = tochoMod.TOCHO_CALENDAR_META;
+assert.equal(meta045.sourceUrl, 'https://www.koho.metro.tokyo.lg.jp/diary/oshirase/light-up.html', 'the official light-up list URL is pinned');
+assert.equal(meta045.retrieved, '2026-12-02', 'the retrieval date is pinned');
+assert.equal(meta045.year, 2025); assert.equal(meta045.month, 10);
+assert.equal(table045.length, 31, 'one row per day of October 2025');
+assert.equal(table045.length, meta045.daysInMonth, 'row count == days in month');
+for (let d = 0; d < 31; d++) {
+  const row = table045[d];
+  assert.equal(row.date, `2025-10-${String(d + 1).padStart(2, '0')}`, `row ${d} is Oct ${d + 1}, in order`);
+  assert.ok(['special', 'none'].includes(row.kind), `row ${d} has a kind`);
+  if (row.kind === 'special') {
+    assert.ok(Array.isArray(row.programmes) && row.programmes.length >= 1, `special day ${row.date} names its programme(s)`);
+    for (const pr of row.programmes) {
+      assert.ok(typeof pr.name === 'string' && pr.name.length > 0, `${row.date} programme has a real name`);
+      assert.ok(typeof pr.colour === 'string' && pr.colour.length > 0, `${row.date} programme has its published colour`);
+    }
+  } else {
+    assert.equal(row.programmes, undefined, `none day ${row.date} carries no programme`);
+  }
+}
+const counts045 = { special: 0, none: 0 };
+for (const row of table045) counts045[row.kind]++;
+assert.deepEqual(counts045, { special: 16, none: 15 }, 'type counts match the selection-rule record');
+assert.deepEqual(JSON.parse(JSON.stringify(meta045.counts)), counts045, 'module header counts match the table');
+// The selection rule itself (special >= 10, none >= 7,
+// distinct programmes >= 3): the special days are exactly the
+// sixteen the six official programmes cover, and the programme
+// set is exactly the six entry-verified ones.
+const specialDates045 = table045.filter(r => r.kind === 'special').map(r => r.date);
+assert.deepEqual(JSON.parse(JSON.stringify(specialDates045)), ['2025-10-06', '2025-10-07', '2025-10-08', '2025-10-09', '2025-10-10', '2025-10-11', '2025-10-12', '2025-10-13', '2025-10-14', '2025-10-15', '2025-10-16', '2025-10-20', '2025-10-21', '2025-10-22', '2025-10-23', '2025-10-24'], 'the sixteen special days');
+const programmeNames045 = [...new Set(table045.flatMap(r => (r.programmes ?? []).map(p => p.name)))].sort();
+assert.deepEqual(JSON.parse(JSON.stringify(programmeNames045)), ['Baby Loss Awareness Week', 'グリーンリボンデー', '世界メンタルヘルスデー', '世界脳性まひの日', '東京2025デフリンピック開催1カ月前記念', '脳卒中月間'].sort(), 'the six official programmes');
+assert.ok(counts045.special >= 10 && counts045.none >= 7 && programmeNames045.length >= 3, 'selection rule: minima');
+// Overlap honesty: the multi-programme days are exactly the
+// officially time-shared ones — Oct 9-13 （メンタルヘルス +
+// Baby Loss, complementary slots) and Oct 15 (Baby Loss +
+// Deaflympics, complementary slots) — and ALL their programmes
+// are named, none suppressed.
+const multi045 = table045.filter(r => (r.programmes ?? []).length > 1);
+assert.deepEqual(JSON.parse(JSON.stringify(multi045.map(r => r.date))), ['2025-10-09', '2025-10-10', '2025-10-11', '2025-10-12', '2025-10-13', '2025-10-15'], 'the six time-shared days');
+assert.deepEqual(JSON.parse(JSON.stringify(table045[14].programmes.map(p => p.name))), ['Baby Loss Awareness Week', '東京2025デフリンピック開催1カ月前記念'], 'Oct 15 names both programmes');
+// Viewer wiring: the tick reads the baked table, the style keys
+// on the shared tochoLit law, the lit set is counted truthfully,
+// and the captions carry the doc's exact honesty strings (the
+// real programme names on special days, the no-record wording
+// on none days, the standing subtitle naming the calendar).
+assert.ok(viewer.includes('TOCHO_CALENDAR_2025_10'), 'viewer reads the baked Tocho calendar table');
+assert.ok(viewer.includes('tochoLit(tochoKindNow'), 'viewer keys features on the stage.ts law');
+assert.ok(viewer.includes('tochoLitSet'), 'viewer counts the lit set truthfully');
+assert.ok(viewer.includes('特別ライトアップの記録がない日'), 'no-record caption states the record honestly');
+assert.ok(viewer.includes('都庁舎ライトアップ暦'), 'standing subtitle names the calendar');
+assert.ok(viewer.includes('都庁第一本庁舎ライトアップ'), 'special-day captions name the anchor building');
+console.log('PASS: EXP-045 Tocho calendar (day clock shared with EXP-040, tochoLit anchors = the Shinjuku census boundary, baked table integrity + selection rule + time-shared overlaps pinned, controls untouched)');

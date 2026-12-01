@@ -369,6 +369,28 @@ export function calendarLit(kind: string, height: unknown, thresholdM: number): 
   return false;
 }
 
+// EXP-045: one feature against the Tocho day's state. The memo's
+// rule — 新宿の街は、都庁が色づく日にだけ塔の層が灯る: on a
+// "special" day (the official diary carries at least one dated
+// special light-up programme for 都庁第一本庁舎 that day — the
+// baked table in src/tochoCalendar.ts) ONLY the real tower
+// stratum lights: a building whose real bldg:measuredHeight is
+// at or above the recipe's threshold. The anchor building
+// itself （東京都庁第一本庁舎， gml:name'd, recorded height
+// 226.0 m — the field's tallest) is in the stratum by its own
+// record, with no special case. A building with no measured
+// height can never enter the stratum. On a "none" day (no dated
+// programme in the record) nothing lights — the state is a
+// statement about the calendar, never about the real building's
+// night (EXP-045.md, the DATA PARTIAL adaptation). The
+// separation is STRUCTURAL ONLY, the EXP-030 lesson: the lit
+// value is the same porcelain as EXP-040's, and the programmes'
+// real colours exist only as words in the caption. Pure, shared
+// between viewer.ts and the tests.
+export function tochoLit(kind: string, height: unknown, thresholdM: number): boolean {
+  return kind === "special" && typeof height === "number" && Number.isFinite(height) && height >= thresholdM;
+}
+
 // ?stage=<recipeId> is the sole autoplay convention. Each shot is a travel
 // from the preceding target (initially effectiveCamera) to base + overrides.
 export function stageFrame(recipe: Recipe, elapsedSec: number) {
@@ -699,11 +721,28 @@ export function stageFrame(recipe: Recipe, elapsedSec: number) {
         calendarIndex = day.index;
         calendarElapsed = day.dayElapsed;
       }
+      // EXP-045: the Tocho calendar. The SAME pure clock as
+      // EXP-040 (calendarDayAt — one implementation, two
+      // calendars): tochoIndex is the current day's position in
+      // the baked month (src/tochoCalendar.ts) and tochoElapsed
+      // the seconds since that day began. The day ENTRY itself
+      // (date / kind / real programmes) is looked up by the
+      // viewer in the baked table — stage.ts stays table-free,
+      // the same pattern as EXP-040. Recipes without
+      // performance.tochoCalendar get undefined and the viewer
+      // never touches the Tocho calendar state.
+      let tochoIndex: number | undefined;
+      let tochoElapsed: number | undefined;
+      if (performance.tochoCalendar) {
+        const day = calendarDayAt(elapsed, total, performance.tochoCalendar.dayCount);
+        tochoIndex = day.index;
+        tochoElapsed = day.dayElapsed;
+      }
       // EXP-017: stage choreography is authoritative for lift too. The old
       // extra orbit (+1.2 deg/s) and distance breathing compounded with the
       // shot interpolation and pushed the camera into the lifted slab field,
       // so they are no longer applied during performances.
-      return { camera, shotIndex: i, progress: performance.progressCurve === "tide" ? 0.5 - 0.5 * Math.cos(2 * Math.PI * (elapsed / total)) : elapsed / total, waterLevel: performance.water ? waterLevelAt(performance.water, elapsed / total) : 0, sunDate, bandHeight, frontRadius, frontPlace, auditStep, auditGoneThrough, auditLabel, lookIndex, lookBlend, lookLabel, dropElapsed, dropCycle, corridorPhase, corridorProgress, recordElapsed, recordCycle, floorsElapsed, floorsCycle, floorsAxis, radiusCenter, radiusElapsed, usageIndex, usageElapsed, usageCategory, ruCenter, ruElapsed, ruIndex, ruPhaseElapsed, ruCategory, skylineIndex, skylineElapsed, skylineThreshold, volumeCycle, volumeWeight, volumeLabel, volumeClassCycle, volumeClassElapsed, volumeClassLabel, ridgeExtrude, ridgePhase, storeysExtrude, storeysPhase, calendarIndex, calendarElapsed, playing: !finished };
+      return { camera, shotIndex: i, progress: performance.progressCurve === "tide" ? 0.5 - 0.5 * Math.cos(2 * Math.PI * (elapsed / total)) : elapsed / total, waterLevel: performance.water ? waterLevelAt(performance.water, elapsed / total) : 0, sunDate, bandHeight, frontRadius, frontPlace, auditStep, auditGoneThrough, auditLabel, lookIndex, lookBlend, lookLabel, dropElapsed, dropCycle, corridorPhase, corridorProgress, recordElapsed, recordCycle, floorsElapsed, floorsCycle, floorsAxis, radiusCenter, radiusElapsed, usageIndex, usageElapsed, usageCategory, ruCenter, ruElapsed, ruIndex, ruPhaseElapsed, ruCategory, skylineIndex, skylineElapsed, skylineThreshold, volumeCycle, volumeWeight, volumeLabel, volumeClassCycle, volumeClassElapsed, volumeClassLabel, ridgeExtrude, ridgePhase, storeysExtrude, storeysPhase, calendarIndex, calendarElapsed, tochoIndex, tochoElapsed, playing: !finished };
     }
     remaining -= shot.durationSec;
     from = to;
