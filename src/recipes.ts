@@ -168,6 +168,17 @@ export interface Recipe {
     // readout's landmark band by radius (m from the target, ascending).
     // Existing recipes never set this, so their behaviour is unchanged.
     front?: { speed: number; flashSec: number; cycleSec: number; places?: Array<{ at: number; label: string }> };
+    // EXP-048 SPIKE opt-in (viewer.ts / frontRingMesh.ts). frontRing
+    // draws EXP-028's front itself as a ring: a custom MeshDesc
+    // annulus (src/frontRingMesh.ts) centred on the recipe target,
+    // its radius driven per tick by the SAME frontRadius stage.ts
+    // publishes for front — so the ring and the ignition wave run
+    // in one frame. bandWidth is the drawn band's width (m); height
+    // is the ring plane's float above the target's terrain (m —
+    // humo Day 11's +15 m form, depth test off, additive). Requires
+    // front on the same recipe. Existing recipes never set this, so
+    // their behaviour is unchanged. See EXP-048.md.
+    frontRing?: { bandWidth: number; height: number };
     // EXP-031 opt-in (viewer.ts / stage.ts). drop is free fall read as
     // a clock: every building ignites at the moment an object dropped
     // from its roof would land, t = sqrt(2h/g) with h = its real
@@ -582,6 +593,15 @@ export const RECIPES: Recipe[] = [
   // framing so the loop wraps seamlessly (EXP-027 pattern). Clouds
   // off: cloud glow would be light that is not the flash.
   { id: "exp028-sound-front", experiment: "EXP-028", title: "音の前線（試作）/ 光は一瞬、音は遅れる", place: "tokyo", time: "night", mode: "standard", cameraOverride: { lng: 139.7671, lat: 35.6812, distance: 2100, heading: 314, pitch: -47 }, performance: { loop: true, clouds: "off", front: { speed: 343, flashSec: 0.45, cycleSec: 12, places: [{ at: 0, label: "東京駅" }, { at: 300, label: "丸の内・大手町" }, { at: 650, label: "皇居外苑・京橋" }, { at: 950, label: "日本橋・銀座" }, { at: 1400, label: "神田・日比谷" }, { at: 2000, label: "築地・虎ノ門" }, { at: 2600, label: "秋葉原・月島" }] }, shots: [{ camera: { lng: 139.776, lat: 35.6735, distance: 2800, heading: 130, pitch: -46 }, durationSec: 8, ease: "inout" }, { camera: { lng: 139.7671, lat: 35.6812, distance: 1650, heading: 322, pitch: -48 }, durationSec: 8, ease: "inout" }, { camera: { lng: 139.776, lat: 35.6735, distance: 2800, heading: 130, pitch: -46 }, durationSec: 8, ease: "out" }] }, seed: 42, codeVersion: CODE_VERSION },
+  // EXP-048 SPIKE (throwaway, not the piece): the gate for EXP-028
+  // take 2 (second-queue theme M5, see EXP-048.md). A verbatim clone
+  // of exp028-sound-front — same field, framing and front clock —
+  // plus the frontRing opt-in, so the spike frame shows humo Day
+  // 11's ring (a 60 m band floated +15 m, depth test off, additive)
+  // expanding WITH the ignition wave it is meant to annotate. The
+  // verdict criteria are pre-registered in EXP-048.md; the piece
+  // above is untouched.
+  { id: "exp048-spike-ring", experiment: "EXP-048", title: "音の前線（スパイク）/ 前線の輪 — 作品ではない", place: "tokyo", time: "night", mode: "standard", cameraOverride: { lng: 139.7671, lat: 35.6812, distance: 2100, heading: 314, pitch: -47 }, performance: { loop: true, clouds: "off", front: { speed: 343, flashSec: 0.45, cycleSec: 12, places: [{ at: 0, label: "東京駅" }, { at: 300, label: "丸の内・大手町" }, { at: 650, label: "皇居外苑・京橋" }, { at: 950, label: "日本橋・銀座" }, { at: 1400, label: "神田・日比谷" }, { at: 2000, label: "築地・虎ノ門" }, { at: 2600, label: "秋葉原・月島" }] }, frontRing: { bandWidth: 60, height: 15 }, shots: [{ camera: { lng: 139.776, lat: 35.6735, distance: 2800, heading: 130, pitch: -46 }, durationSec: 8, ease: "inout" }, { camera: { lng: 139.7671, lat: 35.6812, distance: 1650, heading: 322, pitch: -48 }, durationSec: 8, ease: "inout" }, { camera: { lng: 139.776, lat: 35.6735, distance: 2800, heading: 130, pitch: -46 }, durationSec: 8, ease: "out" }] }, seed: 42, codeVersion: CODE_VERSION },
   // EXP-029: the cadence line's fourth piece, theme-bank T4 (see
   // EXP-029.md). One rule: only buildings whose record is missing
   // disappear. Night over Chuo (Ginza -> Tsukiji), where the attribute

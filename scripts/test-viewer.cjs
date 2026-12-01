@@ -68,7 +68,7 @@ const stageCode = stripTypeScriptTypes(read('src/stage.ts')).replace(/^import .*
 const recipeCode = stripTypeScriptTypes(recipes).replaceAll('export ', '');
 const timeline = vm.runInNewContext(recipeCode + '\n' + stageCode + '\n({stageFrame, RECIPES, PLACES});');
 const performances = timeline.RECIPES.filter(r => r.performance);
-assert.equal(performances.length, 36);
+assert.equal(performances.length, 37);
 for (const recipe of performances.filter(r => r.performance.progressCurve !== 'tide' && !r.performance.water)) {
   assert.equal(recipe.performance.shots.length, 3);
   const total = recipe.performance.shots.reduce((n, shot) => {
@@ -1790,3 +1790,67 @@ assert.ok(viewer.includes('shadowViewersEnabled'), 'viewer publishes the enabled
 assert.ok(viewer.includes('shadowViewerCount'), 'viewer publishes the live cascade viewer count');
 assert.ok(viewer.includes('shadowdiag viewers'), 'probe line carries the shadowdiag segment');
 console.log('PASS: D1 shadow diagnostic (verbatim clone + shadowDiag only, flag isolated to one recipe, timeline identical to exp026-shadow-only, viewer wiring guarded)');
+
+// EXP-048 SPIKE contract: the frontRing opt-in is a spike flag, not
+// a piece mechanism. Exactly one recipe carries it (a verbatim
+// clone of EXP-028's established piece plus the flag), the flag is
+// viewer-side only (stage.ts publishes the same frontRadius for
+// both recipes, so the timeline — camera, front radius, place
+// readout — is identical), the ring desc follows the proven
+// EXP-039 mechanism class (MeshDescWithSelectiveEffect + one
+// shader uniform + setupMaterialForMRT), and EXP-028 itself does
+// not carry the flag. Rendering is NOT established by this test;
+// the spike's visual CHECK is separate (EXP-048.md).
+const exp028orig = performances.find(r => r.id === 'exp028-sound-front');
+const exp048spike = performances.find(r => r.id === 'exp048-spike-ring');
+assert.ok(exp028orig, 'exp028-sound-front performance exists');
+assert.ok(exp048spike, 'exp048-spike-ring performance exists');
+assert.ok(exp048spike.title.includes('スパイク'), 'the spike is labelled as a spike in its title');
+assert.ok(exp048spike.title.includes('作品ではない'), 'the spike title states it is not the piece');
+// Clone fidelity: everything except id/title/experiment/frontRing
+// is the original's, field for field.
+for (const field of ['place', 'time', 'mode', 'seed']) assert.deepEqual(exp048spike[field], exp028orig[field], `spike clone keeps ${field}`);
+assert.deepEqual(JSON.parse(JSON.stringify(exp048spike.cameraOverride)), JSON.parse(JSON.stringify(exp028orig.cameraOverride)), 'spike clone keeps cameraOverride');
+const spikePerf = JSON.parse(JSON.stringify(exp048spike.performance));
+assert.deepEqual(spikePerf.frontRing, { bandWidth: 60, height: 15 }, 'spike sets frontRing { bandWidth: 60, height: 15 }');
+delete spikePerf.frontRing;
+assert.deepEqual(spikePerf, JSON.parse(JSON.stringify(exp028orig.performance)), 'spike performance = original performance + frontRing, nothing else');
+// Isolation: exactly one recipe in the whole set carries the flag,
+// and the established piece does not.
+assert.deepEqual(JSON.parse(JSON.stringify(timeline.RECIPES.filter(r => r.performance?.frontRing).map(r => r.id))), ['exp048-spike-ring'], 'frontRing is set on the spike recipe alone');
+assert.equal(exp028orig.performance.frontRing, undefined, 'exp028-sound-front does not set frontRing');
+// Timeline parity: the flag is viewer-side only, so stageFrame
+// output — camera AND the front clock the ring will ride — is
+// identical for both recipes.
+for (const t of [0, 0.9, 3, 8.75, 11.9, 12, 12.9, 20.75, 24, 31.5]) {
+  const a = timeline.stageFrame(exp028orig, t);
+  const b = timeline.stageFrame(exp048spike, t);
+  assert.deepEqual(JSON.parse(JSON.stringify(b.camera)), JSON.parse(JSON.stringify(a.camera)), `spike camera identical at ${t}s`);
+  assert.equal(b.frontRadius, a.frontRadius, `spike frontRadius identical at ${t}s`);
+  assert.equal(b.frontPlace, a.frontPlace, `spike frontPlace identical at ${t}s`);
+  assert.equal(b.shotIndex, a.shotIndex, `spike shotIndex identical at ${t}s`);
+  assert.equal(b.progress, a.progress, `spike progress identical at ${t}s`);
+}
+// The front clock itself, restated for the spike's record: real
+// 343 m/s, no compression, wrapping at the 12 s cycle.
+assert.equal(timeline.stageFrame(exp048spike, 3).frontRadius, 343 * 3, 'front radius is 343 m/s x elapsed');
+assert.equal(timeline.stageFrame(exp048spike, 12).frontRadius, 0, 'front radius wraps at cycleSec');
+// Desc statics: the proven mechanism class, one radius uniform,
+// humo's depth-off additive form.
+const ringSrc = read('src/frontRingMesh.ts');
+assert.ok(ringSrc.includes('extends MeshDescWithSelectiveEffect'), 'ring desc extends MeshDescWithSelectiveEffect');
+assert.ok(ringSrc.includes('setupMaterialForMRT'), 'ring desc wires the selective-bloom MRT path');
+assert.ok(ringSrc.includes('uniform float uRadius'), 'ring radius is a shader uniform');
+assert.ok(ringSrc.includes('setRadius(v: number)'), 'ring desc exposes the setRadius driver');
+assert.ok(ringSrc.includes('AdditiveBlending'), 'ring material is additive (humo form)');
+assert.ok(ringSrc.includes('depthTest: false'), 'ring material has depth test off (humo form)');
+assert.ok(ringSrc.includes('depthWrite: false'), 'ring material writes no depth');
+// Viewer wiring: registration and addMesh only under the flag, the
+// tick hands the mesh the frame's own frontRadius, and the reset
+// hides the ring alongside frontRadius = -1.
+assert.ok(viewer.includes('recipe.performance?.frontRing'), 'viewer guards the ring wiring on the flag');
+assert.ok(viewer.includes('registerMesh("frontRing", FrontRingDesc as any)'), 'viewer registers the ring desc');
+assert.ok(viewer.includes('heightReference: "terrain"'), 'ring is terrain-referenced');
+assert.ok(viewer.includes('ringMesh.ref.setRadius(frame.frontRadius)'), 'tick drives the ring with the published frontRadius');
+assert.ok(viewer.includes('ringMesh.ref.setRadius(-1)'), 'pageshow reset hides the ring');
+console.log('PASS: EXP-048 spike (frontRing clone of EXP-028 + flag only, flag isolated to one recipe, front clock identical, ring desc = proven MeshDesc class, viewer wiring guarded)');
