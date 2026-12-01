@@ -1657,11 +1657,13 @@ assert.deepEqual(JSON.parse(JSON.stringify(exp047.performance.shots.map(s => s.d
 // The structural set itself, pinned as designed (EXP-047.md's
 // axes table). Every style value is a proven night value of the
 // lab: porcelain lift = EXP-029 survivor lift (0xbfc9d9 x 0.75),
-// ghost = EXP-033 PARTIAL (0x8b98ab, opacity 0.4, emissive off),
+// ghost = session-2 deepened ghost (0x5f7189, opacity 0.7,
+// emissive off — began as EXP-033 PARTIAL 0x8b98ab/0.4, which
+// CHECK 1 showed vanishing whole-field; see EXP-047.md),
 // dark mass = EXP-031 base (0x141c2c); the stratum threshold is
 // the EXP-040/045 100 m.
 const porcelainStyle = { color: 0x141c2c, emissive: 0xbfc9d9, emissiveIntensity: 0.75, opacity: 1 };
-const ghostStyle = { color: 0x8b98ab, emissive: 0x000000, emissiveIntensity: 0, opacity: 0.4 };
+const ghostStyle = { color: 0x5f7189, emissive: 0x000000, emissiveIntensity: 0, opacity: 0.7 };
 const massStyle = { color: 0x141c2c, emissive: 0x000000, emissiveIntensity: 0, opacity: 1 };
 const structural047 = JSON.parse(JSON.stringify(exp047.performance.looks.structural));
 assert.deepEqual(structural047, [
@@ -1676,7 +1678,7 @@ assert.deepEqual(structural047, [
 // look's identity is carried by a hue.
 const styles047 = structural047.flatMap(l => l.stratum ? [l.base, l.stratum.above] : [l.base]);
 assert.deepEqual([...new Set(styles047.map(s => s.emissive))].sort((a, b) => a - b), [0x000000, 0xbfc9d9], 'emissive hues: off, or the one porcelain');
-assert.deepEqual([...new Set(styles047.map(s => s.color))].sort((a, b) => a - b), [0x141c2c, 0x8b98ab], 'base colours: the one blue-grey family, two lightness steps');
+assert.deepEqual([...new Set(styles047.map(s => s.color))].sort((a, b) => a - b), [0x141c2c, 0x5f7189], 'base colours: the one blue-grey family, two lightness steps');
 // Structural separation audit (the prescription as a test):
 // derive each look's axis vector from the recipe data and
 // require every ADJACENT pair (including the wrap) to differ on
@@ -1686,7 +1688,7 @@ assert.deepEqual([...new Set(styles047.map(s => s.color))].sort((a, b) => a - b)
 const axisOf047 = (look) => ({
   opacity: look.base.opacity,
   emissive: look.base.emissiveIntensity > 0 ? 'all' : (look.stratum && look.stratum.above.emissiveIntensity > 0 ? 'subset' : 'none'),
-  lightness: look.base.emissiveIntensity > 0 ? 'lit' : (look.base.color === 0x8b98ab ? 'mid' : 'low'),
+  lightness: look.base.emissiveIntensity > 0 ? 'lit' : (look.base.color === ghostStyle.color ? 'mid' : 'low'),
   presence: look.stratum ? 'subset' : 'all',
 });
 for (let i = 0; i < structural047.length; i++) {
