@@ -36,6 +36,13 @@
 // +Y = Up, +Z = North), precomputed by the aggregation script.
 // Placement is the viewer's: geodetic at Tokyo Station,
 // terrain-referenced (the spike's proven route).
+//
+// EXP-044: this desc is also the storeys terrain's machinery —
+// src/storeysRidgeMesh.ts subclasses it and overrides the single
+// ridgeCells() hook to feed src/storeysCells.ts instead. The
+// shaders know nothing of either quantity: aData.x is a prism
+// height, aData.y a flat-phase shading norm, aData.z the dark
+// flag, whichever aggregation baked them.
 import {
   MeshDescWithSelectiveEffect,
   setupMaterialForMRT,
@@ -56,6 +63,19 @@ export type VolumeRidgeConfig = MeshConfigWithSelectiveEffect & Description;
 type VolumeRidgeUpdate = MeshUpdateWithSelectiveEffect & Description;
 
 const DEFAULT_TILE_HEIGHT = 1.2;
+
+/** The cell data the desc's geometry consumes — the structural
+ *  minimum of a cell record (centre, drawn outline, prism height,
+ *  flat-phase shading norm, dark flag). Both generated cell
+ *  modules (VolumeCell / StoreysCell) satisfy it; the desc is
+ *  quantity-agnostic below this line. */
+export type RidgeCellData = {
+  c: [number, number];
+  ring: Array<[number, number]>;
+  h: number;
+  vn: number;
+  dark: 0 | 1;
+};
 
 const vertexShader = /* glsl */ `
   attribute vec3 aInfo; // x: 0 top, 1 wall; y: 0 at the foot, 1 at the head
@@ -134,14 +154,24 @@ export class VolumeRidgeDesc extends MeshDescWithSelectiveEffect<VolumeRidgeConf
     this.extrude.value = v;
   }
 
+  /** The cell field this desc draws. EXP-044's StoreysRidgeDesc
+   *  overrides this one hook to draw the storeys cells instead —
+   *  the merged geometry, the shaders and the flip are
+   *  quantity-agnostic; only the data module (and the viewer's
+   *  registration / config key) differ between the two pieces. */
+  protected ridgeCells(): ReadonlyArray<RidgeCellData> {
+    return VOLUME_CELLS;
+  }
+
   createMesh() {
     const tileHeight = this.config.volumeRidge?.tileHeight ?? DEFAULT_TILE_HEIGHT;
+    const cells = this.ridgeCells();
     // One merged geometry for the whole field (humo's form): per
     // cell a top fan + one wall quad per side. Positions are the
     // GROUND outline (y = 0); the head height is the shader's.
     let vertexCount = 0;
     let indexCount = 0;
-    for (const cell of VOLUME_CELLS) {
+    for (const cell of cells) {
       const n = cell.ring.length;
       vertexCount += 1 + n + 4 * n;
       indexCount += 3 * n + 6 * n;
@@ -152,13 +182,13 @@ export class VolumeRidgeDesc extends MeshDescWithSelectiveEffect<VolumeRidgeConf
     const index = new Uint32Array(indexCount);
     let v = 0;
     let ix = 0;
-    const put = (x: number, z: number, kind: number, up: number, cell: (typeof VOLUME_CELLS)[number]) => {
+    const put = (x: number, z: number, kind: number, up: number, cell: RidgeCellData) => {
       position.set([x, 0, z], v * 3);
       info.set([kind, up, 0], v * 3);
       data.set([cell.h, cell.vn, cell.dark], v * 3);
       return v++;
     };
-    for (const cell of VOLUME_CELLS) {
+    for (const cell of cells) {
       const n = cell.ring.length;
       const mid = put(cell.c[0], cell.c[1], 0, 1, cell);
       const first = v;

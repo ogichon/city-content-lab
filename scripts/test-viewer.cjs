@@ -68,7 +68,7 @@ const stageCode = stripTypeScriptTypes(read('src/stage.ts')).replace(/^import .*
 const recipeCode = stripTypeScriptTypes(recipes).replaceAll('export ', '');
 const timeline = vm.runInNewContext(recipeCode + '\n' + stageCode + '\n({stageFrame, RECIPES, PLACES});');
 const performances = timeline.RECIPES.filter(r => r.performance);
-assert.equal(performances.length, 32);
+assert.equal(performances.length, 33);
 for (const recipe of performances.filter(r => r.performance.progressCurve !== 'tide' && !r.performance.water)) {
   assert.equal(recipe.performance.shots.length, 3);
   const total = recipe.performance.shots.reduce((n, shot) => {
@@ -749,12 +749,14 @@ assert.deepEqual(JSON.parse(JSON.stringify(exp037.performance.skyline)), { thres
 assert.equal(exp037.performance.voidGround, true, 'exp037 opts into the void ground');
 // The void began as this recipe's alone; EXP-039's volume ridge
 // legitimately shares the voidGround opt-in (its prisms stand in
-// the same void — EXP-039.md), so the pin now names exactly the
-// two void recipes. skyline remains exp037's alone, and no other
+// the same void — EXP-039.md), and EXP-044's storeys terrain
+// shares it too (the same void, the mechanism's second quantity
+// — EXP-044.md), so the pin now names exactly the three void
+// recipes. skyline remains exp037's alone, and no other
 // recipe's ground or behaviour can change (the regression pin
 // for the spike).
 for (const r of tl037.RECIPES) {
-  if (r.id === 'exp037-skyline' || r.id === 'exp039-volume-ridge') continue;
+  if (r.id === 'exp037-skyline' || r.id === 'exp039-volume-ridge' || r.id === 'exp044-storeys-terrain') continue;
   assert.equal(r.performance?.voidGround, undefined, `${r.id} must not set voidGround`);
   assert.equal(r.performance?.skyline, undefined, `${r.id} must not set skyline`);
 }
@@ -1347,3 +1349,137 @@ assert.ok(viewer.includes('withinRadius(ruCenterNow.lng'), 'viewer applies the s
 assert.ok(viewer.includes('の中で光るのは'), 'caption names the rule (radius + active usage + count)');
 assert.ok(viewer.includes('円の外と、残り6用途と、用途の記録がない棟は光らない'), 'final caption names the omission');
 console.log('PASS: EXP-042 radius x usage combination (measured grammar pinned, conjunction anchors = the census, station event pinned, controls untouched)');
+
+// EXP-044 contract: the storeys terrain is opt-in
+// (performance.storeysRidge), its flip clock is stage.ts's shared
+// pure ridgeExtrudeAt published as storeysExtrude / storeysPhase
+// ONLY for this recipe (EXP-039's ridgeExtrude stays its own),
+// its mesh is EXP-039's VolumeRidgeDesc subclassed on the single
+// ridgeCells() hook and fed by the baked aggregation
+// (src/storeysCells.ts), and the aggregation itself is pinned
+// against the census measurement of EXP-044.md: the SAME 27,445
+// buildings in the SAME 1,173 H3 resolution-10 cells as EXP-039
+// (cell-for-cell), 24,633 storeys-known buildings, 2,812 excluded
+// (no storeys record), 141,344 recorded storeys in total, one
+// standard floor = the field's median floor plate 85.2 m2 x
+// median floor height 3.578 m = 304.7 m3, 1,048 standing cells,
+// 125 flat-dark (coverage < 0.5), 7 standing cells whose records
+// are all 0 storeys, tallest cell Ginza 1-chome (411 storeys,
+// 10.7 m) — and the inversion: EXP-039's tallest cell (Otemachi,
+// 219.6 m of volume) stands only 2.1 m in the storeys terrain.
+const tl044 = vm.runInNewContext(recipeCode + '\n' + stageCode + '\n({stageFrame, ridgeExtrudeAt, RECIPES});');
+const exp044 = performances.find(r => r.id === 'exp044-storeys-terrain');
+assert.ok(exp044, 'exp044-storeys-terrain performance exists');
+assert.deepEqual(JSON.parse(JSON.stringify(exp044.performance.storeysRidge)), { riseAtSec: 5, riseSec: 1.5, fallAtSec: 19, fallSec: 1.5 }, 'storeys flip clock = EXP-039 clock');
+assert.equal(exp044.performance.voidGround, true, 'exp044 stands in the void');
+assert.equal(exp044.performance.volumeRidge, undefined, 'the storeys piece is not the volume piece');
+for (const r of tl044.RECIPES) {
+  if (r.id === 'exp044-storeys-terrain') continue;
+  assert.equal(r.performance?.storeysRidge, undefined, `${r.id} must not set storeysRidge`);
+}
+// Framing: the wide shot is EXP-039's adjusted wide verbatim;
+// the medium shot is recomputed for THIS piece's peak cell.
+assert.deepEqual(JSON.parse(JSON.stringify(exp044.cameraOverride)), JSON.parse(JSON.stringify(exp039.cameraOverride)), 'cameraOverride = EXP-039 wide verbatim');
+assert.deepEqual(JSON.parse(JSON.stringify(exp044.performance.shots[0].camera)), JSON.parse(JSON.stringify(exp039.performance.shots[0].camera)), 'wide shot verbatim from EXP-039');
+assert.deepEqual(JSON.parse(JSON.stringify(exp044.performance.shots[2].camera)), JSON.parse(JSON.stringify(exp039.performance.shots[2].camera)), 'return shot verbatim from EXP-039');
+assert.deepEqual(JSON.parse(JSON.stringify(exp044.performance.shots[1].camera)), { lng: 139.77088, lat: 35.67249, distance: 500, heading: 315, pitch: -30 }, 'medium targets the Ginza peak cell, close and low');
+// stageFrame publishes storeys state only for exp044; exp044
+// publishes no ridge state; controls publish no storeys state.
+assert.equal(tl044.stageFrame(exp044, 2).storeysExtrude, 0);
+assert.equal(tl044.stageFrame(exp044, 2).storeysPhase, 'flat');
+assert.equal(tl044.stageFrame(exp044, 12).storeysExtrude, 1);
+assert.equal(tl044.stageFrame(exp044, 12).storeysPhase, 'hold');
+assert.equal(tl044.stageFrame(exp044, 12).ridgeExtrude, undefined, 'exp044 does not publish EXP-039 state');
+assert.equal(tl044.stageFrame(exp039, 12).storeysExtrude, undefined, 'exp039 exposes no storeys factor');
+assert.equal(tl044.stageFrame(exp031r, 12).storeysExtrude, undefined, 'control recipe exposes no storeys factor');
+// The aggregation module, pinned against the census measurement.
+const scellsCode = stripTypeScriptTypes(read('src/storeysCells.ts')).replaceAll('export ', '');
+const scellsMod = vm.runInNewContext(scellsCode + '\n({STOREYS_CELLS, STOREYS_RIDGE_META});');
+const meta044 = scellsMod.STOREYS_RIDGE_META;
+assert.equal(meta044.h3Resolution, 10);
+assert.equal(meta044.coverageThreshold, 0.5);
+assert.equal(meta044.aggregatedBuildings, 27445, 'same field as EXP-039');
+assert.equal(meta044.storeysKnownBuildings, 24633);
+assert.equal(meta044.excludedNoStoreys, 2812);
+assert.equal(meta044.totalStoreys, 141344);
+assert.equal(meta044.floorPlateM2, 85.2, 'one standard floor: median floor plate');
+assert.equal(meta044.floorHeightM, 3.578, 'one standard floor: median floor height');
+assert.equal(meta044.floorVolumeM3, 304.7, 'one standard floor priced as a solid');
+assert.equal(meta044.cellsTotal, 1173);
+assert.equal(meta044.cellsStanding, 1048);
+assert.equal(meta044.cellsFlatDark, 125);
+assert.equal(meta044.zeroHeightStandingCells, 7);
+assert.equal(meta044.maxHeightM, 10.7);
+assert.equal(meta044.tallestCell.lng, 139.77088);
+assert.equal(meta044.tallestCell.lat, 35.67249);
+assert.equal(meta044.tallestCell.storeys, 411);
+assert.equal(meta044.tallestCell.buildings, 81);
+assert.equal(scellsMod.STOREYS_CELLS.length, 1173);
+assert.equal(scellsMod.STOREYS_CELLS.reduce((a, c) => a + c.n, 0), 27445, 'every field building is in exactly one cell');
+assert.equal(scellsMod.STOREYS_CELLS.reduce((a, c) => a + c.s, 0), 141344, 'every recorded storey is in exactly one cell');
+// Cell-for-cell with EXP-039: same centres, same building counts.
+assert.equal(scellsMod.STOREYS_CELLS.length, cellsMod.VOLUME_CELLS.length);
+for (let i = 0; i < scellsMod.STOREYS_CELLS.length; i++) {
+  // Element-wise: the two modules are evaluated in separate vm
+  // realms, so deepStrictEqual would reject equal arrays on
+  // prototype grounds.
+  assert.equal(scellsMod.STOREYS_CELLS[i].c[0], cellsMod.VOLUME_CELLS[i].c[0], `cell ${i} centre x matches EXP-039`);
+  assert.equal(scellsMod.STOREYS_CELLS[i].c[1], cellsMod.VOLUME_CELLS[i].c[1], `cell ${i} centre z matches EXP-039`);
+  assert.equal(scellsMod.STOREYS_CELLS[i].n, cellsMod.VOLUME_CELLS[i].n, `cell ${i} building count matches EXP-039`);
+}
+const dark044 = scellsMod.STOREYS_CELLS.filter(c => c.dark === 1);
+const standing044 = scellsMod.STOREYS_CELLS.filter(c => c.dark === 0);
+assert.equal(dark044.length, 125);
+assert.equal(standing044.length, 1048);
+for (const c of dark044) {
+  assert.equal(c.h, 0, 'dark cells never rise');
+  assert.ok(c.cov < 0.5, 'dark cells are below the coverage threshold');
+}
+for (const c of standing044) assert.ok(c.cov >= 0.5, 'standing cells meet the coverage threshold');
+// The honest zeros are pinned on the storeys sum (an exact int
+// in the module): 7 standing cells record only 0-storey
+// buildings. The module's h is rounded to 0.1 m (EXP-039's
+// baking), so 26 further cells with 1-2 recorded storeys round
+// to h = 0.0 — immaterial on screen, where every prism under
+// the shader's 1.2 m tile floor renders at the floor anyway.
+assert.equal(standing044.filter(c => c.s === 0).length, 7, 'seven standing cells record only 0-storey buildings (honest zeros, not missing data)');
+assert.equal(standing044.filter(c => c.h === 0).length, 33, 'module rounding: 33 standing cells bake to h = 0.0 (7 truly zero + 26 with 1-2 storeys)');
+// Tallest cell: Ginza (411 storeys). A second cell (Kanda, 408)
+// rounds to the same 10.7 m; the storeys sum disambiguates.
+const tall044 = standing044.reduce((a, b) => (b.h > a.h ? b : a));
+assert.equal(tall044.h, meta044.maxHeightM);
+assert.equal(tall044.s, 411, 'tallest cell is the Ginza cell (411 storeys)');
+// The invariant: drawn base area x height == storeys x one
+// standard floor's volume (to module rounding) — the prism's
+// solid volume IS the cell's standard-floor volume.
+const ring044 = tall044.ring;
+let area044 = 0;
+for (let i = 0; i < ring044.length; i++) {
+  const [x1, z1] = ring044[i];
+  const [x2, z2] = ring044[(i + 1) % ring044.length];
+  area044 += x1 * z2 - x2 * z1;
+}
+area044 = Math.abs(area044 / 2);
+assert.ok(Math.abs(area044 * tall044.h - tall044.s * meta044.floorVolumeM3) / (tall044.s * meta044.floorVolumeM3) < 0.02, 'prism volume == cell standard-floor volume');
+// The inversion, pinned: EXP-039's tallest cell (Otemachi) is
+// nearly flat here, below the storeys field's median height.
+const otemachi044 = scellsMod.STOREYS_CELLS.find(c => c.c[0] === tallest039.c[0] && c.c[1] === tallest039.c[1]);
+assert.ok(otemachi044, 'the Otemachi cell exists in the storeys field');
+assert.equal(otemachi044.h, 2.1, 'Otemachi: 219.6 m of volume, 2.1 m of storeys');
+const heights044 = standing044.map(c => c.h).sort((a, b) => a - b);
+const median044 = heights044[Math.floor(heights044.length / 2)];
+assert.ok(median044 >= 2.9 && median044 <= 3.3, `storeys median height ~3.1 m (got ${median044})`);
+assert.ok(otemachi044.h < median044, 'the volume peak stands below the storeys median — the geographies differ');
+// Viewer + desc wiring: no buildings for this recipe, the
+// subclass registration, the flip driver, the honest caption.
+assert.ok(viewer.includes('recipe.performance?.storeysRidge ? [] : recipe.performance?.volumeRidge ? [] : place.tilesets'), 'viewer draws no buildings for the storeys terrain');
+assert.ok(viewer.includes('registerMesh("storeysRidge", StoreysRidgeDesc as any)'), 'viewer registers the storeys desc');
+assert.ok(viewer.includes('storeysMesh.ref.setExtrude(frame.storeysExtrude)'), 'tick drives the storeys flip');
+assert.ok(viewer.includes('STOREYS_RIDGE_META.aggregatedBuildings'), 'caption publishes the aggregated count');
+assert.ok(viewer.includes('STOREYS_RIDGE_META.excludedNoStoreys'), 'caption publishes the excluded count');
+assert.ok(viewer.includes('STOREYS_RIDGE_META.totalStoreys'), 'caption publishes the total storeys');
+const sridgeMeshSrc = read('src/storeysRidgeMesh.ts');
+assert.ok(sridgeMeshSrc.includes('extends VolumeRidgeDesc'), 'storeys desc parameterises the proven ridge desc');
+assert.ok(sridgeMeshSrc.includes('STOREYS_CELLS'), 'storeys desc draws the storeys cells');
+assert.ok(ridgeMeshSrc.includes('ridgeCells()'), 'the ridge desc exposes the cell-field hook');
+console.log('PASS: EXP-044 storeys terrain (aggregation pinned cell-for-cell vs EXP-039, standard-floor invariant, inversion pinned, flip published only for exp044)');

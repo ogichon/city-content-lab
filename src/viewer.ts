@@ -5,6 +5,8 @@ import { getRecipe, getRecipeOrNull, RECIPES, PLACES, TIMES, MATERIALS, seededRa
 import { SpikePrismDesc } from "./spikeMesh";
 import { VolumeRidgeDesc } from "./volumeRidgeMesh";
 import { VOLUME_RIDGE_META } from "./volumeCells";
+import { StoreysRidgeDesc } from "./storeysRidgeMesh";
+import { STOREYS_RIDGE_META } from "./storeysCells";
 import { LIGHTING_CALENDAR_2026_10, LIGHTING_CALENDAR_META } from "./lightingCalendar";
 
 const status = (message: string) => { document.getElementById("status")!.textContent = message; (window as any).__status = message; };
@@ -248,6 +250,14 @@ async function main() {
   // aggregation script printed), never from a runtime estimate.
   let ridgeMesh: any;
   let ridgeCaptionShown = "";
+  // EXP-044: storeys-terrain state — the same pattern as the
+  // ridge's, for the mechanism's second quantity. storeysMesh is
+  // the StoreysRidgeDesc handle (undefined for every other
+  // recipe); the tick publishes frame.storeysExtrude (stage.ts's
+  // shared ridgeExtrudeAt clock) to it, and the caption's counts
+  // come from the aggregation itself (STOREYS_RIDGE_META).
+  let storeysMesh: any;
+  let storeysCaptionShown = "";
   // EXP-040: calendar state. calendarIndexNow is the current
   // day's position in the baked month (src/lightingCalendar.ts)
   // and calendarKindNow that day's kind (iki / miyabi / other),
@@ -1197,9 +1207,10 @@ async function main() {
   // at all — the aggregated prism field replaces the city in the
   // void (EXP-039.md: 建物そのものは描かない). Its tileset list is
   // empty, so no 3D Tiles layers, sources or evaluators are ever
-  // created for it. Every other recipe iterates place.tilesets
-  // exactly as before.
-  for (const url of recipe.performance?.volumeRidge ? [] : place.tilesets) {
+  // created for it. EXP-044's storeysRidge is the same opt-in for
+  // the second quantity. Every other recipe iterates
+  // place.tilesets exactly as before.
+  for (const url of recipe.performance?.storeysRidge ? [] : recipe.performance?.volumeRidge ? [] : place.tilesets) {
     const source = view.addSource({ type: "3d-tiles", url } as any);
     // Keep the tile object visible: per-feature show controls growth in the batch texture.
     // Metalness/roughness are uniform model properties in Navara 0.2.1.
@@ -1278,6 +1289,22 @@ async function main() {
         volumeRidge: {},
       } as any);
     } catch (error) { console.warn("volume ridge unavailable", error); }
+  }
+  if (stage && recipe.performance?.storeysRidge) {
+    // EXP-044: the second quantity. Register the StoreysRidgeDesc
+    // (EXP-039's desc subclassed on the single ridgeCells() hook —
+    // the same merged prism field, shaders and flip, fed by
+    // src/storeysCells.ts) and add it at the recipe target,
+    // terrain-referenced, riding the same ccl-bloom effect. The
+    // stage tick drives the flip through handle.ref.setExtrude().
+    try {
+      view.registerMesh("storeysRidge", StoreysRidgeDesc as any);
+      storeysMesh = view.addMesh({
+        geodetic: { lng: camera.lng, lat: camera.lat, height: 0, heightReference: "terrain" },
+        effectIds: ["ccl-bloom"],
+        storeysRidge: {},
+      } as any);
+    } catch (error) { console.warn("storeys ridge unavailable", error); }
   }
   if (fixedProgress !== undefined) { progress = fixedProgress; refresh(); }
   try {
@@ -1801,6 +1828,36 @@ async function main() {
         const captionText = `${recipe.title} / ${phaseText039} · 集約 ${VOLUME_RIDGE_META.aggregatedBuildings}棟 · 体積の記録がない ${VOLUME_RIDGE_META.excludedNoVolume}棟は数えない`;
         if (captionText !== ridgeCaptionShown) {
           ridgeCaptionShown = captionText;
+          (stageState as any).caption = captionText;
+          const captionEl = document.getElementById("stage-caption");
+          if (captionEl) captionEl.textContent = captionText;
+          renderProbeText();
+        }
+      }
+      if (frame.storeysExtrude !== undefined) {
+        // EXP-044: the second quantity's flip — the same pattern
+        // as the ridge's (one global factor handed to the mesh's
+        // shader; no feature evaluators exist for this recipe).
+        // The caption names the phase and publishes the
+        // aggregation's own counts: the buildings folded into
+        // cells, the buildings with no storeys record (never
+        // counted), and the field's recorded storeys total —
+        // the piece's quantity, as a number. Rewritten only when
+        // the composed text changes; the probe repaints in the
+        // same tick.
+        (stageState as any).storeysExtrude = frame.storeysExtrude;
+        (stageState as any).storeysPhase = frame.storeysPhase;
+        if (storeysMesh) {
+          try { storeysMesh.ref.setExtrude(frame.storeysExtrude); }
+          catch (error) { console.warn("storeys extrude unavailable", error); }
+        }
+        const phaseText044 = frame.storeysPhase === "rise" ? "隆起 — 高さは階数の合計だけが決める"
+          : frame.storeysPhase === "hold" ? "地形 — 柱の高さは実階数の合計"
+          : frame.storeysPhase === "fall" ? "沈降 — 地図に戻る"
+          : "平らな地図 — 階数の濃淡";
+        const captionText = `${recipe.title} / ${phaseText044} · 集約 ${STOREYS_RIDGE_META.aggregatedBuildings}棟 · 階数の記録がない ${STOREYS_RIDGE_META.excludedNoStoreys}棟は数えない · 合計 ${STOREYS_RIDGE_META.totalStoreys}階`;
+        if (captionText !== storeysCaptionShown) {
+          storeysCaptionShown = captionText;
           (stageState as any).caption = captionText;
           const captionEl = document.getElementById("stage-caption");
           if (captionEl) captionEl.textContent = captionText;

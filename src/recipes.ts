@@ -355,6 +355,17 @@ export interface Recipe {
     // from fallAtSec. Existing recipes never set this, so their
     // behaviour is unchanged.
     volumeRidge?: { riseAtSec: number; riseSec: number; fallAtSec: number; fallSec: number };
+    // EXP-044 opt-in (viewer.ts / stage.ts / storeysRidgeMesh.ts).
+    // storeysRidge is the storeys terrain: the same stage picture
+    // as volumeRidge (no buildings drawn, the void, a custom
+    // MeshDesc prism field, the same flip clock — stage.ts's
+    // ridgeExtrudeAt, published as storeysExtrude / storeysPhase)
+    // but the aggregated quantity is the SUM OF RECORDED STOREYS
+    // (src/storeysCells.ts, scripts/aggregate_storeys_cells.py —
+    // the same 1,173 H3 resolution-10 cells as EXP-039, priced at
+    // one standard floor per storey; see EXP-044.md). Existing
+    // recipes never set this, so their behaviour is unchanged.
+    storeysRidge?: { riseAtSec: number; riseSec: number; fallAtSec: number; fallSec: number };
     // EXP-040 opt-in (viewer.ts / stage.ts). calendar is the real-
     // calendar clock: the loop plays ONE real month of Tokyo
     // Skytree's lighting calendar — the baked day table in
@@ -929,6 +940,53 @@ export const RECIPES: Recipe[] = [
   // to test the floating-diorama composition. Recorded as LITE, not LIFT.
   { id: "exp001-lift-tokyo", experiment: "EXP-001", title: "CITY LIFT-LITE / 東京駅・浮遊ジオラマ", place: "tokyo", time: "night", mode: "lift", performance: { shots: [{ camera: { distance: 520, pitch: -38, heading: 30 }, durationSec: 8, ease: "inout" }, { camera: { distance: 620, pitch: -44, heading: 55 }, durationSec: 8, ease: "inout" }, { camera: { distance: 720, pitch: -48, heading: 78 }, durationSec: 8, ease: "inout" }], loop: true }, seed: 7, codeVersion: CODE_VERSION },
   { id: "exp001-lift-tocho", experiment: "EXP-001", title: "CITY LIFT-LITE / 都庁・浮遊ジオラマ", place: "tocho", time: "night", mode: "lift", seed: 7, codeVersion: CODE_VERSION },
+  // EXP-044: the storeys terrain — the custom-mesh mechanism's
+  // second quantity (planning-queue-20261202-2 M1; EXP-039's
+  // sibling piece). One rule — a place's height is decided by
+  // the sum of its real recorded storeys alone. The SAME 27,445
+  // buildings in the SAME 1,173 H3 resolution-10 cells as
+  // EXP-039 (src/storeysCells.ts); each prism's height is the
+  // cell's storeys sum priced at ONE STANDARD FLOOR per storey
+  // (the field's own median floor plate 85.2 m2 x median floor
+  // height 3.578 m = 304.7 m3, measured from the census)
+  // divided by the drawn hexagon's base area — the prism's
+  // solid volume equals the cell's total standard-floor volume
+  // (EXP-039's invariant, second quantity). Every floor counts
+  // the same: priced at each building's own plate the sum
+  // would be volume again. The measured geography is NOT
+  // EXP-039's portrait (EXP-044.md): Spearman rho 0.53 over the
+  // shared cells, top-20 cells disjoint, peaks 1,642 m apart —
+  // volume spikes at Otemachi (219.6 m) where the storeys
+  // terrain lies almost flat (2.1 m), and the storeys plateau
+  // stands over the dense mid-rise districts (peak: Ginza
+  // 1-chome, 411 storeys over 81 buildings). The storeys
+  // terrain is a low-relief PLATEAU — median 3.1 m, max
+  // 10.7 m, a 3.5x range (sums over ~23 buildings per cell
+  // concentrate; recorded honestly — proportional, no log, no
+  // cap, no exaggeration). Cells whose storeys coverage is
+  // under 0.5 lie flat and dark (125 cells); 2,812 buildings
+  // have no storeys record and are never counted; the field's
+  // recorded total is 141,344 storeys. The buildings
+  // themselves are not drawn. The loop flips on EXP-039's
+  // clock (flat 0-5 s, rise 5-6.5 s, hold to 19 s, sink
+  // 19-20.5 s; stage.ts's ridgeExtrudeAt). Framing: the wide
+  // shot is EXP-039's adjusted wide VERBATIM (7,600 m / 315 /
+  // -45, Tokyo Station target — all 14,076 field points
+  // projection-verified in frame at the conservative FOV; its
+  // role is geography: palace void west, plateau east/south,
+  // Otemachi flat). The medium shot is recomputed for THIS
+  // peak: close and low over the Ginza peak cell (500 m / 315
+  // / -30, target = the peak cell itself — the peak prism
+  // ~2.3% of screen height, ~117 standing cells in frame, the
+  // station in frame for orientation). EXP-039's
+  // station<->peak midpoint framing was rejected by projection
+  // for this piece: the peak is south-east of the station, on
+  // the camera's own side of the diagonal, and lands squashed
+  // in the foreground (EXP-044.md). Grammar is wide -> medium
+  // -> wide, and cameraOverride IS the wide shot so the loop
+  // seam is static. Design, measurement and CHECK criteria:
+  // EXP-044.md.
+  { id: "exp044-storeys-terrain", experiment: "EXP-044", title: "階数合計の地形 / 高さは階数の合計だけが決める", place: "tokyo", time: "night", mode: "standard", cameraOverride: { lng: 139.7671, lat: 35.6812, distance: 7600, heading: 315, pitch: -45 }, performance: { loop: true, clouds: "off", voidGround: true, storeysRidge: { riseAtSec: 5, riseSec: 1.5, fallAtSec: 19, fallSec: 1.5 }, shots: [{ camera: { lng: 139.7671, lat: 35.6812, distance: 7600, heading: 315, pitch: -45 }, durationSec: 8, ease: "inout" }, { camera: { lng: 139.77088, lat: 35.67249, distance: 500, heading: 315, pitch: -30 }, durationSec: 8, ease: "out" }, { camera: { lng: 139.7671, lat: 35.6812, distance: 7600, heading: 315, pitch: -45 }, durationSec: 8, ease: "out" }] }, seed: 42, codeVersion: CODE_VERSION },
 ];
 
 export function effectiveCamera(recipe: Recipe): PlaceDef["camera"] {
