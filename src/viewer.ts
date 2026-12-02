@@ -1,4 +1,4 @@
-import { stageFrame, landingTimeSec, storeysTimeSec, sightLineFromCamera, corridorClass, recordClassOf, withinRadius, skylineStateAt, volumeOf, brightnessForLog, volumeClassOf, volumeClassMoved, calendarLit, tochoLit } from "./stage";
+import { stageFrame, landingTimeSec, storeysTimeSec, sightLineFromCamera, corridorClass, recordClassOf, withinRadius, skylineStateAt, volumeOf, brightnessForLog, volumeClassOf, volumeClassMoved, calendarLit, tochoLit, frontDistanceAt } from "./stage";
 import ThreeView, { Color } from "@navaramap/three";
 import { DefaultPlugin, type DefaultDescriptions } from "@navaramap/three-default-plugin";
 import { getRecipe, getRecipeOrNull, RECIPES, PLACES, TIMES, MATERIALS, seededRank, effectiveCamera } from "./recipes";
@@ -32,6 +32,16 @@ async function main() {
   let waterLevel = 0;
   let bandLevel = 100000;
   let frontRadius = -1;
+  // EXP-049: frontCentersNow is the strike-center list the stage
+  // tick publishes with the radius (stage.ts's frontCenters: the
+  // recipe's front.centers, or the single recipe target). The front
+  // style measures each building's distance to the NEAREST center
+  // (stage.ts's frontDistanceAt), so with two centers a building
+  // flashes on the first front's arrival. Undefined until a front
+  // frame publishes (and after a bfcache reset), in which case the
+  // style falls back to the single recipe target — EXP-028's
+  // geometry exactly.
+  let frontCentersNow: Array<{ lng: number; lat: number }> | undefined;
   // EXP-029: audit state. auditStepNow is the step in its amber flag
   // window (0 = none), auditGoneThrough how many steps have applied.
   // auditClassSets counts DISTINCT features per audit class (index =
@@ -267,6 +277,11 @@ async function main() {
   // for the buildings, so the drawn ring and the ignition wave
   // share one clock by construction.
   let ringMesh: any;
+  // EXP-049: ringMeshB is the second strike's ring (undefined
+  // unless the recipe's front names a second center). Same desc,
+  // same config, same radius every tick — the two rings are two
+  // instances of the one proven FrontRingDesc.
+  let ringMeshB: any;
   // EXP-040: calendar state. calendarIndexNow is the current
   // day's position in the baked month (src/lightingCalendar.ts)
   // and calendarKindNow that day's kind (iki / miyabi / other),
@@ -543,8 +558,13 @@ async function main() {
       // the lightning — the hue is pale violet-white (humo's bolt
       // colour family) and the selective bloom carries the halo.
       // Buildings without a centroid never flash.
-      const x = p?._x, y = p?._y;
-      const dist = finite(x) && finite(y) ? Math.hypot((x - camera.lng) * 111320 * Math.cos(camera.lat * Math.PI / 180), (y - camera.lat) * 110540) : Number.POSITIVE_INFINITY;
+      // EXP-049: the distance is to the NEAREST strike center
+      // (stage.ts's frontDistanceAt over frontCentersNow, the
+      // centers the tick publishes with the radius): with two
+      // centers the building flashes when the FIRST front reaches
+      // it. With the single published center — the recipe target —
+      // frontDistanceAt is the formula above verbatim.
+      const dist = frontDistanceAt(frontCentersNow ?? [{ lng: camera.lng, lat: camera.lat }], p?._x, p?._y);
       const behind = frontRadius - dist;
       const lit = behind >= 0 && behind <= recipe.performance.front.speed * recipe.performance.front.flashSec;
       return lit
@@ -1442,6 +1462,11 @@ async function main() {
     // stage tick drives it through handle.ref.setRadius() with
     // the front's own published radius. bandScale passes through
     // (undefined on the spike = the desc's fixed-band default).
+    // EXP-049: when the recipe's front names a second strike
+    // center, a SECOND instance of the same desc is added at that
+    // center with the same config (the SDK creates one descriptor
+    // instance per addMesh call), and the tick drives both rings
+    // with the one radius — the strikes are simultaneous.
     try {
       view.registerMesh("frontRing", FrontRingDesc as any);
       ringMesh = view.addMesh({
@@ -1449,6 +1474,14 @@ async function main() {
         effectIds: ["ccl-bloom"],
         frontRing: { bandWidth: recipe.performance.frontRing.bandWidth, bandScale: recipe.performance.frontRing.bandScale },
       } as any);
+      const strikeCenters = recipe.performance.front?.centers;
+      if (strikeCenters && strikeCenters.length > 1) {
+        ringMeshB = view.addMesh({
+          geodetic: { lng: strikeCenters[1].lng, lat: strikeCenters[1].lat, height: recipe.performance.frontRing.height, heightReference: "terrain" },
+          effectIds: ["ccl-bloom"],
+          frontRing: { bandWidth: recipe.performance.frontRing.bandWidth, bandScale: recipe.performance.frontRing.bandScale },
+        } as any);
+      }
     } catch (error) { console.warn("front ring unavailable", error); }
   }
   if (fixedProgress !== undefined) { progress = fixedProgress; refresh(); }
@@ -1613,6 +1646,12 @@ async function main() {
         frontRadius = frame.frontRadius;
         (stageState as any).frontRadius = frame.frontRadius;
         (stageState as any).frontPlace = frame.frontPlace;
+        // EXP-049: the strike centers are published in the same
+        // assignment, before refresh(), so the style's min-distance
+        // and the rings never see a radius from one frame with
+        // centers from another.
+        frontCentersNow = frame.frontCenters;
+        (stageState as any).frontCenters = frame.frontCenters;
         // EXP-048: the ring rides the SAME published radius
         // in the SAME tick — coincidence with the ignition wave is
         // structural, not tuned. ringMesh exists only for the
@@ -1620,6 +1659,12 @@ async function main() {
         if (ringMesh) {
           try { ringMesh.ref.setRadius(frame.frontRadius); }
           catch (error) { console.warn("front ring radius unavailable", error); }
+        }
+        // EXP-049: the second strike's ring rides the same radius
+        // in the same tick — simultaneous strikes, one clock.
+        if (ringMeshB) {
+          try { ringMeshB.ref.setRadius(frame.frontRadius); }
+          catch (error) { console.warn("front ring B radius unavailable", error); }
         }
         refresh();
       }
@@ -2207,7 +2252,7 @@ async function main() {
       stop(); stageStarted = false; stageReady = true;
       Object.assign(stageState, { playing: false, shotIndex: 0, progress: 0 });
       document.getElementById("stage-caption")?.classList.remove("playing");
-      view.setCamera(camera); progress = -1; waterLevel = 0; bandLevel = 100000; frontRadius = -1; auditStepNow = 0; auditGoneThrough = 0; for (const s of auditClassSets) s.clear(); lookIndexNow = 0; lookBlendNow = 0; lookLabelShown = ""; dropElapsedNow = -1; dropCycleNow = 0; dropLandedSet.clear(); dropCaptionShown = ""; corridorPhaseNow = 0; corridorProgressNow = 0; corridorBlockerSet.clear(); corridorHiddenSet.clear(); corridorCaptionShown = ""; recordElapsedNow = -1; recordCycleNow = 0; for (const s of recordClassSets) s.clear(); recordCaptionShown = ""; floorsElapsedNow = -1; floorsCycleNow = 0; floorsAxisNow = "storeys"; floorsLitSet.clear(); floorsCaptionShown = ""; radiusElapsedNow = -1; radiusCenterNow = undefined; radiusLitSet.clear(); radiusEnteredMap.clear(); radiusCaptionShown = ""; usageIndexNow = -1; usageElapsedNow = -1; usageCategoryNow = undefined; usageLitSet.clear(); usageCaptionShown = ""; ruElapsedNow = -1; ruCenterNow = undefined; ruIndexNow = -1; ruPhaseElapsedNow = -1; ruCategoryNow = undefined; ruLitSet.clear(); ruEnteredMap.clear(); ruCaptionShown = ""; skylineIndexNow = -1; skylineElapsedNow = -1; skylineThresholdNow = undefined; skylineLitSet.clear(); skylineCaptionShown = ""; volumeWeightNow = undefined; volumeLabelNow = undefined; volumePopSet.clear(); volumeCaptionShown = ""; volumeClassCycleNow = undefined; volumeClassElapsedNow = 0; for (const s of volClassSets) s.clear(); for (const s of heightClassSets) s.clear(); vclassPopSet.clear(); volumeClassCaptionShown = ""; calendarIndexNow = -1; calendarKindNow = undefined; calendarLitSet.clear(); calendarCaptionShown = ""; tochoIndexNow = -1; tochoKindNow = undefined; tochoLitSet.clear(); tochoCaptionShown = "";
+      view.setCamera(camera); progress = -1; waterLevel = 0; bandLevel = 100000; frontRadius = -1; frontCentersNow = undefined; auditStepNow = 0; auditGoneThrough = 0; for (const s of auditClassSets) s.clear(); lookIndexNow = 0; lookBlendNow = 0; lookLabelShown = ""; dropElapsedNow = -1; dropCycleNow = 0; dropLandedSet.clear(); dropCaptionShown = ""; corridorPhaseNow = 0; corridorProgressNow = 0; corridorBlockerSet.clear(); corridorHiddenSet.clear(); corridorCaptionShown = ""; recordElapsedNow = -1; recordCycleNow = 0; for (const s of recordClassSets) s.clear(); recordCaptionShown = ""; floorsElapsedNow = -1; floorsCycleNow = 0; floorsAxisNow = "storeys"; floorsLitSet.clear(); floorsCaptionShown = ""; radiusElapsedNow = -1; radiusCenterNow = undefined; radiusLitSet.clear(); radiusEnteredMap.clear(); radiusCaptionShown = ""; usageIndexNow = -1; usageElapsedNow = -1; usageCategoryNow = undefined; usageLitSet.clear(); usageCaptionShown = ""; ruElapsedNow = -1; ruCenterNow = undefined; ruIndexNow = -1; ruPhaseElapsedNow = -1; ruCategoryNow = undefined; ruLitSet.clear(); ruEnteredMap.clear(); ruCaptionShown = ""; skylineIndexNow = -1; skylineElapsedNow = -1; skylineThresholdNow = undefined; skylineLitSet.clear(); skylineCaptionShown = ""; volumeWeightNow = undefined; volumeLabelNow = undefined; volumePopSet.clear(); volumeCaptionShown = ""; volumeClassCycleNow = undefined; volumeClassElapsedNow = 0; for (const s of volClassSets) s.clear(); for (const s of heightClassSets) s.clear(); vclassPopSet.clear(); volumeClassCaptionShown = ""; calendarIndexNow = -1; calendarKindNow = undefined; calendarLitSet.clear(); calendarCaptionShown = ""; tochoIndexNow = -1; tochoKindNow = undefined; tochoLitSet.clear(); tochoCaptionShown = "";
       if (waterPlane) {
         waterPlaneLevel = 0;
         try { waterPlane.update({ geodetic: { height: WATER_GROUND_DATUM } } as any); }
@@ -2220,6 +2265,11 @@ async function main() {
         // buildings' side).
         try { ringMesh.ref.setRadius(-1); }
         catch (error) { console.warn("front ring reset unavailable", error); }
+      }
+      if (ringMeshB) {
+        // EXP-049: the second strike's ring hides with the first.
+        try { ringMeshB.ref.setRadius(-1); }
+        catch (error) { console.warn("front ring B reset unavailable", error); }
       }
       refresh();
       if ((window as any).__idle) beginStage();

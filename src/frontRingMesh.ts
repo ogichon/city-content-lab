@@ -25,6 +25,13 @@
 // scaled, so the front stays a line with a widening soft wake,
 // never a diffuse zone. See EXP-048.md for the numbers.
 //
+// EXP-049『二つの前線』 reuses this desc UNCHANGED, twice: the
+// viewer adds one instance per strike center (the SDK creates a
+// fresh descriptor instance per addMesh call, so each ring keeps
+// its own radius uniform and handle), both driven by the same
+// published frontRadius — two simultaneous strikes, one clock.
+// The desc neither knows nor cares how many instances exist.
+//
 // Form (humo Day 11's ring, as recorded in EXP-028.md): the ring is
 // a BAND, not a line — 60 m wide at the base width, its brightness weighted to
 // the leading edge — floated +15 m above the ground datum, drawn

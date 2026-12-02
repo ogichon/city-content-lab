@@ -861,6 +861,110 @@
       "codeVersion": "0.1.0"
     },
     {
+      "id": "exp049-two-fronts",
+      "experiment": "EXP-049",
+      "title": "二つの前線 / 落雷は東京駅と秋葉原 — 届いた方の前線で光る",
+      "place": "tokyo",
+      "time": "night",
+      "mode": "standard",
+      "cameraOverride": {
+        "lng": 139.7671,
+        "lat": 35.6812,
+        "distance": 2100,
+        "heading": 314,
+        "pitch": -47
+      },
+      "performance": {
+        "loop": true,
+        "clouds": "off",
+        "front": {
+          "speed": 343,
+          "flashSec": 0.45,
+          "cycleSec": 12,
+          "centers": [
+            {
+              "lng": 139.7671,
+              "lat": 35.6812,
+              "label": "東京駅"
+            },
+            {
+              "lng": 139.7733,
+              "lat": 35.6987,
+              "label": "秋葉原"
+            }
+          ],
+          "places": [
+            {
+              "at": 0,
+              "label": "東京駅・秋葉原"
+            },
+            {
+              "at": 650,
+              "label": "丸の内・神田"
+            },
+            {
+              "at": 1007,
+              "label": "内神田で二つの輪が触れる"
+            },
+            {
+              "at": 1765,
+              "label": "交点が隅田川を渡る"
+            },
+            {
+              "at": 2500,
+              "label": "交点は両国・富士見へ"
+            },
+            {
+              "at": 3200,
+              "label": "前線は街の端へ"
+            }
+          ]
+        },
+        "frontRing": {
+          "bandWidth": 60,
+          "height": 15,
+          "bandScale": 0.04
+        },
+        "shots": [
+          {
+            "camera": {
+              "lng": 139.776,
+              "lat": 35.6735,
+              "distance": 2800,
+              "heading": 130,
+              "pitch": -46
+            },
+            "durationSec": 8,
+            "ease": "inout"
+          },
+          {
+            "camera": {
+              "lng": 139.7671,
+              "lat": 35.6812,
+              "distance": 1650,
+              "heading": 322,
+              "pitch": -48
+            },
+            "durationSec": 8,
+            "ease": "inout"
+          },
+          {
+            "camera": {
+              "lng": 139.776,
+              "lat": 35.6735,
+              "distance": 2800,
+              "heading": 130,
+              "pitch": -46
+            },
+            "durationSec": 8,
+            "ease": "out"
+          }
+        ]
+      },
+      "seed": 42,
+      "codeVersion": "0.1.0"
+    },
+    {
       "id": "exp029-vanishing",
       "experiment": "EXP-029",
       "title": "消える棟（試作）/ データが欠けたものだけが消える",
