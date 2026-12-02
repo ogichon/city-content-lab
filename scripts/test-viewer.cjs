@@ -1508,6 +1508,13 @@ assert.ok(sridgeMeshSrc.includes('ridgeShading()'), 'storeys desc overrides the 
 assert.ok(sridgeMeshSrc.includes('capBase: 0.56, capSlope: 0.20'), 'storeys caps are softened (session 2)');
 assert.ok(sridgeMeshSrc.includes('wallBase: 0.16, wallSlope: 0.36'), 'storeys walls are darkened (session 2)');
 assert.ok(!html.includes('#stage-caption.playing{opacity:0}'), 'stage caption is not faded out during playback (EXP-044 session 2)');
+// Queue-3 C1: the caption carries ONE contrast treatment — a
+// layered dark text-shadow — so white caption text stays
+// legible over bright porcelain / photo ground in low-angle
+// shots (EXP-044 CHECK 2, EXP-051/052 CHECK 1). The shadow
+// colour is the page's own dark tone, so over dark ground it
+// disappears instead of halating; no chip, no layout change.
+assert.ok(html.includes('text-shadow:0 1px 2px rgba(4,6,12,.85),0 0 6px rgba(4,6,12,.6),0 0 18px rgba(4,6,12,.45)'), 'stage caption carries the C1 layered text-shadow for bright-ground legibility (queue-3 C1)');
 console.log('PASS: EXP-044 storeys terrain (aggregation pinned cell-for-cell vs EXP-039, standard-floor invariant, inversion pinned, flip published only for exp044)');
 
 // EXP-045 contract: the Tocho calendar piece is opt-in
