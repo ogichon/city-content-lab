@@ -60,6 +60,65 @@ export function frontDistanceAt(
   return best;
 }
 
+// EXP-049 session 2: the two rings' intersection points — the
+// piece's travelling event, as a pure function. Two EQUAL circles
+// (both fronts share the one published radius) around the first
+// two centers meet on the centers' perpendicular bisector: born at
+// the midpoint when radiusM reaches D/2, then separating along the
+// bisector at h = sqrt(radiusM^2 - (D/2)^2) from it. The geometry
+// runs in the front's own equirectangular frame (metres relative
+// to centers[0], frontDistanceAt's constants at centers[0]'s
+// latitude), so the points are the same points the style's
+// min-distance field implies — a building on the bisector flashes
+// exactly when an intersection passes it. Returns [east, west]
+// (the east point first; the west point is its mirror), a single
+// point (the midpoint) at the birth radius, and [] while the
+// circles have not met (radiusM < D/2) or the inputs are unusable.
+// The birth is an epsilon, stated plainly: while the two points
+// would sit within 1 m of each other (h <= 0.5 m) they are
+// returned as the single midpoint — at this piece's scale (a 75 m
+// marker, a 2,014 m strike separation) a sub-metre separation is
+// one point, and the epsilon also absorbs the floating-point
+// noise of the touch itself.
+// There is NO outer cutoff: mathematically the intersections exist
+// for every radiusM >= D/2 and separate without bound, and the
+// markers follow them wherever they go — late in the cycle they
+// leave the data field exactly as the rings themselves do. Any
+// in-frame visibility is a framing matter, not a faked condition.
+export function frontIntersectionPoints(
+  centers: Array<{ lng: number; lat: number }>,
+  radiusM: number,
+): Array<{ lng: number; lat: number }> {
+  if (centers.length < 2 || !Number.isFinite(radiusM) || radiusM < 0) return [];
+  const a = centers[0];
+  const b = centers[1];
+  if (!Number.isFinite(a.lng) || !Number.isFinite(a.lat) || !Number.isFinite(b.lng) || !Number.isFinite(b.lat)) return [];
+  const kx = 111320 * Math.cos(a.lat * Math.PI / 180);
+  const dE = (b.lng - a.lng) * kx;
+  const dN = (b.lat - a.lat) * 110540;
+  const D = Math.hypot(dE, dN);
+  if (D === 0) return [];
+  const h2 = radiusM * radiusM - (D / 2) * (D / 2);
+  if (h2 < -0.25) return [];
+  const mid = { lng: (a.lng + b.lng) / 2, lat: (a.lat + b.lat) / 2 };
+  const h = Math.sqrt(Math.max(0, h2));
+  if (h <= 0.5) return [mid];
+  // The bisector's unit direction, east point first: (dN, -dE)/D
+  // is a perpendicular of the A->B axis; flip it so its east
+  // component is positive (if the axis runs due east-west the
+  // perpendicular is due north-south — take the north one).
+  let pe = dN / D;
+  let pn = -dE / D;
+  if (pe < 0 || (pe === 0 && pn < 0)) { pe = -pe; pn = -pn; }
+  const mE = dE / 2;
+  const mN = dN / 2;
+  const toLngLat = (e: number, n: number) => ({ lng: a.lng + e / kx, lat: a.lat + n / 110540 });
+  return [
+    toLngLat(mE + h * pe, mN + h * pn),
+    toLngLat(mE - h * pe, mN - h * pn),
+  ];
+}
+
 // EXP-032: the sight corridor to Tokyo Station. The geometry is pure
 // and shared between viewer.ts (per-feature evaluation) and the
 // tests, the landingTimeSec pattern — no double implementation.
@@ -464,6 +523,7 @@ export function stageFrame(recipe: Recipe, elapsedSec: number) {
       let frontRadius: number | undefined;
       let frontPlace: string | undefined;
       let frontCenters: Array<{ lng: number; lat: number; label?: string }> | undefined;
+      let frontIntersections: Array<{ lng: number; lat: number }> | undefined;
       if (performance.front) {
         frontRadius = performance.front.speed * (elapsed % performance.front.cycleSec);
         if (performance.front.places) {
@@ -480,6 +540,14 @@ export function stageFrame(recipe: Recipe, elapsedSec: number) {
         frontCenters = performance.front.centers
           ? performance.front.centers.map((c) => ({ lng: c.lng, lat: c.lat, label: c.label }))
           : [{ lng: target.lng, lat: target.lat }];
+        // EXP-049 session 2: the rings' intersection points,
+        // published for TWO-center fronts only (single-center
+        // recipes get undefined and the viewer never touches the
+        // marker state). Before the rings touch this is [] —
+        // the intersections do not exist yet, honestly.
+        if (performance.front.centers && performance.front.centers.length >= 2) {
+          frontIntersections = frontIntersectionPoints(frontCenters, frontRadius);
+        }
       }
       // EXP-029: the vanishing audit. Pure functions of the loop ratio:
       // auditStep is the step currently in its amber flag window
@@ -796,7 +864,7 @@ export function stageFrame(recipe: Recipe, elapsedSec: number) {
       // extra orbit (+1.2 deg/s) and distance breathing compounded with the
       // shot interpolation and pushed the camera into the lifted slab field,
       // so they are no longer applied during performances.
-      return { camera, shotIndex: i, progress: performance.progressCurve === "tide" ? 0.5 - 0.5 * Math.cos(2 * Math.PI * (elapsed / total)) : elapsed / total, waterLevel: performance.water ? waterLevelAt(performance.water, elapsed / total) : 0, sunDate, bandHeight, frontRadius, frontPlace, frontCenters, auditStep, auditGoneThrough, auditLabel, lookIndex, lookBlend, lookLabel, lookLine, dropElapsed, dropCycle, corridorPhase, corridorProgress, recordElapsed, recordCycle, floorsElapsed, floorsCycle, floorsAxis, radiusCenter, radiusElapsed, usageIndex, usageElapsed, usageCategory, ruCenter, ruElapsed, ruIndex, ruPhaseElapsed, ruCategory, skylineIndex, skylineElapsed, skylineThreshold, volumeCycle, volumeWeight, volumeLabel, volumeClassCycle, volumeClassElapsed, volumeClassLabel, ridgeExtrude, ridgePhase, storeysExtrude, storeysPhase, calendarIndex, calendarElapsed, tochoIndex, tochoElapsed, playing: !finished };
+      return { camera, shotIndex: i, progress: performance.progressCurve === "tide" ? 0.5 - 0.5 * Math.cos(2 * Math.PI * (elapsed / total)) : elapsed / total, waterLevel: performance.water ? waterLevelAt(performance.water, elapsed / total) : 0, sunDate, bandHeight, frontRadius, frontPlace, frontCenters, frontIntersections, auditStep, auditGoneThrough, auditLabel, lookIndex, lookBlend, lookLabel, lookLine, dropElapsed, dropCycle, corridorPhase, corridorProgress, recordElapsed, recordCycle, floorsElapsed, floorsCycle, floorsAxis, radiusCenter, radiusElapsed, usageIndex, usageElapsed, usageCategory, ruCenter, ruElapsed, ruIndex, ruPhaseElapsed, ruCategory, skylineIndex, skylineElapsed, skylineThreshold, volumeCycle, volumeWeight, volumeLabel, volumeClassCycle, volumeClassElapsed, volumeClassLabel, ridgeExtrude, ridgePhase, storeysExtrude, storeysPhase, calendarIndex, calendarElapsed, tochoIndex, tochoElapsed, playing: !finished };
     }
     remaining -= shot.durationSec;
     from = to;

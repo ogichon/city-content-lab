@@ -66,7 +66,7 @@ console.log('PASS: stage path strict lookup — unknown requested id does not re
 // Execute the real timeline implementation: camera semantics, easing, loop/hold.
 const stageCode = stripTypeScriptTypes(read('src/stage.ts')).replace(/^import .*;$/m, '').replaceAll('export ', '');
 const recipeCode = stripTypeScriptTypes(recipes).replaceAll('export ', '');
-const timeline = vm.runInNewContext(recipeCode + '\n' + stageCode + '\n({stageFrame, RECIPES, PLACES, frontDistanceAt});');
+const timeline = vm.runInNewContext(recipeCode + '\n' + stageCode + '\n({stageFrame, RECIPES, PLACES, frontDistanceAt, frontIntersectionPoints});');
 const performances = timeline.RECIPES.filter(r => r.performance);
 assert.equal(performances.length, 39);
 for (const recipe of performances.filter(r => r.performance.progressCurve !== 'tide' && !r.performance.water)) {
@@ -2029,4 +2029,58 @@ assert.ok(viewer.includes('strikeCenters[1].lng'), 'second ring anchored at the 
 assert.ok(viewer.includes('ringMeshB.ref.setRadius(frame.frontRadius)'), 'tick drives ring B with the same radius');
 assert.ok(viewer.includes('ringMeshB.ref.setRadius(-1)'), 'pageshow reset hides ring B');
 assert.ok(viewer.includes('frontCentersNow = undefined'), 'pageshow reset clears the centers');
-console.log('PASS: EXP-049 two fronts (centers named on exp049 alone, stageFrame publishes frontCenters, min-distance arrival math on census anchors, bisector flash = intersection passing time, single-center regression = EXP-028 formula, clock/framing parity with EXP-048, two-ring wiring driven + reset)');
+// Session 2: the rings' intersection points — stage.ts's pure
+// frontIntersectionPoints (the intersections are born at the
+// midpoint when the expanding equal circles touch, then travel
+// the perpendicular bisector), published by stageFrame for
+// two-center fronts only, and marked in the viewer by two
+// FrontIntersectionDesc discs. The crease flash is mathematically
+// identical to ring arrival (CHECK 1), so the marker makes the
+// computed intersection itself visible — it is data, not
+// decoration (EXP-049.md).
+const fi049 = timeline.frontIntersectionPoints;
+// Before the rings touch there are no intersections.
+assert.deepEqual(JSON.parse(JSON.stringify(fi049(centers049, 0))), [], 'no intersections at radius 0');
+assert.deepEqual(JSON.parse(JSON.stringify(fi049(centers049, 1006))), [], 'no intersections before the rings touch (r < D/2 = 1,007 m)');
+assert.deepEqual(JSON.parse(JSON.stringify(fi049([centers049[0]], 2000))), [], 'one center has no intersections');
+assert.deepEqual(JSON.parse(JSON.stringify(fi049(centers049, NaN))), [], 'non-finite radius has no intersections');
+// At the birth radius exactly one point exists: the midpoint.
+const birth049 = fi049(centers049, dAB049 / 2);
+assert.equal(birth049.length, 1, 'at r = D/2 the two intersections are one point');
+assert.ok(Math.abs(birth049[0].lng - 139.7702) < 0.0002 && Math.abs(birth049[0].lat - 35.68995) < 0.0002, 'the birth point is the midpoint (Uchikanda)');
+// At the Sumida-crossing radius (1,765 m) the ESE point is the
+// design doc's crossing (s = 1,450 m along the bisector, the
+// river's west bank at lng 139.7855 — EXP-049.md).
+const cross049 = fi049(centers049, 1765);
+assert.equal(cross049.length, 2, 'two intersections at the crossing radius');
+assert.ok(Math.abs(cross049[0].lng - 139.7856) < 0.001 && Math.abs(cross049[0].lat - 35.6863) < 0.001, `ESE intersection at the Sumida crossing (got ${cross049[0].lng.toFixed(4)}, ${cross049[0].lat.toFixed(4)})`);
+assert.ok(cross049[0].lng > cross049[1].lng, 'east point first, west point second');
+// When the bisector anchor flashes, an intersection is AT the
+// building: at radius = the Ningyocho building's min distance,
+// the nearest intersection is within its off-bisector offset.
+const atFlash049 = fi049(centers049, dNin049);
+assert.equal(atFlash049.length, 2, 'intersections exist at the bisector flash radius');
+assert.ok(Math.min(...atFlash049.map(p => fd049([p], ningyo049.lng, ningyo049.lat))) < 60, 'when the bisector building flashes, an intersection passes the building');
+// Publication: exp049 publishes [] before the touch and the pure
+// function's points after it; single-center recipes publish
+// undefined at every time.
+assert.deepEqual(JSON.parse(JSON.stringify(timeline.stageFrame(exp049, 2).frontIntersections)), [], 'exp049 publishes [] before the rings touch');
+const frame049s2 = timeline.stageFrame(exp049, 5.2);
+assert.equal(frame049s2.frontIntersections.length, 2, 'exp049 publishes both intersections mid-cycle');
+assert.deepEqual(JSON.parse(JSON.stringify(frame049s2.frontIntersections)), JSON.parse(JSON.stringify(fi049(centers049, frame049s2.frontRadius))), 'published points = the pure function at the published radius');
+assert.equal(timeline.stageFrame(exp028orig, 5).frontIntersections, undefined, 'exp028 publishes no intersections');
+assert.equal(timeline.stageFrame(exp048piece, 5).frontIntersections, undefined, 'exp048 publishes no intersections');
+// Marker wiring: two FrontIntersectionDesc instances, created
+// only under the two-center branch, driven from the published
+// points in the front tick, hidden on pageshow reset. The desc
+// is the proven selective-effect class with the MRT wiring.
+const markerSrc = read('src/frontIntersectionMesh.ts');
+assert.ok(markerSrc.includes('FrontIntersectionDesc extends MeshDescWithSelectiveEffect'), 'marker desc = proven selective-effect MeshDesc class');
+assert.ok(markerSrc.includes('setupMaterialForMRT'), 'marker desc uses the MRT/bloom wiring');
+assert.ok(viewer.includes('registerMesh("frontIntersection", FrontIntersectionDesc as any)'), 'viewer registers the marker desc');
+assert.ok(viewer.includes('frontIntersectionsNow = frame.frontIntersections'), 'tick publishes the intersections with the radius');
+assert.ok(viewer.includes('(stageState as any).frontIntersections = frame.frontIntersections'), 'stageState exposes the intersections');
+assert.ok(viewer.includes('intersectionMeshes[i].ref.setPoint('), 'tick places each marker via setPoint');
+assert.ok(viewer.includes('frontIntersectionsNow = undefined'), 'pageshow reset clears the intersections');
+assert.ok(viewer.includes('m.ref.setPoint(0, 0, false)'), 'pageshow reset hides the markers');
+console.log('PASS: EXP-049 two fronts (centers named on exp049 alone, stageFrame publishes frontCenters, min-distance arrival math on census anchors, bisector flash = intersection passing time, single-center regression = EXP-028 formula, clock/framing parity with EXP-048, two-ring wiring driven + reset, session-2 intersection points: birth at midpoint / Sumida crossing anchor / published two-center only, marker wiring isolated + driven + reset)');
