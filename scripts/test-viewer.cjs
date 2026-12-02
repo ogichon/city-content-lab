@@ -66,9 +66,9 @@ console.log('PASS: stage path strict lookup — unknown requested id does not re
 // Execute the real timeline implementation: camera semantics, easing, loop/hold.
 const stageCode = stripTypeScriptTypes(read('src/stage.ts')).replace(/^import .*;$/m, '').replaceAll('export ', '');
 const recipeCode = stripTypeScriptTypes(recipes).replaceAll('export ', '');
-const timeline = vm.runInNewContext(recipeCode + '\n' + stageCode + '\n({stageFrame, RECIPES, PLACES});');
+const timeline = vm.runInNewContext(recipeCode + '\n' + stageCode + '\n({stageFrame, RECIPES, PLACES, frontDistanceAt});');
 const performances = timeline.RECIPES.filter(r => r.performance);
-assert.equal(performances.length, 38);
+assert.equal(performances.length, 39);
 for (const recipe of performances.filter(r => r.performance.progressCurve !== 'tide' && !r.performance.water)) {
   assert.equal(recipe.performance.shots.length, 3);
   const total = recipe.performance.shots.reduce((n, shot) => {
@@ -1820,10 +1820,11 @@ assert.deepEqual(spikePerf.frontRing, { bandWidth: 60, height: 15 }, 'spike sets
 assert.equal(exp048spike.performance.frontRing.bandScale, undefined, 'spike sets NO bandScale — its band stays the original fixed 60 m');
 delete spikePerf.frontRing;
 assert.deepEqual(spikePerf, JSON.parse(JSON.stringify(exp028orig.performance)), 'spike performance = original performance + frontRing, nothing else');
-// Isolation: exactly two recipes in the whole set carry the flag
-// (the spike and the piece, in RECIPES order), and the
-// established piece does not.
-assert.deepEqual(JSON.parse(JSON.stringify(timeline.RECIPES.filter(r => r.performance?.frontRing).map(r => r.id))), ['exp048-spike-ring', 'exp048-front-ring'], 'frontRing is set on the spike and piece recipes alone');
+// Isolation: exactly three recipes in the whole set carry the
+// flag — the spike, the piece, and EXP-049's two-fronts piece
+// (whose own contract block below pins its use) — and the
+// established EXP-028 piece does not.
+assert.deepEqual(JSON.parse(JSON.stringify(timeline.RECIPES.filter(r => r.performance?.frontRing).map(r => r.id))), ['exp048-spike-ring', 'exp048-front-ring', 'exp049-two-fronts'], 'frontRing is set on the spike, the piece and exp049 alone');
 assert.equal(exp028orig.performance.frontRing, undefined, 'exp028-sound-front does not set frontRing');
 // Timeline parity: the flag is viewer-side only, so stageFrame
 // output — camera AND the front clock the ring will ride — is
@@ -1906,4 +1907,126 @@ assert.equal(bandAt(0.04, 3500), 140, 'piece band at 3,500 m');
 assert.ok(Math.abs(bandAt(0.04, 4116) - 164.64) < 0.01, 'piece band at the cycle end');
 assert.ok(bandAt(0.04, 3500) / 60 >= 2 && bandAt(0.04, 3500) / 60 <= 3, 'piece band at 3,500 m is 2-3x the spike band');
 assert.ok(bandAt(0.04, 3100) < 343 * 0.45, 'piece band stays narrower than the ignition wake inside the building field');
-console.log('PASS: EXP-048 spike + piece (frontRing clones of EXP-028, flag isolated to spike + piece, spike band fixed / piece band radius-scaled, front clock identical, ring desc = proven MeshDesc class, viewer wiring guarded)');
+console.log('PASS: EXP-048 spike + piece (frontRing clones of EXP-028, flag isolated to spike + piece + exp049, spike band fixed / piece band radius-scaled, front clock identical, ring desc = proven MeshDesc class, viewer wiring guarded)');
+
+// EXP-049 contract: 『二つの前線』 — EXP-028's law with TWO
+// simultaneous strikes (front.centers: Tokyo Station and
+// Akihabara, 2,014 m apart, chosen by census measurement —
+// EXP-049.md). stageFrame publishes the strike centers with the
+// radius (frontCenters); the viewer's front style measures each
+// building's distance to the NEAREST center via stage.ts's pure
+// frontDistanceAt, so a building flashes when the FIRST front
+// reaches it; both rings are drawn (two FrontRingDesc instances,
+// the EXP-048 piece's band treatment on each). Single-center
+// behaviour is regression-pinned: exp028/exp048 publish the
+// single recipe target, and frontDistanceAt with one center is
+// the EXP-028 style formula verbatim. Rendering is NOT
+// established by this test; the visual CHECKs are separate
+// (EXP-049.md).
+const exp049 = performances.find(r => r.id === 'exp049-two-fronts');
+assert.ok(exp049, 'exp049-two-fronts performance exists');
+assert.equal(exp049.experiment, 'EXP-049', 'piece belongs to EXP-049');
+assert.ok(exp049.title.includes('二つの前線'), 'title names the piece');
+assert.ok(exp049.title.includes('東京駅と秋葉原'), 'caption names both strike places');
+assert.ok(exp049.title.includes('届いた方の前線で光る'), 'caption states the law: a building lights on the front that reaches it');
+// Clone fidelity vs the EXP-048 piece: field, framing, shots,
+// ring config and the front clock are verbatim; only
+// front.centers, the radius readout bands and the title are new.
+for (const field of ['place', 'time', 'mode', 'seed']) assert.deepEqual(exp049[field], exp048piece[field], `exp049 keeps ${field}`);
+assert.deepEqual(JSON.parse(JSON.stringify(exp049.cameraOverride)), JSON.parse(JSON.stringify(exp048piece.cameraOverride)), 'exp049 keeps the EXP-048 framing verbatim');
+assert.deepEqual(JSON.parse(JSON.stringify(exp049.performance.shots)), JSON.parse(JSON.stringify(exp048piece.performance.shots)), 'exp049 keeps the shots verbatim');
+assert.deepEqual(JSON.parse(JSON.stringify(exp049.performance.frontRing)), { bandWidth: 60, height: 15, bandScale: 0.04 }, 'exp049 rings use the EXP-048 piece band treatment');
+assert.equal(exp049.performance.loop, true, 'exp049 loops');
+assert.equal(exp049.performance.clouds, 'off', 'exp049 keeps clouds off (EXP-028 discipline)');
+const front049 = JSON.parse(JSON.stringify(exp049.performance.front));
+const centers049 = front049.centers;
+delete front049.centers; delete front049.places;
+assert.deepEqual(front049, { speed: 343, flashSec: 0.45, cycleSec: 12 }, 'exp049 front clock is EXP-028 verbatim');
+assert.deepEqual(centers049, [{ lng: 139.7671, lat: 35.6812, label: '東京駅' }, { lng: 139.7733, lat: 35.6987, label: '秋葉原' }], 'two named strike centers: Tokyo Station, then Akihabara');
+// Center A is the recipe target — the same anchor EXP-048's ring
+// and style use — so ring A and center A coincide structurally.
+assert.deepEqual({ lng: centers049[0].lng, lat: centers049[0].lat }, { lng: exp049.cameraOverride.lng, lat: exp049.cameraOverride.lat }, 'center A = the recipe target');
+// front.centers is set on exp049 alone in the whole recipe set.
+assert.deepEqual(JSON.parse(JSON.stringify(timeline.RECIPES.filter(r => r.performance?.front?.centers).map(r => r.id))), ['exp049-two-fronts'], 'front.centers is set on exp049 alone');
+// The strike separation, restated through the shipped helper:
+// 2,014 m (EXP-049.md's measurement); the rings' intersections
+// are born at half of it, at cycle time (D/2)/343 = 2.94 s.
+const fd049 = timeline.frontDistanceAt;
+const dAB049 = fd049([centers049[0]], centers049[1].lng, centers049[1].lat);
+assert.ok(Math.abs(dAB049 - 2014) < 2, `strikes are 2,014 m apart (helper measures ${dAB049.toFixed(1)})`);
+assert.ok(Math.abs(dAB049 / 2 / 343 - 2.94) < 0.01, 'intersections are born at 2.94 s');
+// stageFrame publication: exp049 publishes both centers; the
+// single-center recipes publish the single recipe target — at
+// every sampled time, in both cycles.
+for (const t of [0, 3, 12.5, 20]) {
+  assert.deepEqual(JSON.parse(JSON.stringify(timeline.stageFrame(exp049, t).frontCenters)), centers049, `exp049 publishes both centers at ${t}s`);
+  assert.deepEqual(JSON.parse(JSON.stringify(timeline.stageFrame(exp028orig, t).frontCenters)), [{ lng: 139.7671, lat: 35.6812 }], `exp028 publishes the single target at ${t}s`);
+  assert.deepEqual(JSON.parse(JSON.stringify(timeline.stageFrame(exp048piece, t).frontCenters)), [{ lng: 139.7671, lat: 35.6812 }], `exp048 piece publishes the single target at ${t}s`);
+}
+// The front clock is unchanged by the second strike: radius and
+// framing parity with the EXP-048 piece at every sample
+// (frontPlace differs by design — the readout bands are
+// re-authored for the two-front geography).
+for (const t of [0, 0.9, 3, 8.75, 11.9, 12, 12.9, 20.75, 24, 31.5]) {
+  const a = timeline.stageFrame(exp048piece, t);
+  const b = timeline.stageFrame(exp049, t);
+  assert.deepEqual(JSON.parse(JSON.stringify(b.camera)), JSON.parse(JSON.stringify(a.camera)), `exp049 camera identical at ${t}s`);
+  assert.equal(b.frontRadius, a.frontRadius, `exp049 frontRadius identical at ${t}s`);
+  assert.equal(b.shotIndex, a.shotIndex, `exp049 shotIndex identical at ${t}s`);
+  assert.equal(b.progress, a.progress, `exp049 progress identical at ${t}s`);
+}
+// The radius readout names the two-front events at their
+// measured radii: intersection birth at r = 1,007 m (t = 3 s),
+// the ESE intersection's Sumida crossing at r = 1,765 m.
+assert.equal(timeline.stageFrame(exp049, 1).frontPlace, '東京駅・秋葉原', 'readout at r=343 m names both strikes');
+assert.equal(timeline.stageFrame(exp049, 3).frontPlace, '内神田で二つの輪が触れる', 'readout at r=1,029 m: the intersections exist (born at 1,007 m)');
+assert.equal(timeline.stageFrame(exp049, 5.2).frontPlace, '交点が隅田川を渡る', 'readout at r=1,784 m: past the Sumida crossing (1,765 m)');
+assert.equal(timeline.stageFrame(exp049, 10).frontPlace, '前線は街の端へ', 'readout at r=3,430 m');
+// Two-center arrival math — the shipped frontDistanceAt the
+// viewer's style calls. Anchors are the census buildings the
+// design measurement turned on (EXP-049.md).
+assert.equal(fd049(centers049, centers049[0].lng, centers049[0].lat), 0, 'distance at strike A is 0');
+assert.equal(fd049(centers049, centers049[1].lng, centers049[1].lat), 0, 'distance at strike B is 0');
+// (1) A building at Akihabara flashes on B's schedule:
+// bldg_f4aa8b07 (Kanda-Hanaokacho) is ~11 m from B — arrival
+// ~0.03 s — where A's front alone would reach it at ~5.85 s.
+const kanda049 = { lng: 139.77320620656414, lat: 35.69863579028683 };
+assert.ok(fd049(centers049, kanda049.lng, kanda049.lat) < 30, 'the Akihabara building is ~11 m from strike B');
+assert.ok(fd049(centers049, kanda049.lng, kanda049.lat) / 343 < 0.1, 'it flashes at ~0.03 s — B schedule');
+assert.ok(fd049([centers049[0]], kanda049.lng, kanda049.lat) / 343 > 5.8, 'on A schedule alone it would flash at ~5.85 s');
+// (2) A building on the bisector flashes when the intersections
+// pass: bldg_f842a70c (Nihonbashi-Ningyocho), ~1,298 m along the
+// ESE leg — the two arrivals coincide there, and the flash time
+// equals the intersection passing time sqrt((D/2)^2 + s^2)/343.
+const ningyo049 = { lng: 139.78404819560717, lat: 35.68685702579481 };
+const dNin049 = fd049(centers049, ningyo049.lng, ningyo049.lat);
+assert.ok(Math.abs(dNin049 - 1639) < 40, `bisector anchor distance (measured ${dNin049.toFixed(0)})`);
+assert.ok(Math.abs(fd049([centers049[0]], ningyo049.lng, ningyo049.lat) - fd049([centers049[1]], ningyo049.lng, ningyo049.lat)) < 60, 'the two arrivals coincide on the bisector');
+assert.ok(Math.abs(dNin049 / 343 - Math.sqrt((dAB049 / 2) ** 2 + 1298 ** 2) / 343) < 0.15, 'its flash time = the intersection passing time');
+// (3) Control: a building at the station stays on A's schedule
+// (bldg_2b101e06, Marunouchi, ~15 m from A).
+const maru049 = { lng: 139.76708718492932, lat: 35.68133773930495 };
+assert.ok(fd049(centers049, maru049.lng, maru049.lat) < 30, 'the station building is ~15 m from strike A');
+// Single-center regression: frontDistanceAt with one center IS
+// the EXP-028 style formula, restated here independently.
+const legacy049 = (c, x, y) => Math.hypot((x - c.lng) * 111320 * Math.cos(c.lat * Math.PI / 180), (y - c.lat) * 110540);
+for (const [x, y] of [[139.7671, 35.6812], [139.78, 35.67], [139.7513, 35.6939], [139.79, 35.7], [139.7733, 35.6987]]) {
+  assert.equal(fd049([centers049[0]], x, y), legacy049(centers049[0], x, y), `single-center distance = legacy formula at ${x},${y}`);
+}
+// No centroid, no distance, no flash (the EXP-028 discipline).
+assert.equal(fd049(centers049, undefined, undefined), Number.POSITIVE_INFINITY, 'missing centroid never flashes');
+assert.equal(fd049(centers049, NaN, 35.68), Number.POSITIVE_INFINITY, 'NaN centroid never flashes');
+assert.equal(fd049([], 139.7671, 35.6812), Number.POSITIVE_INFINITY, 'no centers = no distance');
+// Viewer wiring: the style measures through the shared helper
+// over the tick-published centers; ring B is a second addMesh at
+// the second center, driven and reset with ring A.
+assert.ok(viewer.includes('frontDistanceAt'), 'viewer style uses the shared frontDistanceAt');
+assert.ok(viewer.includes('frontCentersNow = frame.frontCenters'), 'tick publishes the centers with the radius');
+assert.ok(viewer.includes('(stageState as any).frontCenters = frame.frontCenters'), 'stageState exposes the centers');
+assert.ok(viewer.includes('frontCentersNow ?? [{ lng: camera.lng, lat: camera.lat }]'), 'style falls back to the single recipe target');
+assert.ok(viewer.includes('ringMeshB'), 'viewer carries the second ring handle');
+assert.ok(viewer.includes('strikeCenters[1].lng'), 'second ring anchored at the second center');
+assert.ok(viewer.includes('ringMeshB.ref.setRadius(frame.frontRadius)'), 'tick drives ring B with the same radius');
+assert.ok(viewer.includes('ringMeshB.ref.setRadius(-1)'), 'pageshow reset hides ring B');
+assert.ok(viewer.includes('frontCentersNow = undefined'), 'pageshow reset clears the centers');
+console.log('PASS: EXP-049 two fronts (centers named on exp049 alone, stageFrame publishes frontCenters, min-distance arrival math on census anchors, bisector flash = intersection passing time, single-center regression = EXP-028 formula, clock/framing parity with EXP-048, two-ring wiring driven + reset)');

@@ -167,7 +167,14 @@ export interface Recipe {
     // restarts the flash inside the stage loop; places names the
     // readout's landmark band by radius (m from the target, ascending).
     // Existing recipes never set this, so their behaviour is unchanged.
-    front?: { speed: number; flashSec: number; cycleSec: number; places?: Array<{ at: number; label: string }> };
+    // EXP-049 opt-in: centers names the strike points explicitly —
+    // ALL of them, the recipe target included as the first entry.
+    // A building then flashes when the FIRST front reaches it
+    // (arrival = min over centers of distance / speed; the strikes
+    // are simultaneous, so both fronts share the one published
+    // frontRadius). Absent, the single center is the recipe target
+    // and behaviour is EXP-028's exactly. See EXP-049.md.
+    front?: { speed: number; flashSec: number; cycleSec: number; places?: Array<{ at: number; label: string }>; centers?: Array<{ lng: number; lat: number; label: string }> };
     // EXP-048 opt-in (viewer.ts / frontRingMesh.ts). frontRing
     // draws EXP-028's front itself as a ring: a custom MeshDesc
     // annulus (src/frontRingMesh.ts) centred on the recipe target,
@@ -624,6 +631,28 @@ export const RECIPES: Recipe[] = [
   // wake everywhere buildings exist. The caption names the ring
   // for what it is: the sound front itself, drawn.
   { id: "exp048-front-ring", experiment: "EXP-048", title: "前線の輪 / 光は一瞬、音は遅れる — 輪は音の前線そのもの", place: "tokyo", time: "night", mode: "standard", cameraOverride: { lng: 139.7671, lat: 35.6812, distance: 2100, heading: 314, pitch: -47 }, performance: { loop: true, clouds: "off", front: { speed: 343, flashSec: 0.45, cycleSec: 12, places: [{ at: 0, label: "東京駅" }, { at: 300, label: "丸の内・大手町" }, { at: 650, label: "皇居外苑・京橋" }, { at: 950, label: "日本橋・銀座" }, { at: 1400, label: "神田・日比谷" }, { at: 2000, label: "築地・虎ノ門" }, { at: 2600, label: "秋葉原・月島" }] }, frontRing: { bandWidth: 60, height: 15, bandScale: 0.04 }, shots: [{ camera: { lng: 139.776, lat: 35.6735, distance: 2800, heading: 130, pitch: -46 }, durationSec: 8, ease: "inout" }, { camera: { lng: 139.7671, lat: 35.6812, distance: 1650, heading: 322, pitch: -48 }, durationSec: 8, ease: "inout" }, { camera: { lng: 139.776, lat: 35.6735, distance: 2800, heading: 130, pitch: -46 }, durationSec: 8, ease: "out" }] }, seed: 42, codeVersion: CODE_VERSION },
+  // EXP-049 PIECE 『二つの前線』 (third-queue theme Q2, see
+  // EXP-049.md): EXP-028's law with TWO simultaneous strikes —
+  // Tokyo Station and Akihabara, 2,014 m apart. A building flashes
+  // when the FIRST front reaches it (arrival = min distance / 343,
+  // still no time compression); both rings are drawn (two
+  // FrontRingDesc instances, the EXP-048 piece's band treatment on
+  // each). The piece's event is the rings' intersections: born at
+  // the midpoint (Uchikanda) at 2.94 s, they travel the A–B
+  // perpendicular bisector — the ESE intersection crosses Kanda
+  // and Nihonbashi and fords the Sumida at 5.15 s, the WNW one
+  // crosses the palace's north edge to Fujimi. Strike B was chosen
+  // by measurement against the census (crease population 2,254 —
+  // 1.7x the runner-up; 39.8% of the city is governed by B's front;
+  // the ESE journey is in frame for its whole 3 km in cycle 1):
+  // the full candidate table and the rejected strikes are recorded
+  // in EXP-049.md. Field, framing, front clock and encoding are
+  // EXP-048's verbatim; only the strike set (front.centers) and
+  // the radius readout bands are new — the bands now follow the
+  // two-front geography (intersection birth at r = 1,007 m, the
+  // river crossing at r = 1,765 m; landmark bands are by radius,
+  // 目安, as in EXP-028). Clouds off, as in EXP-028.
+  { id: "exp049-two-fronts", experiment: "EXP-049", title: "二つの前線 / 落雷は東京駅と秋葉原 — 届いた方の前線で光る", place: "tokyo", time: "night", mode: "standard", cameraOverride: { lng: 139.7671, lat: 35.6812, distance: 2100, heading: 314, pitch: -47 }, performance: { loop: true, clouds: "off", front: { speed: 343, flashSec: 0.45, cycleSec: 12, centers: [{ lng: 139.7671, lat: 35.6812, label: "東京駅" }, { lng: 139.7733, lat: 35.6987, label: "秋葉原" }], places: [{ at: 0, label: "東京駅・秋葉原" }, { at: 650, label: "丸の内・神田" }, { at: 1007, label: "内神田で二つの輪が触れる" }, { at: 1765, label: "交点が隅田川を渡る" }, { at: 2500, label: "交点は両国・富士見へ" }, { at: 3200, label: "前線は街の端へ" }] }, frontRing: { bandWidth: 60, height: 15, bandScale: 0.04 }, shots: [{ camera: { lng: 139.776, lat: 35.6735, distance: 2800, heading: 130, pitch: -46 }, durationSec: 8, ease: "inout" }, { camera: { lng: 139.7671, lat: 35.6812, distance: 1650, heading: 322, pitch: -48 }, durationSec: 8, ease: "inout" }, { camera: { lng: 139.776, lat: 35.6735, distance: 2800, heading: 130, pitch: -46 }, durationSec: 8, ease: "out" }] }, seed: 42, codeVersion: CODE_VERSION },
   // EXP-029: the cadence line's fourth piece, theme-bank T4 (see
   // EXP-029.md). One rule: only buildings whose record is missing
   // disappear. Night over Chuo (Ginza -> Tsukiji), where the attribute

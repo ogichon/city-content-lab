@@ -36,6 +36,30 @@ export function storeysTimeSec(storeys: number, secPerFloor: number): number {
   return storeys * secPerFloor;
 }
 
+// EXP-049: the front distance of a building — the distance to the
+// NEAREST strike center. Pure and shared between viewer.ts (the
+// front style) and the tests, the landingTimeSec pattern — no
+// double implementation. The per-center distance is the front's
+// own equirectangular formula verbatim (111320 x cos(center lat),
+// 110540), the same one the EXP-028 style computed against the
+// single recipe target; with one center this returns exactly that
+// distance. A building flashes when the published frontRadius
+// reaches this distance, so with several centers the flash follows
+// the FIRST front's arrival (min distance / speed). Non-finite
+// centroids have no distance: Infinity, so they never flash.
+export function frontDistanceAt(
+  centers: Array<{ lng: number; lat: number }>,
+  x: unknown, y: unknown,
+): number {
+  if (typeof x !== "number" || typeof y !== "number" || !Number.isFinite(x) || !Number.isFinite(y)) return Number.POSITIVE_INFINITY;
+  let best = Number.POSITIVE_INFINITY;
+  for (const c of centers) {
+    const d = Math.hypot((x - c.lng) * 111320 * Math.cos(c.lat * Math.PI / 180), (y - c.lat) * 110540);
+    if (d < best) best = d;
+  }
+  return best;
+}
+
 // EXP-032: the sight corridor to Tokyo Station. The geometry is pure
 // and shared between viewer.ts (per-feature evaluation) and the
 // tests, the landingTimeSec pattern — no double implementation.
@@ -400,6 +424,10 @@ export function stageFrame(recipe: Recipe, elapsedSec: number) {
   const elapsed = finished ? total : Math.max(0, elapsedSec) % total;
   const base = PLACES[recipe.place].camera;
   let from = { ...base, ...recipe.cameraOverride };
+  // The recipe target (base + cameraOverride), captured before the
+  // shot loop reassigns `from`: the front's default strike center,
+  // published as frontCenters for single-center front recipes.
+  const target = { ...base, ...recipe.cameraOverride };
   let remaining = elapsed;
   for (let i = 0; i < performance.shots.length; i++) {
     const shot = performance.shots[i];
@@ -435,11 +463,23 @@ export function stageFrame(recipe: Recipe, elapsedSec: number) {
       // viewer never touches the front state.
       let frontRadius: number | undefined;
       let frontPlace: string | undefined;
+      let frontCenters: Array<{ lng: number; lat: number; label?: string }> | undefined;
       if (performance.front) {
         frontRadius = performance.front.speed * (elapsed % performance.front.cycleSec);
         if (performance.front.places) {
           for (const p of performance.front.places) if (frontRadius >= p.at) frontPlace = p.label;
         }
+        // EXP-049: the strike centers the front expands from,
+        // published with the radius so the viewer's style and the
+        // drawn rings share one source (the style takes the min
+        // distance over them — frontDistanceAt). A recipe may name
+        // the centers explicitly (front.centers: EXP-049's two
+        // simultaneous strikes, the target first); otherwise the
+        // single center is the recipe target — exactly where
+        // EXP-028/048 have always measured from.
+        frontCenters = performance.front.centers
+          ? performance.front.centers.map((c) => ({ lng: c.lng, lat: c.lat, label: c.label }))
+          : [{ lng: target.lng, lat: target.lat }];
       }
       // EXP-029: the vanishing audit. Pure functions of the loop ratio:
       // auditStep is the step currently in its amber flag window
@@ -756,7 +796,7 @@ export function stageFrame(recipe: Recipe, elapsedSec: number) {
       // extra orbit (+1.2 deg/s) and distance breathing compounded with the
       // shot interpolation and pushed the camera into the lifted slab field,
       // so they are no longer applied during performances.
-      return { camera, shotIndex: i, progress: performance.progressCurve === "tide" ? 0.5 - 0.5 * Math.cos(2 * Math.PI * (elapsed / total)) : elapsed / total, waterLevel: performance.water ? waterLevelAt(performance.water, elapsed / total) : 0, sunDate, bandHeight, frontRadius, frontPlace, auditStep, auditGoneThrough, auditLabel, lookIndex, lookBlend, lookLabel, lookLine, dropElapsed, dropCycle, corridorPhase, corridorProgress, recordElapsed, recordCycle, floorsElapsed, floorsCycle, floorsAxis, radiusCenter, radiusElapsed, usageIndex, usageElapsed, usageCategory, ruCenter, ruElapsed, ruIndex, ruPhaseElapsed, ruCategory, skylineIndex, skylineElapsed, skylineThreshold, volumeCycle, volumeWeight, volumeLabel, volumeClassCycle, volumeClassElapsed, volumeClassLabel, ridgeExtrude, ridgePhase, storeysExtrude, storeysPhase, calendarIndex, calendarElapsed, tochoIndex, tochoElapsed, playing: !finished };
+      return { camera, shotIndex: i, progress: performance.progressCurve === "tide" ? 0.5 - 0.5 * Math.cos(2 * Math.PI * (elapsed / total)) : elapsed / total, waterLevel: performance.water ? waterLevelAt(performance.water, elapsed / total) : 0, sunDate, bandHeight, frontRadius, frontPlace, frontCenters, auditStep, auditGoneThrough, auditLabel, lookIndex, lookBlend, lookLabel, lookLine, dropElapsed, dropCycle, corridorPhase, corridorProgress, recordElapsed, recordCycle, floorsElapsed, floorsCycle, floorsAxis, radiusCenter, radiusElapsed, usageIndex, usageElapsed, usageCategory, ruCenter, ruElapsed, ruIndex, ruPhaseElapsed, ruCategory, skylineIndex, skylineElapsed, skylineThreshold, volumeCycle, volumeWeight, volumeLabel, volumeClassCycle, volumeClassElapsed, volumeClassLabel, ridgeExtrude, ridgePhase, storeysExtrude, storeysPhase, calendarIndex, calendarElapsed, tochoIndex, tochoElapsed, playing: !finished };
     }
     remaining -= shot.durationSec;
     from = to;
