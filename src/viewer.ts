@@ -2183,6 +2183,8 @@ async function main() {
         // setup computed from the aggregation, and always
         // carries the standing honesty line: the field's counts
         // and the coverage-dark cells that never take colour.
+        // The bottom class is named by its below-threshold
+        // bound and gets its own entry step (session 2).
         // Rewritten only when the composed text changes; the
         // probe repaints in the same tick.
         (stageState as any).storeysMapStep = frame.storeysMapStep;
@@ -2194,8 +2196,16 @@ async function main() {
           catch (error) { console.warn("storeys map reveal unavailable", error); }
         }
         const row050 = frame.storeysMapStep > 0 ? storeysMapTable[frame.storeysMapStep - 1] : undefined;
+        // The bottom class's entry label is a "below the lowest
+        // threshold" bound composed from thresholds[0], NOT the
+        // table's minStoreys (which is 0 for the entering class 0
+        // and would read as the nonsense "0-storeys-and-above
+        // class"). Since session 2 the clock gives the bottom
+        // class its own entry step, so this label is what shows
+        // for a full stepSec before the completion caption.
         const phaseText050 = frame.storeysMapPhase === "empty" ? "組み上げ前 — 地図はまだ暗い"
           : frame.storeysMapPhase === "hold" && row050 ? `完成 — 全${recipe.performance!.storeysMap!.classCount}クラス · 色づくセル ${row050.cumCells} · ${row050.cumStoreys}階`
+          : row050 && frame.storeysMapMinClass === 0 ? `${recipe.performance!.storeysMap!.thresholds[0]}階未満のクラス — ここまで ${row050.cumCells}セル · ${row050.cumStoreys}階`
           : row050 ? `${row050.minStoreys}階以上のクラス — ここまで ${row050.cumCells}セル · ${row050.cumStoreys}階`
           : "";
         const captionText = `${recipe.title} / ${phaseText050} · 集約 ${STOREYS_RIDGE_META.aggregatedBuildings}棟 · 階数の記録がない ${STOREYS_RIDGE_META.excludedNoStoreys}棟は数えない · 合計 ${STOREYS_RIDGE_META.totalStoreys}階 · 記録の薄い ${STOREYS_RIDGE_META.cellsFlatDark}セルは暗いまま`;
