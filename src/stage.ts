@@ -594,6 +594,62 @@ export function tochoLit(kind: string, height: unknown, thresholdM: number): boo
   return kind === "special" && typeof height === "number" && Number.isFinite(height) && height >= thresholdM;
 }
 
+// One shot's camera interpolation — the single implementation,
+// shared by stageFrame's shot loop and gateCameraAt below:
+// ease the from-camera toward the to-camera by the shot's own
+// easing over its duration (heading takes the short way round).
+function interpolateCamera(
+  from: PlaceDef["camera"],
+  to: PlaceDef["camera"],
+  shot: { durationSec: number; ease?: "linear" | "inout" | "out" },
+  remaining: number,
+): PlaceDef["camera"] {
+  const t = Math.min(1, remaining / shot.durationSec);
+  const eased = shot.ease === "inout" ? t * t * (3 - 2 * t) : shot.ease === "out" ? 1 - (1 - t) ** 3 : t;
+  const camera = { ...from };
+  for (const key of Object.keys(camera) as Array<keyof PlaceDef["camera"]>) {
+    const delta = key === "heading" ? ((to[key] - from[key]) % 360 + 540) % 360 - 180 : to[key] - from[key];
+    camera[key] = from[key] + delta * eased;
+  }
+  camera.heading = (camera.heading % 360 + 360) % 360;
+  return camera;
+}
+
+// EXP-052 session 2: the gate route's camera at a loop elapsed
+// — a second, independent shot path interpolated with exactly
+// stageFrame's own rules (start = the route's opening camera,
+// each shot a travel to its keyframe). The radius-gated ridge's
+// centre follows THIS camera's ground point, not the visible
+// stage camera's: session 1 coupled the gate to the visible
+// camera, whose route framing slid the flat field to the
+// frame's edge (CHECK 1), and widening that camera cannot
+// contain the field at any distance (the ground below an
+// interior camera sits at fy = -1/(tan|pitch| x tan(22.5 deg))
+// ~= -2.03 at pitch -50, independent of distance — the
+// measurement is recorded in EXP-052.md). So the visible
+// camera parks on EXP-039's wide and the gate travels its
+// route as a virtual viewpoint; the gate LAW and the ground
+// point's definition (cameraGroundPoint) are unchanged. Pure,
+// shared between stageFrame and the tests.
+export function gateCameraAt(
+  base: PlaceDef["camera"],
+  route: { start?: Partial<PlaceDef["camera"]>; shots: Array<{ camera: Partial<PlaceDef["camera"]> & { lng?: number; lat?: number }; durationSec: number; ease?: "linear" | "inout" | "out" }> },
+  elapsedSec: number,
+): PlaceDef["camera"] {
+  let from = { ...base, ...route.start };
+  let remaining = elapsedSec;
+  for (let i = 0; i < route.shots.length; i++) {
+    const shot = route.shots[i];
+    const to = { ...base, ...shot.camera };
+    if (remaining <= shot.durationSec || i === route.shots.length - 1) {
+      return interpolateCamera(from, to, shot, remaining);
+    }
+    remaining -= shot.durationSec;
+    from = to;
+  }
+  throw new Error("Gate route requires at least one shot");
+}
+
 // ?stage=<recipeId> is the sole autoplay convention. Each shot is a travel
 // from the preceding target (initially effectiveCamera) to base + overrides.
 export function stageFrame(recipe: Recipe, elapsedSec: number) {
@@ -612,14 +668,7 @@ export function stageFrame(recipe: Recipe, elapsedSec: number) {
     const shot = performance.shots[i];
     const to = { ...base, ...shot.camera };
     if (remaining <= shot.durationSec || i === performance.shots.length - 1) {
-      const t = Math.min(1, remaining / shot.durationSec);
-      const eased = shot.ease === "inout" ? t * t * (3 - 2 * t) : shot.ease === "out" ? 1 - (1 - t) ** 3 : t;
-      const camera = { ...from };
-      for (const key of Object.keys(camera) as Array<keyof PlaceDef["camera"]>) {
-        const delta = key === "heading" ? ((to[key] - from[key]) % 360 + 540) % 360 - 180 : to[key] - from[key];
-        camera[key] = from[key] + delta * eased;
-      }
-      camera.heading = (camera.heading % 360 + 360) % 360;
+      const camera = interpolateCamera(from, to, shot, remaining);
       // EXP-026: one clock drives the sun. A sunSweep performance
       // interpolates the atmosphere date linearly across the whole
       // timeline (the loop wrap restarts the sweep, the same way humo's
@@ -994,18 +1043,26 @@ export function stageFrame(recipe: Recipe, elapsedSec: number) {
       }
       // EXP-052: the radius-gated ridge. There is no clock of
       // its own — the gate's centre is EXP-035's ground point
-      // derived from the same interpolated camera
       // (cameraGroundPoint, exactly as radiusCenter above),
       // published as rrCenter; the viewer converts it into the
       // ridge mesh's tangent frame and hands it to the desc,
       // whose vertex shader evaluates the per-cell gate there
-      // (radiusGateFactor is the same law in JS). Recipes
-      // without performance.radiusRidge get undefined and the
-      // viewer never touches the radius-ridge state;
-      // EXP-035's own radiusCenter stays its alone.
+      // (radiusGateFactor is the same law in JS). Session 2:
+      // when the recipe names a gateRoute, the centre follows
+      // the GATE ROUTE's camera (gateCameraAt — the route
+      // travels as a virtual viewpoint while the visible stage
+      // camera parks on EXP-039's wide; see gateCameraAt's
+      // comment for why the coupling could not survive); with
+      // no gateRoute the centre is the stage camera's own
+      // ground point, session 1's coupling. Recipes without
+      // performance.radiusRidge get undefined and the viewer
+      // never touches the radius-ridge state; EXP-035's own
+      // radiusCenter stays its alone.
       let rrCenter: { lng: number; lat: number } | undefined;
       if (performance.radiusRidge) {
-        const ground = cameraGroundPoint(camera);
+        const ground = cameraGroundPoint(performance.radiusRidge.gateRoute
+          ? gateCameraAt(base, performance.radiusRidge.gateRoute, elapsed)
+          : camera);
         rrCenter = { lng: ground.lng, lat: ground.lat };
       }
       // EXP-040: the calendar. calendarDayAt (above) is the single

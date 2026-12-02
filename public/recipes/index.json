@@ -2935,16 +2935,16 @@
     {
       "id": "exp052-radius-ridge",
       "experiment": "EXP-052",
-      "title": "半径の稜線 / 柱はカメラから半径800mの中だけ立つ",
+      "title": "半径の稜線 / 稜線は歩く点の周り800mの中だけ立つ",
       "place": "tokyo",
       "time": "night",
       "mode": "standard",
       "cameraOverride": {
-        "lng": 139.7725,
-        "lat": 35.6762,
-        "distance": 1500,
-        "heading": 322,
-        "pitch": -50
+        "lng": 139.7671,
+        "lat": 35.6812,
+        "distance": 7600,
+        "heading": 315,
+        "pitch": -45
       },
       "performance": {
         "loop": true,
@@ -2952,38 +2952,82 @@
         "voidGround": true,
         "radiusRidge": {
           "radiusM": 800,
-          "bandM": 100
-        },
-        "shots": [
-          {
-            "camera": {
-              "lng": 139.74518,
-              "lat": 35.68986,
-              "distance": 1500,
-              "heading": 315,
-              "pitch": -50
-            },
-            "durationSec": 8,
-            "ease": "inout"
-          },
-          {
-            "camera": {
-              "lng": 139.76489,
-              "lat": 35.68945,
-              "distance": 1500,
-              "heading": 315,
-              "pitch": -50
-            },
-            "durationSec": 8,
-            "ease": "inout"
-          },
-          {
-            "camera": {
+          "bandM": 100,
+          "gateRoute": {
+            "start": {
               "lng": 139.7725,
               "lat": 35.6762,
               "distance": 1500,
               "heading": 322,
               "pitch": -50
+            },
+            "shots": [
+              {
+                "camera": {
+                  "lng": 139.74518,
+                  "lat": 35.68986,
+                  "distance": 1500,
+                  "heading": 315,
+                  "pitch": -50
+                },
+                "durationSec": 8,
+                "ease": "inout"
+              },
+              {
+                "camera": {
+                  "lng": 139.76489,
+                  "lat": 35.68945,
+                  "distance": 1500,
+                  "heading": 315,
+                  "pitch": -50
+                },
+                "durationSec": 8,
+                "ease": "inout"
+              },
+              {
+                "camera": {
+                  "lng": 139.7725,
+                  "lat": 35.6762,
+                  "distance": 1500,
+                  "heading": 322,
+                  "pitch": -50
+                },
+                "durationSec": 8,
+                "ease": "inout"
+              }
+            ]
+          }
+        },
+        "shots": [
+          {
+            "camera": {
+              "lng": 139.7671,
+              "lat": 35.6812,
+              "distance": 7600,
+              "heading": 315,
+              "pitch": -45
+            },
+            "durationSec": 8,
+            "ease": "inout"
+          },
+          {
+            "camera": {
+              "lng": 139.7671,
+              "lat": 35.6812,
+              "distance": 7600,
+              "heading": 315,
+              "pitch": -45
+            },
+            "durationSec": 8,
+            "ease": "inout"
+          },
+          {
+            "camera": {
+              "lng": 139.7671,
+              "lat": 35.6812,
+              "distance": 7600,
+              "heading": 315,
+              "pitch": -45
             },
             "durationSec": 8,
             "ease": "inout"
