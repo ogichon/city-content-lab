@@ -7,6 +7,7 @@ import { VolumeRidgeDesc } from "./volumeRidgeMesh";
 import { VOLUME_RIDGE_META } from "./volumeCells";
 import { StoreysRidgeDesc } from "./storeysRidgeMesh";
 import { FrontRingDesc } from "./frontRingMesh";
+import { FrontIntersectionDesc } from "./frontIntersectionMesh";
 import { STOREYS_RIDGE_META } from "./storeysCells";
 import { LIGHTING_CALENDAR_2026_10, LIGHTING_CALENDAR_META } from "./lightingCalendar";
 import { TOCHO_CALENDAR_2025_10, TOCHO_CALENDAR_META } from "./tochoCalendar";
@@ -42,6 +43,13 @@ async function main() {
   // style falls back to the single recipe target — EXP-028's
   // geometry exactly.
   let frontCentersNow: Array<{ lng: number; lat: number }> | undefined;
+  // EXP-049 session 2: frontIntersectionsNow is the rings'
+  // intersection list the tick publishes with the radius (stage.ts's
+  // frontIntersections, two-center fronts only; [] before the rings
+  // touch). The tick converts each point to the anchor's tangent
+  // frame and hands it to the marker meshes. Undefined for every
+  // other recipe and after a bfcache reset.
+  let frontIntersectionsNow: Array<{ lng: number; lat: number }> | undefined;
   // EXP-029: audit state. auditStepNow is the step in its amber flag
   // window (0 = none), auditGoneThrough how many steps have applied.
   // auditClassSets counts DISTINCT features per audit class (index =
@@ -282,6 +290,13 @@ async function main() {
   // same config, same radius every tick — the two rings are two
   // instances of the one proven FrontRingDesc.
   let ringMeshB: any;
+  // EXP-049 session 2: the intersection markers — one
+  // FrontIntersectionDesc instance per intersection point
+  // (intersectionMeshes[0] = east, [1] = west), anchored at the
+  // recipe target like ring A and driven per tick from the
+  // published frontIntersections. Undefined unless the recipe's
+  // front names two centers; EXP-028/048 never create them.
+  let intersectionMeshes: any[] = [];
   // EXP-040: calendar state. calendarIndexNow is the current
   // day's position in the baked month (src/lightingCalendar.ts)
   // and calendarKindNow that day's kind (iki / miyabi / other),
@@ -1481,6 +1496,21 @@ async function main() {
           effectIds: ["ccl-bloom"],
           frontRing: { bandWidth: recipe.performance.frontRing.bandWidth, bandScale: recipe.performance.frontRing.bandScale },
         } as any);
+        // EXP-049 session 2: the intersection markers, one per
+        // intersection point (east, west), anchored at the recipe
+        // target like ring A and floating at the same height, so a
+        // marker lies in ring A's plane at the crossing. They
+        // start hidden (the desc's initial intensity is 0) and the
+        // tick places them from the published frontIntersections —
+        // driven by front.centers' presence, no new recipe field.
+        view.registerMesh("frontIntersection", FrontIntersectionDesc as any);
+        for (let i = 0; i < 2; i++) {
+          intersectionMeshes.push(view.addMesh({
+            geodetic: { lng: camera.lng, lat: camera.lat, height: recipe.performance.frontRing.height, heightReference: "terrain" },
+            effectIds: ["ccl-bloom"],
+            frontIntersection: {},
+          } as any));
+        }
       }
     } catch (error) { console.warn("front ring unavailable", error); }
   }
@@ -1665,6 +1695,26 @@ async function main() {
         if (ringMeshB) {
           try { ringMeshB.ref.setRadius(frame.frontRadius); }
           catch (error) { console.warn("front ring B radius unavailable", error); }
+        }
+        // EXP-049 session 2: the intersection markers ride the
+        // SAME tick's published points — each marker is placed at
+        // its intersection (converted from lng/lat into the
+        // anchor's tangent frame with frontDistanceAt's constants:
+        // x = West = -east, z = North) or hidden when that
+        // intersection does not exist this tick (before the rings
+        // touch, frontIntersections is []). The markers never see
+        // points from a different frame than the rings' radius.
+        frontIntersectionsNow = frame.frontIntersections;
+        (stageState as any).frontIntersections = frame.frontIntersections;
+        if (intersectionMeshes.length) {
+          const kx = 111320 * Math.cos(camera.lat * Math.PI / 180);
+          for (let i = 0; i < intersectionMeshes.length; i++) {
+            const p = frame.frontIntersections?.[i];
+            try {
+              if (p) intersectionMeshes[i].ref.setPoint(-(p.lng - camera.lng) * kx, (p.lat - camera.lat) * 110540, true);
+              else intersectionMeshes[i].ref.setPoint(0, 0, false);
+            } catch (error) { console.warn("front intersection marker unavailable", error); }
+          }
         }
         refresh();
       }
@@ -2252,7 +2302,7 @@ async function main() {
       stop(); stageStarted = false; stageReady = true;
       Object.assign(stageState, { playing: false, shotIndex: 0, progress: 0 });
       document.getElementById("stage-caption")?.classList.remove("playing");
-      view.setCamera(camera); progress = -1; waterLevel = 0; bandLevel = 100000; frontRadius = -1; frontCentersNow = undefined; auditStepNow = 0; auditGoneThrough = 0; for (const s of auditClassSets) s.clear(); lookIndexNow = 0; lookBlendNow = 0; lookLabelShown = ""; dropElapsedNow = -1; dropCycleNow = 0; dropLandedSet.clear(); dropCaptionShown = ""; corridorPhaseNow = 0; corridorProgressNow = 0; corridorBlockerSet.clear(); corridorHiddenSet.clear(); corridorCaptionShown = ""; recordElapsedNow = -1; recordCycleNow = 0; for (const s of recordClassSets) s.clear(); recordCaptionShown = ""; floorsElapsedNow = -1; floorsCycleNow = 0; floorsAxisNow = "storeys"; floorsLitSet.clear(); floorsCaptionShown = ""; radiusElapsedNow = -1; radiusCenterNow = undefined; radiusLitSet.clear(); radiusEnteredMap.clear(); radiusCaptionShown = ""; usageIndexNow = -1; usageElapsedNow = -1; usageCategoryNow = undefined; usageLitSet.clear(); usageCaptionShown = ""; ruElapsedNow = -1; ruCenterNow = undefined; ruIndexNow = -1; ruPhaseElapsedNow = -1; ruCategoryNow = undefined; ruLitSet.clear(); ruEnteredMap.clear(); ruCaptionShown = ""; skylineIndexNow = -1; skylineElapsedNow = -1; skylineThresholdNow = undefined; skylineLitSet.clear(); skylineCaptionShown = ""; volumeWeightNow = undefined; volumeLabelNow = undefined; volumePopSet.clear(); volumeCaptionShown = ""; volumeClassCycleNow = undefined; volumeClassElapsedNow = 0; for (const s of volClassSets) s.clear(); for (const s of heightClassSets) s.clear(); vclassPopSet.clear(); volumeClassCaptionShown = ""; calendarIndexNow = -1; calendarKindNow = undefined; calendarLitSet.clear(); calendarCaptionShown = ""; tochoIndexNow = -1; tochoKindNow = undefined; tochoLitSet.clear(); tochoCaptionShown = "";
+      view.setCamera(camera); progress = -1; waterLevel = 0; bandLevel = 100000; frontRadius = -1; frontCentersNow = undefined; frontIntersectionsNow = undefined; auditStepNow = 0; auditGoneThrough = 0; for (const s of auditClassSets) s.clear(); lookIndexNow = 0; lookBlendNow = 0; lookLabelShown = ""; dropElapsedNow = -1; dropCycleNow = 0; dropLandedSet.clear(); dropCaptionShown = ""; corridorPhaseNow = 0; corridorProgressNow = 0; corridorBlockerSet.clear(); corridorHiddenSet.clear(); corridorCaptionShown = ""; recordElapsedNow = -1; recordCycleNow = 0; for (const s of recordClassSets) s.clear(); recordCaptionShown = ""; floorsElapsedNow = -1; floorsCycleNow = 0; floorsAxisNow = "storeys"; floorsLitSet.clear(); floorsCaptionShown = ""; radiusElapsedNow = -1; radiusCenterNow = undefined; radiusLitSet.clear(); radiusEnteredMap.clear(); radiusCaptionShown = ""; usageIndexNow = -1; usageElapsedNow = -1; usageCategoryNow = undefined; usageLitSet.clear(); usageCaptionShown = ""; ruElapsedNow = -1; ruCenterNow = undefined; ruIndexNow = -1; ruPhaseElapsedNow = -1; ruCategoryNow = undefined; ruLitSet.clear(); ruEnteredMap.clear(); ruCaptionShown = ""; skylineIndexNow = -1; skylineElapsedNow = -1; skylineThresholdNow = undefined; skylineLitSet.clear(); skylineCaptionShown = ""; volumeWeightNow = undefined; volumeLabelNow = undefined; volumePopSet.clear(); volumeCaptionShown = ""; volumeClassCycleNow = undefined; volumeClassElapsedNow = 0; for (const s of volClassSets) s.clear(); for (const s of heightClassSets) s.clear(); vclassPopSet.clear(); volumeClassCaptionShown = ""; calendarIndexNow = -1; calendarKindNow = undefined; calendarLitSet.clear(); calendarCaptionShown = ""; tochoIndexNow = -1; tochoKindNow = undefined; tochoLitSet.clear(); tochoCaptionShown = "";
       if (waterPlane) {
         waterPlaneLevel = 0;
         try { waterPlane.update({ geodetic: { height: WATER_GROUND_DATUM } } as any); }
@@ -2270,6 +2320,12 @@ async function main() {
         // EXP-049: the second strike's ring hides with the first.
         try { ringMeshB.ref.setRadius(-1); }
         catch (error) { console.warn("front ring B reset unavailable", error); }
+      }
+      for (const m of intersectionMeshes) {
+        // EXP-049 session 2: the intersection markers hide until
+        // the restarted stage's tick publishes points again.
+        try { m.ref.setPoint(0, 0, false); }
+        catch (error) { console.warn("front intersection marker reset unavailable", error); }
       }
       refresh();
       if ((window as any).__idle) beginStage();
