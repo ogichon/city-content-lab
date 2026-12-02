@@ -416,6 +416,56 @@ export function ridgeExtrudeAt(elapsedSec: number, totalSec: number, riseAtSec: 
   return { extrude: 0, phase: "flat" };
 }
 
+// EXP-050: one cell's storeys-sum class. The thresholds are the
+// recipe's baked percentile landmarks of the measured field
+// (EXP-050.md: the [50 / 80 / 95 / 99] percentile values of the
+// per-cell storeys sums over the 1,048 standing cells of
+// src/storeysCells.ts — the EXP-041 percentile prescription,
+// applied to the flat channel EXP-044's verdict assigned this
+// quantity to). Unlike volumeClassOf, a sum of 0 HAS a class:
+// seven standing cells honestly record only 0-storey buildings,
+// and zero is a recorded value, not missing data — they take
+// class 0 like any other low cell. A value that is not a finite
+// non-negative number has no class (-1). Pure, shared between
+// viewer.ts (the caption table) and the tests; the map mesh
+// applies the same rule from the same recipe thresholds.
+export function storeysClassOf(value: unknown, thresholds: number[]): number {
+  if (typeof value !== "number" || !Number.isFinite(value) || value < 0) return -1;
+  let c = 0;
+  for (const t of thresholds) if (value >= t) c++;
+  return c;
+}
+
+// EXP-050: the assembly clock. The flat map builds itself from
+// the densest floor-mass down: after an opening beat of darkness
+// (startSec), the classes reveal one per stepSec in DESCENDING
+// order (highest storeys-sum class first) and ACCUMULATE — once
+// a class is on the map it stays — until the complete map holds
+// to the wrap, where the loop resets to darkness (the hard
+// reset of EXP-037/040's grammar). step is how many classes
+// have been revealed (0..classCount); minClass is the lowest
+// class index currently on the map (classCount - step, so
+// classCount itself before the first reveal — nothing is on);
+// flashClass is the class that entered at the current step
+// while stepElapsed is inside flashSec (the entry flash — the
+// fronts' 0.45 s grammar), else -1. phase names the segment
+// for the caption. Pure, shared between viewer.ts (via
+// stageFrame) and the tests.
+export function storeysMapAt(elapsedSec: number, totalSec: number, cfg: { classCount: number; startSec: number; stepSec: number; flashSec: number }): { step: number; stepElapsed: number; minClass: number; flashClass: number; phase: "empty" | "assemble" | "hold" } {
+  const t = ((elapsedSec % totalSec) + totalSec) % totalSec;
+  if (t < cfg.startSec) return { step: 0, stepElapsed: t, minClass: cfg.classCount, flashClass: -1, phase: "empty" };
+  // 1e-9 epsilon on the step quotient, the calendarDayAt
+  // discipline: decimal boundaries like 2 + 3.6 land a hair
+  // below the integer in binary floating point, and without
+  // it a class would enter one tick late at its exact
+  // nominal second.
+  const step = Math.min(cfg.classCount, 1 + Math.floor((t - cfg.startSec) / cfg.stepSec + 1e-9));
+  const stepElapsed = t - (cfg.startSec + (step - 1) * cfg.stepSec);
+  const minClass = cfg.classCount - step;
+  const flashClass = stepElapsed < cfg.flashSec ? minClass : -1;
+  return { step, stepElapsed, minClass, flashClass, phase: step === cfg.classCount ? "hold" : "assemble" };
+}
+
 // EXP-040: the calendar clock. One rule — the loop plays ONE
 // real month of Tokyo Skytree's lighting calendar in equal HARD
 // day cuts: day k owns [k x total/dayCount, (k+1) x total/dayCount)
@@ -827,6 +877,28 @@ export function stageFrame(recipe: Recipe, elapsedSec: number) {
         storeysExtrude = ridge.extrude;
         storeysPhase = ridge.phase;
       }
+      // EXP-050: the assembly clock. storeysMapAt (above) is the
+      // single pure clock: storeysMapStep counts the classes
+      // revealed so far, storeysMapStepElapsed is the seconds
+      // since the current step began (the entry-flash clock),
+      // storeysMapMinClass / storeysMapFlashClass are the
+      // shader's gate and flash class, storeysMapPhase names
+      // the segment for the caption. Recipes without
+      // performance.storeysMap get undefined and the viewer
+      // never touches the map state.
+      let storeysMapStep: number | undefined;
+      let storeysMapStepElapsed: number | undefined;
+      let storeysMapMinClass: number | undefined;
+      let storeysMapFlashClass: number | undefined;
+      let storeysMapPhase: string | undefined;
+      if (performance.storeysMap) {
+        const sm = storeysMapAt(elapsed, total, performance.storeysMap);
+        storeysMapStep = sm.step;
+        storeysMapStepElapsed = sm.stepElapsed;
+        storeysMapMinClass = sm.minClass;
+        storeysMapFlashClass = sm.flashClass;
+        storeysMapPhase = sm.phase;
+      }
       // EXP-040: the calendar. calendarDayAt (above) is the single
       // pure clock: calendarIndex is the current day's position in
       // the baked month (src/lightingCalendar.ts) and
@@ -864,7 +936,7 @@ export function stageFrame(recipe: Recipe, elapsedSec: number) {
       // extra orbit (+1.2 deg/s) and distance breathing compounded with the
       // shot interpolation and pushed the camera into the lifted slab field,
       // so they are no longer applied during performances.
-      return { camera, shotIndex: i, progress: performance.progressCurve === "tide" ? 0.5 - 0.5 * Math.cos(2 * Math.PI * (elapsed / total)) : elapsed / total, waterLevel: performance.water ? waterLevelAt(performance.water, elapsed / total) : 0, sunDate, bandHeight, frontRadius, frontPlace, frontCenters, frontIntersections, auditStep, auditGoneThrough, auditLabel, lookIndex, lookBlend, lookLabel, lookLine, dropElapsed, dropCycle, corridorPhase, corridorProgress, recordElapsed, recordCycle, floorsElapsed, floorsCycle, floorsAxis, radiusCenter, radiusElapsed, usageIndex, usageElapsed, usageCategory, ruCenter, ruElapsed, ruIndex, ruPhaseElapsed, ruCategory, skylineIndex, skylineElapsed, skylineThreshold, volumeCycle, volumeWeight, volumeLabel, volumeClassCycle, volumeClassElapsed, volumeClassLabel, ridgeExtrude, ridgePhase, storeysExtrude, storeysPhase, calendarIndex, calendarElapsed, tochoIndex, tochoElapsed, playing: !finished };
+      return { camera, shotIndex: i, progress: performance.progressCurve === "tide" ? 0.5 - 0.5 * Math.cos(2 * Math.PI * (elapsed / total)) : elapsed / total, waterLevel: performance.water ? waterLevelAt(performance.water, elapsed / total) : 0, sunDate, bandHeight, frontRadius, frontPlace, frontCenters, frontIntersections, auditStep, auditGoneThrough, auditLabel, lookIndex, lookBlend, lookLabel, lookLine, dropElapsed, dropCycle, corridorPhase, corridorProgress, recordElapsed, recordCycle, floorsElapsed, floorsCycle, floorsAxis, radiusCenter, radiusElapsed, usageIndex, usageElapsed, usageCategory, ruCenter, ruElapsed, ruIndex, ruPhaseElapsed, ruCategory, skylineIndex, skylineElapsed, skylineThreshold, volumeCycle, volumeWeight, volumeLabel, volumeClassCycle, volumeClassElapsed, volumeClassLabel, ridgeExtrude, ridgePhase, storeysExtrude, storeysPhase, storeysMapStep, storeysMapStepElapsed, storeysMapMinClass, storeysMapFlashClass, storeysMapPhase, calendarIndex, calendarElapsed, tochoIndex, tochoElapsed, playing: !finished };
     }
     remaining -= shot.durationSec;
     from = to;

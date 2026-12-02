@@ -398,6 +398,23 @@ export interface Recipe {
     // one standard floor per storey; see EXP-044.md). Existing
     // recipes never set this, so their behaviour is unchanged.
     storeysRidge?: { riseAtSec: number; riseSec: number; fallAtSec: number; fallSec: number };
+    // EXP-050 opt-in (viewer.ts / stage.ts / storeysMapMesh.ts).
+    // storeysMap is the storeys quantity in the FLAT channel —
+    // EXP-044's recorded verdict was that the storeys-sum
+    // geography is legible in a flat map's value shading and
+    // cannot carry an extrusion terrain, so this piece never
+    // extrudes: the same 1,173 H3 cells stand as flat tiles in
+    // the void (with voidGround), each tile's colour decided
+    // ONLY by the class of its real storeys sum (thresholds =
+    // the [50 / 80 / 95 / 99] percentiles of the standing
+    // cells' sums; shades = the classes' discrete porcelain
+    // steps). The map assembles over the loop: darkness until
+    // startSec, then one class per stepSec in descending order,
+    // accumulating, each entering class flashing for flashSec
+    // (stage.ts's storeysMapAt). Coverage-dark cells stay dark
+    // in every phase. Existing recipes never set this, so their
+    // behaviour is unchanged.
+    storeysMap?: { classCount: number; thresholds: number[]; shades: number[]; startSec: number; stepSec: number; flashSec: number };
     // EXP-040 opt-in (viewer.ts / stage.ts). calendar is the real-
     // calendar clock: the loop plays ONE real month of Tokyo
     // Skytree's lighting calendar — the baked day table in
@@ -1183,6 +1200,35 @@ export const RECIPES: Recipe[] = [
   // seam is static. Design, measurement and CHECK criteria:
   // EXP-044.md.
   { id: "exp044-storeys-terrain", experiment: "EXP-044", title: "階数合計の地形 / 高さは階数の合計だけが決める", place: "tokyo", time: "night", mode: "standard", cameraOverride: { lng: 139.7671, lat: 35.6812, distance: 7600, heading: 315, pitch: -45 }, performance: { loop: true, clouds: "off", voidGround: true, storeysRidge: { riseAtSec: 5, riseSec: 1.5, fallAtSec: 19, fallSec: 1.5 }, shots: [{ camera: { lng: 139.7671, lat: 35.6812, distance: 7600, heading: 315, pitch: -45 }, durationSec: 8, ease: "inout" }, { camera: { lng: 139.77082, lat: 35.67146, distance: 250, heading: 270, pitch: -12 }, durationSec: 8, ease: "out" }, { camera: { lng: 139.7671, lat: 35.6812, distance: 7600, heading: 315, pitch: -45 }, durationSec: 8, ease: "out" }] }, seed: 42, codeVersion: CODE_VERSION },
+  // EXP-050 『階の地図』: EXP-044's quantity in the channel
+  // its verdict assigned it to — the FLAT map. No prism ever
+  // rises (the mesh's extrusion stays pinned at 0); the same
+  // 1,173 H3 cells of src/storeysCells.ts stand as tiles in
+  // the void, and a tile's colour is decided only by the
+  // class of its real storeys sum: thresholds are the
+  // standing cells' [50 / 80 / 95 / 99] percentiles
+  // (119 / 228 / 319 / 363 storeys; class counts
+  // 524 / 314 / 157 / 42 / 11), shades the classes' discrete
+  // porcelain steps (one hue family, value only). The loop
+  // assembles the map from the densest floor-mass: darkness
+  // for 2 s, then the classes reveal descending, one per
+  // 3.6 s, accumulating, each entering class flashing
+  // 0.45 s (stage.ts's storeysMapAt); the complete map holds
+  // to the wrap. The inversion is the claim: the Ginza peak
+  // cell (411 storeys) is the top class, while EXP-039's
+  // volume peak (Otemachi, 81 storeys, 39th percentile)
+  // sits in the BOTTOM class. Coverage-dark cells (125)
+  // stay dark in every phase. Framing: the wide shot is
+  // EXP-039's adjusted wide VERBATIM (geography: the whole
+  // field, palace void west); the medium shot is centred on
+  // the class>=3 cells' measured centroid (Kanda-Nihonbashi,
+  // 139.7757 / 35.68504) at 1,800 m / 315 / -50 — 325
+  // standing cells in frame at the conservative projection,
+  // every class present, 25 of the 53 top-two-class cells.
+  // Grammar is wide -> medium -> wide, and cameraOverride
+  // IS the wide shot so the loop seam is static. Design,
+  // measurement and CHECK criteria: EXP-050.md.
+  { id: "exp050-storeys-map", experiment: "EXP-050", title: "階の地図 / 色は階数の合計のクラスだけが決める", place: "tokyo", time: "night", mode: "standard", cameraOverride: { lng: 139.7671, lat: 35.6812, distance: 7600, heading: 315, pitch: -45 }, performance: { loop: true, clouds: "off", voidGround: true, storeysMap: { classCount: 5, thresholds: [119, 228, 319, 363], shades: [0.3, 0.395, 0.52, 0.684, 0.9], startSec: 2, stepSec: 3.6, flashSec: 0.45 }, shots: [{ camera: { lng: 139.7671, lat: 35.6812, distance: 7600, heading: 315, pitch: -45 }, durationSec: 8, ease: "inout" }, { camera: { lng: 139.7757, lat: 35.68504, distance: 1800, heading: 315, pitch: -50 }, durationSec: 8, ease: "out" }, { camera: { lng: 139.7671, lat: 35.6812, distance: 7600, heading: 315, pitch: -45 }, durationSec: 8, ease: "out" }] }, seed: 42, codeVersion: CODE_VERSION },
 ];
 
 export function effectiveCamera(recipe: Recipe): PlaceDef["camera"] {

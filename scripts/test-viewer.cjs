@@ -68,7 +68,7 @@ const stageCode = stripTypeScriptTypes(read('src/stage.ts')).replace(/^import .*
 const recipeCode = stripTypeScriptTypes(recipes).replaceAll('export ', '');
 const timeline = vm.runInNewContext(recipeCode + '\n' + stageCode + '\n({stageFrame, RECIPES, PLACES, frontDistanceAt, frontIntersectionPoints});');
 const performances = timeline.RECIPES.filter(r => r.performance);
-assert.equal(performances.length, 39);
+assert.equal(performances.length, 40);
 for (const recipe of performances.filter(r => r.performance.progressCurve !== 'tide' && !r.performance.water)) {
   assert.equal(recipe.performance.shots.length, 3);
   const total = recipe.performance.shots.reduce((n, shot) => {
@@ -749,14 +749,16 @@ assert.deepEqual(JSON.parse(JSON.stringify(exp037.performance.skyline)), { thres
 assert.equal(exp037.performance.voidGround, true, 'exp037 opts into the void ground');
 // The void began as this recipe's alone; EXP-039's volume ridge
 // legitimately shares the voidGround opt-in (its prisms stand in
-// the same void — EXP-039.md), and EXP-044's storeys terrain
+// the same void — EXP-039.md), EXP-044's storeys terrain
 // shares it too (the same void, the mechanism's second quantity
-// — EXP-044.md), so the pin now names exactly the three void
+// — EXP-044.md), and EXP-050's storeys map shares it as well
+// (the same void, the same quantity's flat channel —
+// EXP-050.md), so the pin now names exactly the four void
 // recipes. skyline remains exp037's alone, and no other
 // recipe's ground or behaviour can change (the regression pin
 // for the spike).
 for (const r of tl037.RECIPES) {
-  if (r.id === 'exp037-skyline' || r.id === 'exp039-volume-ridge' || r.id === 'exp044-storeys-terrain') continue;
+  if (r.id === 'exp037-skyline' || r.id === 'exp039-volume-ridge' || r.id === 'exp044-storeys-terrain' || r.id === 'exp050-storeys-map') continue;
   assert.equal(r.performance?.voidGround, undefined, `${r.id} must not set voidGround`);
   assert.equal(r.performance?.skyline, undefined, `${r.id} must not set skyline`);
 }
@@ -1472,7 +1474,7 @@ assert.ok(median044 >= 2.9 && median044 <= 3.3, `storeys median height ~3.1 m (g
 assert.ok(otemachi044.h < median044, 'the volume peak stands below the storeys median — the geographies differ');
 // Viewer + desc wiring: no buildings for this recipe, the
 // subclass registration, the flip driver, the honest caption.
-assert.ok(viewer.includes('recipe.performance?.storeysRidge ? [] : recipe.performance?.volumeRidge ? [] : place.tilesets'), 'viewer draws no buildings for the storeys terrain');
+assert.ok(viewer.includes('recipe.performance?.storeysMap ? [] : recipe.performance?.storeysRidge ? [] : recipe.performance?.volumeRidge ? [] : place.tilesets'), 'viewer draws no buildings for the storeys terrain');
 assert.ok(viewer.includes('registerMesh("storeysRidge", StoreysRidgeDesc as any)'), 'viewer registers the storeys desc');
 assert.ok(viewer.includes('storeysMesh.ref.setExtrude(frame.storeysExtrude)'), 'tick drives the storeys flip');
 assert.ok(viewer.includes('STOREYS_RIDGE_META.aggregatedBuildings'), 'caption publishes the aggregated count');
@@ -2127,3 +2129,153 @@ assert.ok(viewer.includes('intersectionMeshes[i].ref.setPoint('), 'tick places e
 assert.ok(viewer.includes('frontIntersectionsNow = undefined'), 'pageshow reset clears the intersections');
 assert.ok(viewer.includes('m.ref.setPoint(0, 0, false)'), 'pageshow reset hides the markers');
 console.log('PASS: EXP-049 two fronts (centers named on exp049 alone, stageFrame publishes frontCenters, min-distance arrival math on census anchors, bisector flash = intersection passing time, single-center regression = EXP-028 formula, front clock parity with EXP-048, two-ring wiring driven + reset, session-2 intersection points: birth at midpoint / Sumida crossing anchor / published two-center only, marker wiring isolated + driven + reset, session-2 framing re-measured: priority window holds both intersections + both centres in frame in both cycles, projection-pinned)');
+
+// EXP-050 contract: the storeys map is opt-in
+// (performance.storeysMap), its assembly clock is stage.ts's
+// pure storeysMapAt published as storeysMapStep /
+// storeysMapStepElapsed / storeysMapMinClass /
+// storeysMapFlashClass / storeysMapPhase ONLY for this recipe,
+// its mesh is EXP-039's VolumeRidgeDesc subclassed on the
+// EXP-050 hooks (ridgeData / ridgeShaders / ridgeUniforms —
+// whose base defaults reproduce EXP-039/044 exactly) and fed
+// by the SAME baked aggregation as EXP-044
+// (src/storeysCells.ts), and the class design is pinned
+// against the measured distribution of EXP-050.md: five
+// classes on the standing cells' [50 / 80 / 95 / 99]
+// storeys-sum percentiles (thresholds 119 / 228 / 319 / 363;
+// class counts 524 / 314 / 157 / 42 / 11; class storeys
+// 24,560 / 54,182 / 42,038 / 14,298 / 4,218), the Ginza peak
+// (411 storeys) in the top class, and the inversion anchor —
+// EXP-039's volume peak (Otemachi, 81 storeys, 39th
+// percentile) in the BOTTOM class. Coverage-dark cells (125)
+// belong to no class and are excluded from every count.
+const tl050 = vm.runInNewContext(recipeCode + '\n' + stageCode + '\n({stageFrame, storeysMapAt, storeysClassOf, RECIPES});');
+const exp050 = performances.find(r => r.id === 'exp050-storeys-map');
+assert.ok(exp050, 'exp050-storeys-map performance exists');
+assert.deepEqual(JSON.parse(JSON.stringify(exp050.performance.storeysMap)), { classCount: 5, thresholds: [119, 228, 319, 363], shades: [0.3, 0.395, 0.52, 0.684, 0.9], startSec: 2, stepSec: 3.6, flashSec: 0.45 }, 'storeys map config = EXP-050.md design');
+assert.equal(exp050.performance.voidGround, true, 'exp050 stands in the void');
+assert.equal(exp050.performance.storeysRidge, undefined, 'the map is not the terrain (no extrusion)');
+assert.equal(exp050.performance.volumeRidge, undefined, 'the map is not the volume ridge');
+for (const r of tl050.RECIPES) {
+  if (r.id === 'exp050-storeys-map') continue;
+  assert.equal(r.performance?.storeysMap, undefined, `${r.id} must not set storeysMap`);
+}
+// Framing: the wide shot is EXP-039's adjusted wide verbatim;
+// the medium shot is centred on the class>=3 cells' measured
+// centroid (Kanda-Nihonbashi) — see EXP-050.md.
+assert.deepEqual(JSON.parse(JSON.stringify(exp050.cameraOverride)), JSON.parse(JSON.stringify(exp039.cameraOverride)), 'cameraOverride = EXP-039 wide verbatim');
+assert.deepEqual(JSON.parse(JSON.stringify(exp050.performance.shots[0].camera)), JSON.parse(JSON.stringify(exp039.performance.shots[0].camera)), 'wide shot verbatim from EXP-039');
+assert.deepEqual(JSON.parse(JSON.stringify(exp050.performance.shots[2].camera)), JSON.parse(JSON.stringify(exp039.performance.shots[2].camera)), 'return shot verbatim from EXP-039');
+assert.deepEqual(JSON.parse(JSON.stringify(exp050.performance.shots[1].camera)), { lng: 139.7757, lat: 35.68504, distance: 1800, heading: 315, pitch: -50 }, 'medium targets the high-ground centroid (Kanda-Nihonbashi)');
+// The assembly clock, as a pure function: darkness until
+// startSec, one class per stepSec descending, accumulating
+// (minClass never rises inside a loop), the entering class
+// flashing only inside flashSec of its step's start, the
+// complete map holding to the wrap, and a hard reset at 24 s.
+const cfg050 = exp050.performance.storeysMap;
+assert.deepEqual(JSON.parse(JSON.stringify(tl050.storeysMapAt(0, 24, cfg050))), { step: 0, stepElapsed: 0, minClass: 5, flashClass: -1, phase: 'empty' });
+assert.equal(tl050.storeysMapAt(1.99, 24, cfg050).step, 0, 'nothing revealed before startSec');
+assert.deepEqual(JSON.parse(JSON.stringify(tl050.storeysMapAt(2, 24, cfg050))), { step: 1, stepElapsed: 0, minClass: 4, flashClass: 4, phase: 'assemble' }, 'the top class enters at startSec, flashing');
+assert.equal(tl050.storeysMapAt(2.44, 24, cfg050).flashClass, 4, 'still flashing inside flashSec');
+assert.equal(tl050.storeysMapAt(2.46, 24, cfg050).flashClass, -1, 'the flash ends at flashSec');
+assert.deepEqual([5.6, 9.2, 12.8, 16.4].map(t => tl050.storeysMapAt(t, 24, cfg050).step), [2, 3, 4, 5], 'one class per stepSec');
+assert.deepEqual([5.6, 9.2, 12.8, 16.4].map(t => tl050.storeysMapAt(t, 24, cfg050).minClass), [3, 2, 1, 0], 'descending, accumulating');
+assert.equal(tl050.storeysMapAt(16.4, 24, cfg050).phase, 'hold', 'the complete map holds');
+assert.equal(tl050.storeysMapAt(16.4, 24, cfg050).flashClass, 0, 'the last class still gets its entry flash');
+assert.equal(tl050.storeysMapAt(23.99, 24, cfg050).step, 5, 'complete to the wrap');
+assert.deepEqual(JSON.parse(JSON.stringify(tl050.storeysMapAt(24, 24, cfg050))), { step: 0, stepElapsed: 0, minClass: 5, flashClass: -1, phase: 'empty' }, 'hard reset at the wrap');
+let prevMin050 = 5;
+for (let e = 0; e < 24; e += 0.1) {
+  const st = tl050.storeysMapAt(e, 24, cfg050);
+  assert.ok(st.minClass <= prevMin050, `accumulation: minClass never rises (t=${e})`);
+  prevMin050 = st.minClass;
+}
+// stageFrame publishes map state only for exp050; exp050
+// publishes no ridge/storeys-extrude state; controls publish
+// no map state.
+assert.equal(tl050.stageFrame(exp050, 1).storeysMapStep, 0);
+assert.equal(tl050.stageFrame(exp050, 3).storeysMapStep, 1);
+assert.equal(tl050.stageFrame(exp050, 3).storeysMapMinClass, 4);
+assert.equal(tl050.stageFrame(exp050, 2.2).storeysMapFlashClass, 4, 'the entering class flashes in its first 0.45 s');
+assert.equal(tl050.stageFrame(exp050, 3).storeysMapFlashClass, -1, 'the flash is over 0.45 s after entry');
+assert.equal(tl050.stageFrame(exp050, 20).storeysMapPhase, 'hold');
+assert.equal(tl050.stageFrame(exp050, 12).ridgeExtrude, undefined, 'exp050 does not publish EXP-039 state');
+assert.equal(tl050.stageFrame(exp050, 12).storeysExtrude, undefined, 'exp050 does not publish EXP-044 state');
+assert.equal(tl050.stageFrame(exp044, 12).storeysMapStep, undefined, 'exp044 exposes no map state');
+assert.equal(tl050.stageFrame(exp039, 12).storeysMapStep, undefined, 'exp039 exposes no map state');
+assert.equal(tl050.stageFrame(exp031r, 12).storeysMapStep, undefined, 'control recipe exposes no map state');
+// The classifier: honest zero has a class; thresholds are
+// inclusive lower bounds; non-values have none.
+assert.equal(tl050.storeysClassOf(0, cfg050.thresholds), 0, 'a recorded 0-storey sum is class 0, not missing');
+assert.equal(tl050.storeysClassOf(118, cfg050.thresholds), 0);
+assert.equal(tl050.storeysClassOf(119, cfg050.thresholds), 1, 'the median value enters class 1');
+assert.equal(tl050.storeysClassOf(363, cfg050.thresholds), 4);
+assert.equal(tl050.storeysClassOf(411, cfg050.thresholds), 4);
+assert.equal(tl050.storeysClassOf(-1, cfg050.thresholds), -1);
+assert.equal(tl050.storeysClassOf(NaN, cfg050.thresholds), -1);
+assert.equal(tl050.storeysClassOf(undefined, cfg050.thresholds), -1);
+// The class table, recomputed from the aggregation module:
+// per-class counts and storeys, the percentile placement of
+// the thresholds, the cumulative caption rows, the anchors.
+const classCounts050 = [0, 0, 0, 0, 0];
+const classStoreys050 = [0, 0, 0, 0, 0];
+for (const c of scellsMod.STOREYS_CELLS) {
+  if (c.dark === 1) continue;
+  const k = tl050.storeysClassOf(c.s, cfg050.thresholds);
+  assert.ok(k >= 0 && k <= 4, 'every standing cell has a class');
+  classCounts050[k]++;
+  classStoreys050[k] += c.s;
+}
+assert.deepEqual(classCounts050, [524, 314, 157, 42, 11], 'class counts = EXP-050.md measurement');
+assert.deepEqual(classStoreys050, [24560, 54182, 42038, 14298, 4218], 'class storeys = EXP-050.md measurement');
+const sortedS050 = scellsMod.STOREYS_CELLS.filter(c => c.dark === 0).map(c => c.s).sort((a, b) => a - b);
+for (const [thr, share] of [[119, 0.5], [228, 0.8], [319, 0.95], [363, 0.99]]) {
+  const below = sortedS050.filter(s => s < thr).length / sortedS050.length;
+  assert.ok(Math.abs(below - share) < 0.005, `threshold ${thr} sits at the ${(share * 100)}th percentile (got ${(below * 100).toFixed(2)}%)`);
+}
+const rows050 = [];
+for (let step = 1; step <= 5; step++) {
+  const entering = 5 - step;
+  let cumCells = 0, cumStoreys = 0;
+  for (const c of scellsMod.STOREYS_CELLS) {
+    if (c.dark === 1) continue;
+    if (tl050.storeysClassOf(c.s, cfg050.thresholds) >= entering) { cumCells++; cumStoreys += c.s; }
+  }
+  rows050.push({ minStoreys: entering === 0 ? 0 : cfg050.thresholds[entering - 1], cumCells, cumStoreys });
+}
+assert.deepEqual(rows050.map(r => r.cumCells), [11, 53, 210, 524, 1048], 'cumulative cells per reveal step');
+assert.deepEqual(rows050.map(r => r.cumStoreys), [4218, 18516, 60554, 114736, 139296], 'cumulative storeys per reveal step');
+assert.deepEqual(rows050.map(r => r.minStoreys), [363, 319, 228, 119, 0], 'entering thresholds descend');
+// Anchors: the Ginza peak is the top class; the Kanda cell
+// (408) joins it; EXP-039's volume peak (Otemachi) is the
+// bottom class — the inversion, pinned on the sums.
+const ginza050 = scellsMod.STOREYS_CELLS.reduce((a, b) => (b.s > a.s ? b : a));
+assert.equal(ginza050.s, 411);
+assert.equal(tl050.storeysClassOf(ginza050.s, cfg050.thresholds), 4, 'Ginza peak = top class');
+const ote050 = scellsMod.STOREYS_CELLS.find(c => c.c[0] === tallest039.c[0] && c.c[1] === tallest039.c[1]);
+assert.ok(ote050, 'the Otemachi cell exists in the storeys field');
+assert.equal(ote050.s, 81, 'Otemachi: 219.6 m of volume, 81 storeys');
+assert.equal(tl050.storeysClassOf(ote050.s, cfg050.thresholds), 0, 'the volume peak sits in the BOTTOM storeys class — the inversion');
+// Base-desc hooks: the defaults reproduce EXP-039/044 exactly
+// (same attribute triple, same shader strings, no extra
+// uniforms); createMesh consumes all three hooks.
+assert.ok(ridgeMeshSrc.includes('protected ridgeData(cell: RidgeCellData): [number, number, number]'), 'the ridge desc exposes the data hook');
+assert.ok(ridgeMeshSrc.includes('return [cell.h, cell.vn, cell.dark];'), 'EXP-039/044 attribute triple is the hook default');
+assert.ok(ridgeMeshSrc.includes('return { vertexShader, fragmentShader };'), 'EXP-039/044 shader pair is the hook default');
+assert.ok(ridgeMeshSrc.includes('data.set(this.ridgeData(cell), v * 3)'), 'createMesh bakes attributes through the hook');
+assert.ok(ridgeMeshSrc.includes('const shaders = this.ridgeShaders();'), 'createMesh builds the material through the hook');
+assert.ok(ridgeMeshSrc.includes('...this.ridgeUniforms(),'), 'createMesh merges the extra uniforms');
+// Desc + viewer wiring: the subclass registration, the reveal
+// driver, the pinned flat height, the honest caption.
+const mapMeshSrc = read('src/storeysMapMesh.ts');
+assert.ok(mapMeshSrc.includes('extends VolumeRidgeDesc'), 'map desc parameterises the proven ridge desc');
+assert.ok(mapMeshSrc.includes('STOREYS_CELLS'), 'map desc draws the storeys cells');
+assert.ok(mapMeshSrc.includes('vec3 p = vec3(position.x, aInfo.y * uTileHeight, position.z);'), 'the map vertex pins the tile height — no extrusion term');
+assert.ok(mapMeshSrc.includes('uMinClass'), 'the map shader gates on the reveal uniform');
+assert.ok(mapMeshSrc.includes('setReveal(minClass: number, flashClass: number, flashAge: number)'), 'the desc exposes the reveal driver');
+assert.ok(viewer.includes('registerMesh("storeysMap", StoreysMapDesc as any)'), 'viewer registers the map desc');
+assert.ok(viewer.includes('storeysMapMesh.ref.setReveal(frame.storeysMapMinClass, frame.storeysMapFlashClass, frame.storeysMapStepElapsed)'), 'tick drives the reveal from the published state');
+assert.ok(viewer.includes('storeysClassOf(cell.s, smCfg.thresholds)'), 'caption table is computed from the aggregation with the shared classifier');
+assert.ok(viewer.includes('記録の薄い'), 'caption names the coverage-dark cells that never take colour');
+assert.ok(viewer.includes('組み上げ前 — 地図はまだ暗い'), 'caption names the empty phase');
+console.log('PASS: EXP-050 storeys map (class design recomputed from the aggregation: percentile thresholds, counts, cumulative rows; inversion anchor pinned — volume peak in the bottom class; assembly clock pure: descending accumulation, entry flash, hold, hard reset; published only for exp050; base-desc hooks default to EXP-039/044 behaviour)');
