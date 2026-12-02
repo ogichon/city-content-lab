@@ -1,4 +1,4 @@
-import { stageFrame, landingTimeSec, storeysTimeSec, sightLineFromCamera, corridorClass, recordClassOf, withinRadius, skylineStateAt, volumeOf, brightnessForLog, volumeClassOf, volumeClassMoved, calendarLit, tochoLit, frontDistanceAt } from "./stage";
+import { stageFrame, landingTimeSec, storeysTimeSec, sightLineFromCamera, corridorClass, recordClassOf, withinRadius, skylineStateAt, volumeOf, brightnessForLog, volumeClassOf, volumeClassMoved, calendarLit, tochoLit, frontDistanceAt, storeysClassOf } from "./stage";
 import ThreeView, { Color } from "@navaramap/three";
 import { DefaultPlugin, type DefaultDescriptions } from "@navaramap/three-default-plugin";
 import { getRecipe, getRecipeOrNull, RECIPES, PLACES, TIMES, MATERIALS, seededRank, effectiveCamera } from "./recipes";
@@ -6,9 +6,10 @@ import { SpikePrismDesc } from "./spikeMesh";
 import { VolumeRidgeDesc } from "./volumeRidgeMesh";
 import { VOLUME_RIDGE_META } from "./volumeCells";
 import { StoreysRidgeDesc } from "./storeysRidgeMesh";
+import { StoreysMapDesc } from "./storeysMapMesh";
 import { FrontRingDesc } from "./frontRingMesh";
 import { FrontIntersectionDesc } from "./frontIntersectionMesh";
-import { STOREYS_RIDGE_META } from "./storeysCells";
+import { STOREYS_CELLS, STOREYS_RIDGE_META } from "./storeysCells";
 import { LIGHTING_CALENDAR_2026_10, LIGHTING_CALENDAR_META } from "./lightingCalendar";
 import { TOCHO_CALENDAR_2025_10, TOCHO_CALENDAR_META } from "./tochoCalendar";
 
@@ -278,6 +279,20 @@ async function main() {
   // come from the aggregation itself (STOREYS_RIDGE_META).
   let storeysMesh: any;
   let storeysCaptionShown = "";
+  // EXP-050: storeys-map state — the same pattern as the
+  // ridge's, for the quantity's flat channel. storeysMapMesh is
+  // the StoreysMapDesc handle (undefined for every other
+  // recipe); the tick publishes frame.storeysMap* (stage.ts's
+  // storeysMapAt) and drives the mesh's reveal uniforms.
+  // storeysMapTable is the caption's per-step readout, computed
+  // ONCE at stage setup from the aggregation itself
+  // (STOREYS_CELLS + stage.ts's storeysClassOf + the recipe's
+  // thresholds — the same rule the mesh applies): for each
+  // reveal step, the entering class's minimum storeys and the
+  // cumulative cells / storeys on the map.
+  let storeysMapMesh: any;
+  let storeysMapCaptionShown = "";
+  let storeysMapTable: Array<{ minStoreys: number; cumCells: number; cumStoreys: number }> = [];
   // EXP-048: ringMesh is the handle of the custom
   // FrontRingDesc mesh (undefined until the stage setup adds it,
   // and forever undefined for every other recipe). The stage
@@ -1369,9 +1384,10 @@ async function main() {
   // void (EXP-039.md: 建物そのものは描かない). Its tileset list is
   // empty, so no 3D Tiles layers, sources or evaluators are ever
   // created for it. EXP-044's storeysRidge is the same opt-in for
-  // the second quantity. Every other recipe iterates
+  // the second quantity, and EXP-050's storeysMap for the same
+  // quantity's flat channel. Every other recipe iterates
   // place.tilesets exactly as before.
-  for (const url of recipe.performance?.storeysRidge ? [] : recipe.performance?.volumeRidge ? [] : place.tilesets) {
+  for (const url of recipe.performance?.storeysMap ? [] : recipe.performance?.storeysRidge ? [] : recipe.performance?.volumeRidge ? [] : place.tilesets) {
     const source = view.addSource({ type: "3d-tiles", url } as any);
     // Keep the tile object visible: per-feature show controls growth in the batch texture.
     // Metalness/roughness are uniform model properties in Navara 0.2.1.
@@ -1466,6 +1482,37 @@ async function main() {
         storeysRidge: {},
       } as any);
     } catch (error) { console.warn("storeys ridge unavailable", error); }
+  }
+  if (stage && recipe.performance?.storeysMap) {
+    // EXP-050: the flat channel. Register the StoreysMapDesc
+    // (EXP-039's desc subclassed on the EXP-050 hooks — the same
+    // merged cell field, its own flat shaders, fed by
+    // src/storeysCells.ts) and add it at the recipe target,
+    // terrain-referenced, riding the same ccl-bloom effect. The
+    // recipe's class thresholds/shades go to the desc as config
+    // (the recipe is the single source: the caption table below
+    // is computed from the same values). The stage tick drives
+    // the assembly through handle.ref.setReveal().
+    try {
+      view.registerMesh("storeysMap", StoreysMapDesc as any);
+      storeysMapMesh = view.addMesh({
+        geodetic: { lng: camera.lng, lat: camera.lat, height: 0, heightReference: "terrain" },
+        effectIds: ["ccl-bloom"],
+        storeysMap: { thresholds: recipe.performance.storeysMap.thresholds, shades: recipe.performance.storeysMap.shades, flashSec: recipe.performance.storeysMap.flashSec },
+      } as any);
+      const smCfg = recipe.performance.storeysMap;
+      storeysMapTable = [];
+      for (let step = 1; step <= smCfg.classCount; step++) {
+        const entering = smCfg.classCount - step;
+        let cumCells = 0;
+        let cumStoreys = 0;
+        for (const cell of STOREYS_CELLS) {
+          if (cell.dark === 1) continue;
+          if (storeysClassOf(cell.s, smCfg.thresholds) >= entering) { cumCells++; cumStoreys += cell.s; }
+        }
+        storeysMapTable.push({ minStoreys: entering === 0 ? 0 : smCfg.thresholds[entering - 1], cumCells, cumStoreys });
+      }
+    } catch (error) { console.warn("storeys map unavailable", error); }
   }
   if (stage && recipe.performance?.frontRing) {
     // EXP-048 (spike exp048-spike-ring + piece exp048-front-ring):
@@ -2120,6 +2167,40 @@ async function main() {
         const captionText = `${recipe.title} / ${phaseText044} · 集約 ${STOREYS_RIDGE_META.aggregatedBuildings}棟 · 階数の記録がない ${STOREYS_RIDGE_META.excludedNoStoreys}棟は数えない · 合計 ${STOREYS_RIDGE_META.totalStoreys}階`;
         if (captionText !== storeysCaptionShown) {
           storeysCaptionShown = captionText;
+          (stageState as any).caption = captionText;
+          const captionEl = document.getElementById("stage-caption");
+          if (captionEl) captionEl.textContent = captionText;
+          renderProbeText();
+        }
+      }
+      if (frame.storeysMapStep !== undefined) {
+        // EXP-050: the assembly — publish the reveal state and
+        // hand it to the map mesh's shader (the gate class, the
+        // flashing class, the step's age; the mesh IS the stage
+        // picture, no feature evaluators exist for this recipe).
+        // The caption names the entering class by its real
+        // threshold and the cumulative cells / storeys the
+        // setup computed from the aggregation, and always
+        // carries the standing honesty line: the field's counts
+        // and the coverage-dark cells that never take colour.
+        // Rewritten only when the composed text changes; the
+        // probe repaints in the same tick.
+        (stageState as any).storeysMapStep = frame.storeysMapStep;
+        (stageState as any).storeysMapPhase = frame.storeysMapPhase;
+        (stageState as any).storeysMapMinClass = frame.storeysMapMinClass;
+        (stageState as any).storeysMapFlashClass = frame.storeysMapFlashClass;
+        if (storeysMapMesh) {
+          try { storeysMapMesh.ref.setReveal(frame.storeysMapMinClass, frame.storeysMapFlashClass, frame.storeysMapStepElapsed); }
+          catch (error) { console.warn("storeys map reveal unavailable", error); }
+        }
+        const row050 = frame.storeysMapStep > 0 ? storeysMapTable[frame.storeysMapStep - 1] : undefined;
+        const phaseText050 = frame.storeysMapPhase === "empty" ? "組み上げ前 — 地図はまだ暗い"
+          : frame.storeysMapPhase === "hold" && row050 ? `完成 — 全${recipe.performance!.storeysMap!.classCount}クラス · 色づくセル ${row050.cumCells} · ${row050.cumStoreys}階`
+          : row050 ? `${row050.minStoreys}階以上のクラス — ここまで ${row050.cumCells}セル · ${row050.cumStoreys}階`
+          : "";
+        const captionText = `${recipe.title} / ${phaseText050} · 集約 ${STOREYS_RIDGE_META.aggregatedBuildings}棟 · 階数の記録がない ${STOREYS_RIDGE_META.excludedNoStoreys}棟は数えない · 合計 ${STOREYS_RIDGE_META.totalStoreys}階 · 記録の薄い ${STOREYS_RIDGE_META.cellsFlatDark}セルは暗いまま`;
+        if (captionText !== storeysMapCaptionShown) {
+          storeysMapCaptionShown = captionText;
           (stageState as any).caption = captionText;
           const captionEl = document.getElementById("stage-caption");
           if (captionEl) captionEl.textContent = captionText;

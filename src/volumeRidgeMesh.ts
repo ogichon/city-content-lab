@@ -47,6 +47,16 @@
 // shade constants are per-desc uniforms whose defaults here are
 // EXP-039's literals (its rendering is unchanged); the storeys
 // desc overrides them for its much lower prisms.
+//
+// EXP-050: three more hooks, same discipline — ridgeData()
+// (what aData carries per cell), ridgeShaders() (the shader
+// pair) and ridgeUniforms() (extra uniforms). Their defaults
+// here reproduce this desc's behaviour exactly (the same
+// attribute triple, the same module shader strings, no extra
+// uniforms), so EXP-039's and EXP-044's rendering is
+// unchanged; src/storeysMapMesh.ts overrides all three to draw
+// the flat class map (its own shaders, class/shade attributes,
+// reveal uniforms) on this same merged-geometry machinery.
 import {
   MeshDescWithSelectiveEffect,
   setupMaterialForMRT,
@@ -211,6 +221,35 @@ export class VolumeRidgeDesc extends MeshDescWithSelectiveEffect<VolumeRidgeConf
     };
   }
 
+  /** The per-cell attribute triple the geometry bakes into
+   *  aData (EXP-050 hook). The default is this desc's meaning:
+   *  x = prism height, y = flat-phase shading norm, z = dark
+   *  flag. StoreysMapDesc overrides it to carry its class
+   *  index and class shade instead — its shaders give aData
+   *  their own meaning, exactly as the two terrains already
+   *  give aData.x different quantities through the data. */
+  protected ridgeData(cell: RidgeCellData): [number, number, number] {
+    return [cell.h, cell.vn, cell.dark];
+  }
+
+  /** The shader pair the material is built from (EXP-050
+   *  hook). The default returns this module's proven strings,
+   *  so both terrains render exactly as before; a subclass
+   *  with a different presentation (the flat class map)
+   *  supplies its own pair. */
+  protected ridgeShaders(): { vertexShader: string; fragmentShader: string } {
+    return { vertexShader, fragmentShader };
+  }
+
+  /** Extra uniforms merged into the material after the
+   *  standard set (EXP-050 hook). The default adds none;
+   *  StoreysMapDesc contributes its reveal uniforms (the
+   *  objects are its own fields, so its setReveal driver
+   *  writes the same objects the material reads). */
+  protected ridgeUniforms(): Record<string, { value: unknown }> {
+    return {};
+  }
+
   createMesh() {
     const tileHeight = this.config.volumeRidge?.tileHeight ?? DEFAULT_TILE_HEIGHT;
     const cells = this.ridgeCells();
@@ -233,7 +272,7 @@ export class VolumeRidgeDesc extends MeshDescWithSelectiveEffect<VolumeRidgeConf
     const put = (x: number, z: number, kind: number, up: number, cell: RidgeCellData) => {
       position.set([x, 0, z], v * 3);
       info.set([kind, up, 0], v * 3);
-      data.set([cell.h, cell.vn, cell.dark], v * 3);
+      data.set(this.ridgeData(cell), v * 3);
       return v++;
     };
     for (const cell of cells) {
@@ -264,9 +303,10 @@ export class VolumeRidgeDesc extends MeshDescWithSelectiveEffect<VolumeRidgeConf
     geometry.setIndex(new BufferAttribute(index, 1));
 
     const shading = this.ridgeShading();
+    const shaders = this.ridgeShaders();
     const material = new ShaderMaterial({
-      vertexShader,
-      fragmentShader,
+      vertexShader: shaders.vertexShader,
+      fragmentShader: shaders.fragmentShader,
       uniforms: {
         uExtrude: this.extrude,
         uTileHeight: { value: tileHeight },
@@ -278,6 +318,7 @@ export class VolumeRidgeDesc extends MeshDescWithSelectiveEffect<VolumeRidgeConf
         uWallSlope: { value: shading.wallSlope },
         uWallLightBase: { value: shading.wallLightBase },
         uWallLightSlope: { value: shading.wallLightSlope },
+        ...this.ridgeUniforms(),
       },
       side: DoubleSide, // derivative normals are flipped to the viewer in the shader
     });
