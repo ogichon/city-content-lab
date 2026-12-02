@@ -66,8 +66,8 @@ try {
     });
   }
   for (const [name, list] of [['JSON', manifest.recipes], ['TypeScript', recipes]]) {
-    check(`${name}: 59 recipes and six Best Look lighting presets`, () => {
-      assert.equal(list.length, 59);
+    check(`${name}: 60 recipes and six Best Look lighting presets`, () => {
+      assert.equal(list.length, 60);
       const best = list.filter(r => r.experiment === 'EXP-003' && r.group === 'best');
       assert.equal(best.length, 6);
       assert.deepEqual(best.map(r => r.material).sort(), [...materials].sort());

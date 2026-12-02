@@ -7,6 +7,8 @@ import { VolumeRidgeDesc } from "./volumeRidgeMesh";
 import { VOLUME_RIDGE_META } from "./volumeCells";
 import { StoreysRidgeDesc } from "./storeysRidgeMesh";
 import { StoreysMapDesc } from "./storeysMapMesh";
+import { UsageRidgeDesc } from "./usageRidgeMesh";
+import { USAGE_RIDGE_META } from "./usageCells";
 import { FrontRingDesc } from "./frontRingMesh";
 import { FrontIntersectionDesc } from "./frontIntersectionMesh";
 import { STOREYS_CELLS, STOREYS_RIDGE_META } from "./storeysCells";
@@ -293,6 +295,16 @@ async function main() {
   let storeysMapMesh: any;
   let storeysMapCaptionShown = "";
   let storeysMapTable: Array<{ minStoreys: number; cumCells: number; cumStoreys: number }> = [];
+  // EXP-051: usage-ridge state — the same pattern as the
+  // ridge's, for the usage-split field. usageRidgeMesh is the
+  // UsageRidgeDesc handle (undefined for every other recipe);
+  // the tick publishes frame.usageRidge* (stage.ts's
+  // usageRidgeAt) and drives the mesh's usage index + extrusion.
+  // The caption's per-usage counts come from the aggregation
+  // itself (USAGE_RIDGE_META — the same numbers the aggregation
+  // script printed), never from a runtime estimate.
+  let usageRidgeMesh: any;
+  let usageRidgeCaptionShown = "";
   // EXP-048: ringMesh is the handle of the custom
   // FrontRingDesc mesh (undefined until the stage setup adds it,
   // and forever undefined for every other recipe). The stage
@@ -1385,9 +1397,10 @@ async function main() {
   // empty, so no 3D Tiles layers, sources or evaluators are ever
   // created for it. EXP-044's storeysRidge is the same opt-in for
   // the second quantity, and EXP-050's storeysMap for the same
-  // quantity's flat channel. Every other recipe iterates
-  // place.tilesets exactly as before.
-  for (const url of recipe.performance?.storeysMap ? [] : recipe.performance?.storeysRidge ? [] : recipe.performance?.volumeRidge ? [] : place.tilesets) {
+  // quantity's flat channel. EXP-051's usageRidge is the same
+  // opt-in again for the usage-split field. Every other recipe
+  // iterates place.tilesets exactly as before.
+  for (const url of recipe.performance?.usageRidge ? [] : recipe.performance?.storeysMap ? [] : recipe.performance?.storeysRidge ? [] : recipe.performance?.volumeRidge ? [] : place.tilesets) {
     const source = view.addSource({ type: "3d-tiles", url } as any);
     // Keep the tile object visible: per-feature show controls growth in the batch texture.
     // Metalness/roughness are uniform model properties in Navara 0.2.1.
@@ -1513,6 +1526,24 @@ async function main() {
         storeysMapTable.push({ minStoreys: entering === 0 ? 0 : smCfg.thresholds[entering - 1], cumCells, cumStoreys });
       }
     } catch (error) { console.warn("storeys map unavailable", error); }
+  }
+  if (stage && recipe.performance?.usageRidge) {
+    // EXP-051: the usage ridge. Register the UsageRidgeDesc
+    // (EXP-039's desc subclassed on the EXP-050 hooks plus its
+    // own per-usage attributes — the same merged prism field,
+    // fed by src/usageCells.ts: each cell's volume split by
+    // usage) and add it at the recipe target, terrain-
+    // referenced, riding the same ccl-bloom effect. The stage
+    // tick drives it through handle.ref.setUsage() +
+    // setExtrude() from stage.ts's usageRidgeAt.
+    try {
+      view.registerMesh("usageRidge", UsageRidgeDesc as any);
+      usageRidgeMesh = view.addMesh({
+        geodetic: { lng: camera.lng, lat: camera.lat, height: 0, heightReference: "terrain" },
+        effectIds: ["ccl-bloom"],
+        usageRidge: {},
+      } as any);
+    } catch (error) { console.warn("usage ridge unavailable", error); }
   }
   if (stage && recipe.performance?.frontRing) {
     // EXP-048 (spike exp048-spike-ring + piece exp048-front-ring):
@@ -2211,6 +2242,46 @@ async function main() {
         const captionText = `${recipe.title} / ${phaseText050} · 集約 ${STOREYS_RIDGE_META.aggregatedBuildings}棟 · 階数の記録がない ${STOREYS_RIDGE_META.excludedNoStoreys}棟は数えない · 合計 ${STOREYS_RIDGE_META.totalStoreys}階 · 記録の薄い ${STOREYS_RIDGE_META.cellsFlatDark}セルは暗いまま`;
         if (captionText !== storeysMapCaptionShown) {
           storeysMapCaptionShown = captionText;
+          (stageState as any).caption = captionText;
+          const captionEl = document.getElementById("stage-caption");
+          if (captionEl) captionEl.textContent = captionText;
+          renderProbeText();
+        }
+      }
+      if (frame.usageRidgeIndex !== undefined) {
+        // EXP-051: the usage ridge — publish the beat state and
+        // hand it to the mesh (the usage index and the one
+        // global extrusion factor; the mesh IS the stage
+        // picture, no feature evaluators exist for this
+        // recipe). The clock switches the usage only at
+        // extrusion 0, so setUsage here can never tear a risen
+        // field. The caption names the phase and the ACTIVE
+        // usage, publishes that usage's own aggregation counts
+        // on its hold (buildings with a volume, total volume),
+        // and carries the standing honesty lines: the field's
+        // counts, the coverage-dark cells that stay dark in
+        // every phase, and — through the final usage's beat —
+        // the omission of every other usage (EXP-036's
+        // discipline). Rewritten only when the composed text
+        // changes; the probe repaints in the same tick.
+        (stageState as any).usageRidgeIndex = frame.usageRidgeIndex;
+        (stageState as any).usageRidgePhase = frame.usageRidgePhase;
+        (stageState as any).usageRidgeExtrude = frame.usageRidgeExtrude;
+        if (usageRidgeMesh) {
+          try {
+            usageRidgeMesh.ref.setUsage(frame.usageRidgeIndex);
+            usageRidgeMesh.ref.setExtrude(frame.usageRidgeExtrude);
+          } catch (error) { console.warn("usage ridge drive unavailable", error); }
+        }
+        const usage051 = USAGE_RIDGE_META.usages[frame.usageRidgeIndex];
+        const phaseText051 = frame.usageRidgePhase === "rise" ? `隆起 — 高さは${usage051.usage}の体積だけが決める`
+          : frame.usageRidgePhase === "hold" ? `稜線 — ${usage051.usage}の街 · 体積のある棟 ${usage051.volumeBuildings}棟 · 総体積 ${usage051.totalVolumeM3} m³`
+          : frame.usageRidgePhase === "fall" ? "沈降 — 次の用途へ"
+          : `平らな地図 — ${usage051.usage}の濃淡`;
+        const omit051 = frame.usageRidgeIndex === USAGE_RIDGE_META.usages.length - 1 ? " · 示すのは4つの用途だけ — 他の用途と用途の記録がない棟は数えない" : "";
+        const captionText = `${recipe.title} / ${phaseText051} · 集約 ${USAGE_RIDGE_META.aggregatedBuildings}棟 · 体積の記録がない ${USAGE_RIDGE_META.excludedNoVolume}棟は数えない · 記録の薄い ${USAGE_RIDGE_META.cellsFlatDark}セルは暗いまま${omit051}`;
+        if (captionText !== usageRidgeCaptionShown) {
+          usageRidgeCaptionShown = captionText;
           (stageState as any).caption = captionText;
           const captionEl = document.getElementById("stage-caption");
           if (captionEl) captionEl.textContent = captionText;
