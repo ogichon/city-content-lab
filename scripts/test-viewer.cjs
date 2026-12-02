@@ -68,7 +68,7 @@ const stageCode = stripTypeScriptTypes(read('src/stage.ts')).replace(/^import .*
 const recipeCode = stripTypeScriptTypes(recipes).replaceAll('export ', '');
 const timeline = vm.runInNewContext(recipeCode + '\n' + stageCode + '\n({stageFrame, RECIPES, PLACES, frontDistanceAt, frontIntersectionPoints});');
 const performances = timeline.RECIPES.filter(r => r.performance);
-assert.equal(performances.length, 41);
+assert.equal(performances.length, 42);
 for (const recipe of performances.filter(r => r.performance.progressCurve !== 'tide' && !r.performance.water)) {
   // The house form is 3 shots. EXP-051 session 2 is the one
   // scoped exception: its 8 shots are beat-aligned (a travel +
@@ -760,12 +760,14 @@ assert.equal(exp037.performance.voidGround, true, 'exp037 opts into the void gro
 // — EXP-044.md), EXP-050's storeys map shares it as well
 // (the same void, the same quantity's flat channel —
 // EXP-050.md), and EXP-051's usage ridge shares it again (the
-// same void, the volume field split by usage — EXP-051.md), so
-// the pin now names exactly the five void recipes. skyline
+// same void, the volume field split by usage — EXP-051.md), and
+// EXP-052's radius ridge shares it once more (the same void, the
+// volume field gated by the camera's radius — EXP-052.md), so
+// the pin now names exactly the six void recipes. skyline
 // remains exp037's alone, and no other recipe's ground or
 // behaviour can change (the regression pin for the spike).
 for (const r of tl037.RECIPES) {
-  if (r.id === 'exp037-skyline' || r.id === 'exp039-volume-ridge' || r.id === 'exp044-storeys-terrain' || r.id === 'exp050-storeys-map' || r.id === 'exp051-usage-ridge') continue;
+  if (r.id === 'exp037-skyline' || r.id === 'exp039-volume-ridge' || r.id === 'exp044-storeys-terrain' || r.id === 'exp050-storeys-map' || r.id === 'exp051-usage-ridge' || r.id === 'exp052-radius-ridge') continue;
   assert.equal(r.performance?.voidGround, undefined, `${r.id} must not set voidGround`);
   assert.equal(r.performance?.skyline, undefined, `${r.id} must not set skyline`);
 }
@@ -2515,3 +2517,162 @@ assert.ok(viewer.includes('USAGE_RIDGE_META.aggregatedBuildings'), 'caption publ
 assert.ok(viewer.includes('稜線 — ${usage051.usage}の街'), 'caption names the active usage city on the hold');
 assert.ok(viewer.includes('示すのは4つの用途だけ'), 'caption names the omission of the other usages');
 console.log('PASS: EXP-051 usage ridge (gate table pinned from the baked module: four usages, raw vs drawn maxima, the dark station cell; beat clock pure: flip shape per beat, extrusion exactly 0 at every switch, wrap; field identical to EXP-039 cell-for-cell; published only for exp051; shots aligned to beats: camera parked on the active usage framing whenever extrude > 0)');
+
+// EXP-052 contract: the radius-gated ridge is opt-in
+// (performance.radiusRidge), its gate law is stage.ts's pure
+// radiusGateFactor (the vertex shader evaluates the identical
+// expression per cell), its centre is stage.ts's
+// cameraGroundPoint of the interpolated camera published as
+// rrCenter ONLY for this recipe (EXP-035's definition,
+// unchanged — and at t = 0, where both pieces share the A
+// keyframe, rrCenter equals EXP-035's radiusCenter), its mesh
+// is EXP-039's VolumeRidgeDesc subclassed
+// (src/radiusRidgeMesh.ts: the base field plus a per-cell
+// aCentre attribute appended block by block), and its data is
+// the SAME src/volumeCells.ts field as EXP-039 (cellsMod
+// above). The route expectations below are computed through
+// the shipped stageFrame + the baked cells + radiusGateFactor
+// — the pre-registered CHECK numbers of EXP-052.md: the disc
+// starts over a standing district (92 full-height cells), the
+// palace crossing collapses it (4 full-height cells, height
+// sum 1 m, nothing in the disc effectively taller than
+// 22.7 m), and the finale parks the ground point 600 m from
+// the Otemachi peak (gate factor exactly 1, 83 full cells).
+const tl052 = vm.runInNewContext(recipeCode + '\n' + stageCode + '\n({stageFrame, radiusGateFactor, cameraGroundPoint, RECIPES});');
+const exp052 = performances.find(r => r.id === 'exp052-radius-ridge');
+assert.ok(exp052, 'exp052-radius-ridge performance exists');
+assert.deepEqual(JSON.parse(JSON.stringify(exp052.performance.radiusRidge)), { radiusM: 800, bandM: 100 }, 'radius ridge config = EXP-052.md design (R 800 m, band +/-100 m)');
+assert.equal(exp052.performance.voidGround, true, 'exp052 stands in the void');
+assert.equal(exp052.performance.clouds, 'off', 'exp052 draws no volumetric clouds');
+assert.equal(exp052.time, 'night', 'exp052 uses the night grade');
+assert.equal(exp052.performance.volumeRidge, undefined, 'exp052 is not the volume ridge');
+assert.equal(exp052.performance.storeysRidge, undefined, 'exp052 is not the storeys terrain');
+assert.equal(exp052.performance.storeysMap, undefined, 'exp052 is not the storeys map');
+assert.equal(exp052.performance.usageRidge, undefined, 'exp052 is not the usage ridge');
+assert.equal(exp052.performance.radius, undefined, 'exp052 does not light buildings by radius (that is EXP-035)');
+for (const r of tl052.RECIPES) {
+  if (r.id === 'exp052-radius-ridge') continue;
+  assert.equal(r.performance?.radiusRidge, undefined, `${r.id} must not set radiusRidge`);
+}
+// Route: EXP-035's A keyframe verbatim opens the loop; the B
+// keyframe's ground point is the measured emptiest disc
+// centre over the Imperial Palace; the C keyframe's ground
+// point sits 600 m south-east of the peak cell. Three 8 s
+// shots (the house form), closed loop, 24 s.
+const keyA052 = { lng: 139.7725, lat: 35.6762, distance: 1500, heading: 322, pitch: -50 };
+const keyB052 = { lng: 139.74518, lat: 35.68986, distance: 1500, heading: 315, pitch: -50 };
+const keyC052 = { lng: 139.76489, lat: 35.68945, distance: 1500, heading: 315, pitch: -50 };
+assert.deepEqual(JSON.parse(JSON.stringify(exp052.cameraOverride)), keyA052, 'cameraOverride = the A keyframe (EXP-035 A verbatim)');
+assert.deepEqual(JSON.parse(JSON.stringify(exp052.cameraOverride)), JSON.parse(JSON.stringify(exp035.cameraOverride)), 'A keyframe = EXP-035 cameraOverride verbatim');
+assert.equal(exp052.performance.shots.length, 3, 'three shots (the house form)');
+assert.deepEqual(JSON.parse(JSON.stringify(exp052.performance.shots.map(s => s.camera))), [keyB052, keyC052, keyA052], 'shots travel A -> B (palace void) -> C (Marunouchi) -> A');
+assert.deepEqual(JSON.parse(JSON.stringify(exp052.performance.shots.map(s => s.durationSec))), [8, 8, 8], 'three 8 s shots');
+assert.deepEqual(JSON.parse(JSON.stringify(exp052.performance.shots.map(s => s.ease))), ['inout', 'inout', 'inout'], 'all shots ease inout (EXP-035 form)');
+assert.equal(exp052.performance.shots.reduce((s, x) => s + x.durationSec, 0), 24, 'the shots tile the 24 s loop');
+// The gate law, pinned at the band edges and across it:
+// full height at R - band and inside, exactly half at R,
+// zero at R + band and beyond, monotone across the band, and
+// a non-finite distance is never inside.
+const gf052 = tl052.radiusGateFactor;
+assert.equal(gf052(0, 800, 100), 1, 'gate: the centre stands full');
+assert.equal(gf052(700, 800, 100), 1, 'gate: full height at R - band');
+assert.equal(gf052(800, 800, 100), 0.5, 'gate: exactly half at R');
+assert.ok(Math.abs(gf052(750, 800, 100) - 0.84375) < 1e-12, 'gate: smoothstepped at R - 50');
+assert.ok(Math.abs(gf052(850, 800, 100) - 0.15625) < 1e-12, 'gate: smoothstepped at R + 50');
+assert.equal(gf052(900, 800, 100), 0, 'gate: flat at R + band');
+assert.equal(gf052(5000, 800, 100), 0, 'gate: flat far outside');
+assert.equal(gf052(Number.NaN, 800, 100), 0, 'gate: a non-finite distance is never inside');
+let prevGf052 = 1;
+for (let d = 600; d <= 1000; d += 10) {
+  const g = gf052(d, 800, 100);
+  assert.ok(g <= prevGf052 + 1e-12, `gate is monotone non-increasing at ${d} m`);
+  prevGf052 = g;
+}
+// Publication: rrCenter only for exp052; at the keyframes it
+// is the camera ground point of the frame's own camera, and
+// it lands on the designed ground points (A = EXP-035's
+// published A ground, B = the palace optimum, C = 600 m from
+// the peak).
+for (const r of tl052.RECIPES) {
+  if (!r.performance) continue;
+  const f = tl052.stageFrame(r, 3.7);
+  if (r.id === 'exp052-radius-ridge') assert.ok(f.rrCenter !== undefined, 'exp052 publishes rrCenter');
+  else assert.equal(f.rrCenter, undefined, `${r.id} must not publish rrCenter`);
+}
+const groundAt052 = t => tl052.stageFrame(exp052, t).rrCenter;
+const near052 = (p, lng, lat, tol) => Math.abs(p.lng - lng) < tol && Math.abs(p.lat - lat) < tol;
+assert.ok(near052(groundAt052(0), 139.77906, 35.66933, 1e-4), 't=0: the disc centre is EXP-035 A ground (Tsukiji)');
+assert.ok(near052(groundAt052(8), 139.75272, 35.68369, 1e-4), 't=8: the disc centre is the palace optimum');
+assert.ok(near052(groundAt052(16), 139.77243, 35.68328, 1e-4), 't=16: the disc centre is the finale ground point');
+assert.deepEqual(groundAt052(0), tl052.stageFrame(exp035, 0).radiusCenter, 'at t=0 rrCenter IS EXP-035 radiusCenter (the same ground point of the same camera)');
+for (const t of [0, 4, 8, 12, 16, 20, 23.9]) {
+  const f = tl052.stageFrame(exp052, t);
+  const g = tl052.cameraGroundPoint(f.camera);
+  assert.ok(near052(f.rrCenter, g.lng, g.lat, 1e-9), `t=${t}: rrCenter is the frame camera's ground point`);
+}
+// Route expectations, computed through the shipped
+// stageFrame + the baked cells + the shipped gate law — the
+// mirror of the shader's height law (a dark cell's target is
+// the tile height whatever the gate says, so dark cells are
+// never counted as standing).
+const meta052 = cellsMod.VOLUME_RIDGE_META;
+const kx052 = 111320 * Math.cos(meta052.anchor.lat * Math.PI / 180);
+const toLocal052 = p => ({ x: -(p.lng - meta052.anchor.lng) * kx052, z: (p.lat - meta052.anchor.lat) * 110540 });
+const discAt052 = t => {
+  const gl = toLocal052(groundAt052(t));
+  let full = 0, band = 0, fullSum = 0, maxEff = 0;
+  for (const c of cellsMod.VOLUME_CELLS) {
+    if (c.dark) continue;
+    const d = Math.hypot(c.c[0] - gl.x, c.c[1] - gl.z);
+    const g = gf052(d, 800, 100);
+    if (g >= 1) { full++; fullSum += c.h; } else if (g > 0) band++;
+    if (c.h * g > maxEff) maxEff = c.h * g;
+  }
+  const pd = Math.hypot(tallest039.c[0] - gl.x, tallest039.c[1] - gl.z);
+  return { full, band, fullSum, maxEff, peakDist: pd, peakGate: gf052(pd, 800, 100) };
+};
+const d0 = discAt052(0), d8 = discAt052(8), d16 = discAt052(16);
+assert.equal(d0.full, 92, 't=0 (A, Tsukiji/Ginza-east): 92 full-height cells in the disc');
+assert.equal(d0.band, 60, 't=0: 60 cells in the boundary band');
+assert.equal(d8.full, 4, 't=8 (B, the palace void): the disc collapses to 4 full-height cells');
+assert.ok(d8.fullSum < 2, `t=8: the full-height cells' heights sum to ${d8.fullSum.toFixed(1)} m (nothing stands)`);
+assert.ok(d8.maxEff < 25, `t=8: nothing in the disc is effectively taller than ${d8.maxEff.toFixed(1)} m (the rim's partial stirring)`);
+assert.equal(d16.full, 83, 't=16 (C, Marunouchi): 83 full-height cells in the disc');
+assert.equal(d16.band, 67, 't=16: 67 cells in the boundary band');
+assert.equal(d16.peakGate, 1, 't=16: the Otemachi peak stands at gate factor exactly 1');
+assert.ok(Math.abs(d16.peakDist - 600) < 3, `t=16: the ground point is ${Math.round(d16.peakDist)} m from the peak cell (600 by design)`);
+assert.equal(discAt052(13.5).peakGate, 1, 'the peak is at full height through the approach hold');
+assert.equal(discAt052(0).peakGate, 0, 'the peak is outside the disc at A');
+assert.equal(discAt052(20).peakGate, 0, 'the peak has left the disc on the return leg');
+let minFull052 = Infinity, minAt052 = -1;
+for (let t = 0; t < 24; t += 0.25) { const s = discAt052(t); if (s.full < minFull052) { minFull052 = s.full; minAt052 = t; } }
+assert.equal(minFull052, 4, 'the loop minimum of full-height cells is the palace crossing');
+assert.equal(minAt052, 8, 'the loop minimum is attained at the B keyframe');
+// Desc + viewer wiring: the subclass and its gate, the dark
+// pin's precedence in the shader source (the pin line comes
+// before the gate multiplication), the per-cell map/cap
+// shading, the opt-in registration placed at the anchor, no
+// tilesets, the gate-centre drive, the honest caption.
+const radiusMeshSrc = read('src/radiusRidgeMesh.ts');
+assert.ok(radiusMeshSrc.includes('extends VolumeRidgeDesc'), 'radius desc parameterises the proven ridge desc');
+assert.ok(radiusMeshSrc.includes('VOLUME_CELLS'), 'radius desc draws the same baked field as EXP-039');
+assert.ok(radiusMeshSrc.includes('attribute vec2 aCentre;'), 'the cell centre is a geometry attribute');
+assert.ok(radiusMeshSrc.includes('uniform vec2 uGateCenter;'), 'the gate centre is a shader uniform');
+assert.ok(radiusMeshSrc.includes('smoothstep(uGateRadius - uGateBand, uGateRadius + uGateBand, d)'), 'the shader evaluates the gate band law');
+assert.ok(radiusMeshSrc.includes('aData.z > 0.5 ? uTileHeight : full'), 'the shader keeps the dark pin');
+assert.ok(radiusMeshSrc.indexOf('aData.z > 0.5 ? uTileHeight : full') < radiusMeshSrc.indexOf('uExtrude * gate'), 'dark precedence: the pin is applied before the gate multiplies');
+assert.ok(radiusMeshSrc.includes('mix(mapShade, capShade, vGate)'), 'the map/cap shading mix is per-cell (outside cells read as the flat map)');
+assert.ok(radiusMeshSrc.includes('setGateCenter(x: number, z: number)'), 'the desc exposes the gate-centre driver');
+assert.ok(radiusMeshSrc.includes('setAttribute("aCentre"'), 'createMesh appends the centres after the base build');
+assert.ok(radiusMeshSrc.includes('v !== count'), 'the appended vertex count is asserted against the built geometry');
+const baseMeshSrc = read('src/volumeRidgeMesh.ts');
+assert.ok(!baseMeshSrc.includes('uGateCenter') && !baseMeshSrc.includes('aCentre'), 'the base ridge desc is untouched by the gate (EXP-039/044/050/051 rendering unchanged)');
+assert.ok(viewer.includes('recipe.performance?.radiusRidge ? [] : recipe.performance?.usageRidge ? []'), 'viewer draws no buildings for the radius ridge');
+assert.ok(viewer.includes('registerMesh("radiusRidge", RadiusRidgeDesc as any)'), 'viewer registers the radius desc');
+assert.ok(viewer.includes('geodetic: { lng: place.camera.lng, lat: place.camera.lat'), 'the mesh is placed at the place target (the aggregation anchor), not the opening target');
+assert.ok(viewer.includes('radiusRidgeMesh.ref.setGateCenter(gx052, gz052)'), 'tick drives the gate centre from the published rrCenter');
+assert.ok(viewer.includes('radiusRidgeMesh.ref.setExtrude(1)'), 'tick drives the global extrusion to 1 (no flip clock — the gate alone decides)');
+assert.ok(viewer.includes('(stageState as any).rrCenter = frame.rrCenter'), 'tick publishes rrCenter');
+assert.ok(viewer.includes('平らなセルは円盤の外'), 'caption states the flat = outside-the-radius distinction');
+assert.ok(viewer.includes('記録の薄い ${VOLUME_RIDGE_META.cellsFlatDark}セルは暗いまま'), 'caption states the dark = thin-record distinction');
+console.log('PASS: EXP-052 radius ridge (gate law pinned at the band edges: full at R-band, half at R, zero at R+band, monotone, non-finite never inside; rrCenter published only for exp052 and equal to EXP-035 radiusCenter at the shared keyframe; route expectations through the shipped stageFrame + baked cells: 92 full cells at A, collapse to 4 (sum 1 m) at the palace, peak at gate 1.0 / 600 m at the finale; dark pin precedes the gate in the shader; base desc untouched)');

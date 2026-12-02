@@ -216,6 +216,28 @@ export function withinRadius(centerLng: number, centerLat: number, x: unknown, y
   return dx * dx + dy * dy <= radiusM * radiusM;
 }
 
+// EXP-052: the per-cell radius gate factor. One rule — a cell's
+// prism stands at full height while its centre is within
+// radiusM - bandM of the camera's ground point, lies flat at
+// radiusM + bandM and beyond, and eases between the two across
+// the band (smoothstepped, the house easing): the gate is a
+// soft disc, so a cell crossing the rim rises or sinks over the
+// band's width instead of popping. This function is the law in
+// JS; the ridge's vertex shader (src/radiusRidgeMesh.ts)
+// evaluates the identical expression per cell (GLSL smoothstep
+// is the same cubic), and the tests pin the two to the same
+// values. The DISTANCE the factor is applied to is the
+// horizontal distance to the camera's ground-projected
+// position — EXP-035's definition, unchanged (cameraGroundPoint
+// above derives the centre). A non-finite distance is never
+// inside (factor 0), the withinRadius honesty.
+export function radiusGateFactor(distanceM: number, radiusM: number, bandM: number): number {
+  if (!Number.isFinite(distanceM)) return 0;
+  if (distanceM <= radiusM - bandM) return 1;
+  if (distanceM >= radiusM + bandM) return 0;
+  return 1 - smoothstep((distanceM - (radiusM - bandM)) / (2 * bandM));
+}
+
 // EXP-033: record completeness classes. One rule — a building's
 // presence on screen is decided only by the completeness of its real
 // PLATEAU record. The classification is a pure function of the five
@@ -970,6 +992,22 @@ export function stageFrame(recipe: Recipe, elapsedSec: number) {
         usageRidgeExtrude = ur.extrude;
         usageRidgePhase = ur.phase;
       }
+      // EXP-052: the radius-gated ridge. There is no clock of
+      // its own — the gate's centre is EXP-035's ground point
+      // derived from the same interpolated camera
+      // (cameraGroundPoint, exactly as radiusCenter above),
+      // published as rrCenter; the viewer converts it into the
+      // ridge mesh's tangent frame and hands it to the desc,
+      // whose vertex shader evaluates the per-cell gate there
+      // (radiusGateFactor is the same law in JS). Recipes
+      // without performance.radiusRidge get undefined and the
+      // viewer never touches the radius-ridge state;
+      // EXP-035's own radiusCenter stays its alone.
+      let rrCenter: { lng: number; lat: number } | undefined;
+      if (performance.radiusRidge) {
+        const ground = cameraGroundPoint(camera);
+        rrCenter = { lng: ground.lng, lat: ground.lat };
+      }
       // EXP-040: the calendar. calendarDayAt (above) is the single
       // pure clock: calendarIndex is the current day's position in
       // the baked month (src/lightingCalendar.ts) and
@@ -1007,7 +1045,7 @@ export function stageFrame(recipe: Recipe, elapsedSec: number) {
       // extra orbit (+1.2 deg/s) and distance breathing compounded with the
       // shot interpolation and pushed the camera into the lifted slab field,
       // so they are no longer applied during performances.
-      return { camera, shotIndex: i, progress: performance.progressCurve === "tide" ? 0.5 - 0.5 * Math.cos(2 * Math.PI * (elapsed / total)) : elapsed / total, waterLevel: performance.water ? waterLevelAt(performance.water, elapsed / total) : 0, sunDate, bandHeight, frontRadius, frontPlace, frontCenters, frontIntersections, auditStep, auditGoneThrough, auditLabel, lookIndex, lookBlend, lookLabel, lookLine, dropElapsed, dropCycle, corridorPhase, corridorProgress, recordElapsed, recordCycle, floorsElapsed, floorsCycle, floorsAxis, radiusCenter, radiusElapsed, usageIndex, usageElapsed, usageCategory, ruCenter, ruElapsed, ruIndex, ruPhaseElapsed, ruCategory, skylineIndex, skylineElapsed, skylineThreshold, volumeCycle, volumeWeight, volumeLabel, volumeClassCycle, volumeClassElapsed, volumeClassLabel, ridgeExtrude, ridgePhase, storeysExtrude, storeysPhase, storeysMapStep, storeysMapStepElapsed, storeysMapMinClass, storeysMapFlashClass, storeysMapPhase, usageRidgeIndex, usageRidgeBeatElapsed, usageRidgeExtrude, usageRidgePhase, calendarIndex, calendarElapsed, tochoIndex, tochoElapsed, playing: !finished };
+      return { camera, shotIndex: i, progress: performance.progressCurve === "tide" ? 0.5 - 0.5 * Math.cos(2 * Math.PI * (elapsed / total)) : elapsed / total, waterLevel: performance.water ? waterLevelAt(performance.water, elapsed / total) : 0, sunDate, bandHeight, frontRadius, frontPlace, frontCenters, frontIntersections, auditStep, auditGoneThrough, auditLabel, lookIndex, lookBlend, lookLabel, lookLine, dropElapsed, dropCycle, corridorPhase, corridorProgress, recordElapsed, recordCycle, floorsElapsed, floorsCycle, floorsAxis, radiusCenter, radiusElapsed, usageIndex, usageElapsed, usageCategory, ruCenter, ruElapsed, ruIndex, ruPhaseElapsed, ruCategory, skylineIndex, skylineElapsed, skylineThreshold, volumeCycle, volumeWeight, volumeLabel, volumeClassCycle, volumeClassElapsed, volumeClassLabel, ridgeExtrude, ridgePhase, storeysExtrude, storeysPhase, storeysMapStep, storeysMapStepElapsed, storeysMapMinClass, storeysMapFlashClass, storeysMapPhase, usageRidgeIndex, usageRidgeBeatElapsed, usageRidgeExtrude, usageRidgePhase, rrCenter, calendarIndex, calendarElapsed, tochoIndex, tochoElapsed, playing: !finished };
     }
     remaining -= shot.durationSec;
     from = to;

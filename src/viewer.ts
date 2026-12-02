@@ -8,6 +8,7 @@ import { VOLUME_RIDGE_META } from "./volumeCells";
 import { StoreysRidgeDesc } from "./storeysRidgeMesh";
 import { StoreysMapDesc } from "./storeysMapMesh";
 import { UsageRidgeDesc } from "./usageRidgeMesh";
+import { RadiusRidgeDesc } from "./radiusRidgeMesh";
 import { USAGE_RIDGE_META } from "./usageCells";
 import { FrontRingDesc } from "./frontRingMesh";
 import { FrontIntersectionDesc } from "./frontIntersectionMesh";
@@ -305,6 +306,16 @@ async function main() {
   // script printed), never from a runtime estimate.
   let usageRidgeMesh: any;
   let usageRidgeCaptionShown = "";
+  // EXP-052: radius-ridge state — the same pattern as the
+  // ridge's, for the radius-gated field. radiusRidgeMesh is
+  // the RadiusRidgeDesc handle (undefined for every other
+  // recipe); the tick publishes frame.rrCenter (stage.ts's
+  // cameraGroundPoint of the interpolated camera) converted
+  // into the mesh's tangent frame and drives the mesh's gate
+  // centre — there is no clock to publish. The caption's
+  // counts come from the aggregation itself (VOLUME_RIDGE_META).
+  let radiusRidgeMesh: any;
+  let radiusRidgeCaptionShown = "";
   // EXP-048: ringMesh is the handle of the custom
   // FrontRingDesc mesh (undefined until the stage setup adds it,
   // and forever undefined for every other recipe). The stage
@@ -1398,9 +1409,10 @@ async function main() {
   // created for it. EXP-044's storeysRidge is the same opt-in for
   // the second quantity, and EXP-050's storeysMap for the same
   // quantity's flat channel. EXP-051's usageRidge is the same
-  // opt-in again for the usage-split field. Every other recipe
+  // opt-in again for the usage-split field, and EXP-052's
+  // radiusRidge for the radius-gated field. Every other recipe
   // iterates place.tilesets exactly as before.
-  for (const url of recipe.performance?.usageRidge ? [] : recipe.performance?.storeysMap ? [] : recipe.performance?.storeysRidge ? [] : recipe.performance?.volumeRidge ? [] : place.tilesets) {
+  for (const url of recipe.performance?.radiusRidge ? [] : recipe.performance?.usageRidge ? [] : recipe.performance?.storeysMap ? [] : recipe.performance?.storeysRidge ? [] : recipe.performance?.volumeRidge ? [] : place.tilesets) {
     const source = view.addSource({ type: "3d-tiles", url } as any);
     // Keep the tile object visible: per-feature show controls growth in the batch texture.
     // Metalness/roughness are uniform model properties in Navara 0.2.1.
@@ -1544,6 +1556,30 @@ async function main() {
         usageRidge: {},
       } as any);
     } catch (error) { console.warn("usage ridge unavailable", error); }
+  }
+  if (stage && recipe.performance?.radiusRidge) {
+    // EXP-052: the radius-gated ridge. Register the
+    // RadiusRidgeDesc (EXP-039's desc subclassed: the same
+    // merged prism field, plus a per-cell radius gate in the
+    // vertex shader) and add it terrain-referenced, riding
+    // the same ccl-bloom effect. PLACEMENT: at the PLACE
+    // target (Tokyo Station — the aggregation anchor the
+    // baked cell coordinates are relative to), NOT at the
+    // recipe's effective camera: EXP-052 is the first ridge
+    // recipe whose opening target is not the anchor (its
+    // route starts over Ginza), so the anchor is named
+    // explicitly here; for EXP-039/044/050/051 the two
+    // coincide. The stage tick drives it through
+    // handle.ref.setGateCenter() + setExtrude(1) from
+    // stage.ts's published rrCenter — there is no flip clock.
+    try {
+      view.registerMesh("radiusRidge", RadiusRidgeDesc as any);
+      radiusRidgeMesh = view.addMesh({
+        geodetic: { lng: place.camera.lng, lat: place.camera.lat, height: 0, heightReference: "terrain" },
+        effectIds: ["ccl-bloom"],
+        radiusRidge: { radiusM: recipe.performance.radiusRidge.radiusM, bandM: recipe.performance.radiusRidge.bandM },
+      } as any);
+    } catch (error) { console.warn("radius ridge unavailable", error); }
   }
   if (stage && recipe.performance?.frontRing) {
     // EXP-048 (spike exp048-spike-ring + piece exp048-front-ring):
@@ -2282,6 +2318,44 @@ async function main() {
         const captionText = `${recipe.title} / ${phaseText051} · 集約 ${USAGE_RIDGE_META.aggregatedBuildings}棟 · 体積の記録がない ${USAGE_RIDGE_META.excludedNoVolume}棟は数えない · 記録の薄い ${USAGE_RIDGE_META.cellsFlatDark}セルは暗いまま${omit051}`;
         if (captionText !== usageRidgeCaptionShown) {
           usageRidgeCaptionShown = captionText;
+          (stageState as any).caption = captionText;
+          const captionEl = document.getElementById("stage-caption");
+          if (captionEl) captionEl.textContent = captionText;
+          renderProbeText();
+        }
+      }
+      if (frame.rrCenter !== undefined) {
+        // EXP-052: the travelling gate. Publish the centre and
+        // hand it to the ridge mesh's shader, converted from
+        // lng/lat into the mesh's tangent frame at the anchor
+        // (the aggregation's own constants —
+        // scripts/aggregate_volume_cells.py: x = -east,
+        // z = +north relative to the place target). The mesh's
+        // per-cell gate (radiusGateFactor's law, evaluated in
+        // the vertex shader) does the rest: there is no flip
+        // clock, so the global extrusion is driven to 1 and
+        // the gate alone decides every prism's height. The
+        // caption states the rule and keeps the two flat
+        // states apart, explicitly: dark = the record is thin
+        // (a dark cell never stands, gate or not), flat = the
+        // cell is outside the radius (it stands when the disc
+        // arrives). Rewritten only when the composed text
+        // changes (it never does mid-piece — the caption is
+        // the standing rule statement); the probe repaints in
+        // the same tick.
+        (stageState as any).rrCenter = frame.rrCenter;
+        if (radiusRidgeMesh) {
+          try {
+            const kx052 = 111320 * Math.cos(place.camera.lat * Math.PI / 180);
+            const gx052 = -(frame.rrCenter.lng - place.camera.lng) * kx052;
+            const gz052 = (frame.rrCenter.lat - place.camera.lat) * 110540;
+            radiusRidgeMesh.ref.setGateCenter(gx052, gz052);
+            radiusRidgeMesh.ref.setExtrude(1);
+          } catch (error) { console.warn("radius ridge gate unavailable", error); }
+        }
+        const captionText = `${recipe.title} · 集約 ${VOLUME_RIDGE_META.aggregatedBuildings}棟 · 体積の記録がない ${VOLUME_RIDGE_META.excludedNoVolume}棟は数えない · 記録の薄い ${VOLUME_RIDGE_META.cellsFlatDark}セルは暗いまま — 平らなセルは円盤の外、柱が立つのは半径${recipe.performance?.radiusRidge?.radiusM ?? 800}mの中だけ`;
+        if (captionText !== radiusRidgeCaptionShown) {
+          radiusRidgeCaptionShown = captionText;
           (stageState as any).caption = captionText;
           const captionEl = document.getElementById("stage-caption");
           if (captionEl) captionEl.textContent = captionText;
