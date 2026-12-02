@@ -1929,12 +1929,21 @@ assert.equal(exp049.experiment, 'EXP-049', 'piece belongs to EXP-049');
 assert.ok(exp049.title.includes('二つの前線'), 'title names the piece');
 assert.ok(exp049.title.includes('東京駅と秋葉原'), 'caption names both strike places');
 assert.ok(exp049.title.includes('届いた方の前線で光る'), 'caption states the law: a building lights on the front that reaches it');
-// Clone fidelity vs the EXP-048 piece: field, framing, shots,
-// ring config and the front clock are verbatim; only
-// front.centers, the radius readout bands and the title are new.
+// Clone fidelity vs the EXP-048 piece: field, ring config and
+// the front clock are verbatim; front.centers, the radius
+// readout bands and the title are new. The FRAMING was verbatim
+// in session 1 and was RE-AUTHORED in session 2 (CHECK 2: the
+// single-front framing never held both intersection points in
+// frame together, and the ESE point's Sumida crossing fell at
+// the frame's right edge) — the pins below are the session-2
+// measured framing, not EXP-048 parity (EXP-049.md).
 for (const field of ['place', 'time', 'mode', 'seed']) assert.deepEqual(exp049[field], exp048piece[field], `exp049 keeps ${field}`);
-assert.deepEqual(JSON.parse(JSON.stringify(exp049.cameraOverride)), JSON.parse(JSON.stringify(exp048piece.cameraOverride)), 'exp049 keeps the EXP-048 framing verbatim');
-assert.deepEqual(JSON.parse(JSON.stringify(exp049.performance.shots)), JSON.parse(JSON.stringify(exp048piece.performance.shots)), 'exp049 keeps the shots verbatim');
+assert.deepEqual(JSON.parse(JSON.stringify(exp049.cameraOverride)), { lng: 139.7671, lat: 35.6812, distance: 2800, heading: 355, pitch: -47 }, 'session-2 framing: the override target stays on strike A (viewer.ts anchors ring A and the markers at the recipe target), pulled back to 2,800 m looking NNE');
+assert.deepEqual(JSON.parse(JSON.stringify(exp049.performance.shots)), [
+  { camera: { lng: 139.7702, lat: 35.6899, distance: 2800, heading: 10, pitch: -47 }, durationSec: 8, ease: 'inout' },
+  { camera: { lng: 139.7702, lat: 35.6899, distance: 2800, heading: 25, pitch: -47 }, durationSec: 8, ease: 'inout' },
+  { camera: { lng: 139.7856, lat: 35.6863, distance: 1700, heading: 105, pitch: -46 }, durationSec: 8, ease: 'inout' },
+], 'session-2 framing: shots 1-2 are the journey framing centred on the strike midpoint M (Uchikanda); shot 3 is the closer Sumida-crossing shot (ease inout — measured: ease out breaks the priority window, EXP-049.md)');
 assert.deepEqual(JSON.parse(JSON.stringify(exp049.performance.frontRing)), { bandWidth: 60, height: 15, bandScale: 0.04 }, 'exp049 rings use the EXP-048 piece band treatment');
 assert.equal(exp049.performance.loop, true, 'exp049 loops');
 assert.equal(exp049.performance.clouds, 'off', 'exp049 keeps clouds off (EXP-028 discipline)');
@@ -1963,17 +1972,51 @@ for (const t of [0, 3, 12.5, 20]) {
   assert.deepEqual(JSON.parse(JSON.stringify(timeline.stageFrame(exp028orig, t).frontCenters)), [{ lng: 139.7671, lat: 35.6812 }], `exp028 publishes the single target at ${t}s`);
   assert.deepEqual(JSON.parse(JSON.stringify(timeline.stageFrame(exp048piece, t).frontCenters)), [{ lng: 139.7671, lat: 35.6812 }], `exp048 piece publishes the single target at ${t}s`);
 }
-// The front clock is unchanged by the second strike: radius and
-// framing parity with the EXP-048 piece at every sample
-// (frontPlace differs by design — the readout bands are
-// re-authored for the two-front geography).
+// The front clock is unchanged by the second strike: radius,
+// shot index and progress parity with the EXP-048 piece at every
+// sample (frontPlace differs by design — the readout bands are
+// re-authored for the two-front geography). The CAMERA no longer
+// has parity: session 2 re-authored the framing (see the pins
+// above), and its measured expectation is pinned below instead.
 for (const t of [0, 0.9, 3, 8.75, 11.9, 12, 12.9, 20.75, 24, 31.5]) {
   const a = timeline.stageFrame(exp048piece, t);
   const b = timeline.stageFrame(exp049, t);
-  assert.deepEqual(JSON.parse(JSON.stringify(b.camera)), JSON.parse(JSON.stringify(a.camera)), `exp049 camera identical at ${t}s`);
   assert.equal(b.frontRadius, a.frontRadius, `exp049 frontRadius identical at ${t}s`);
   assert.equal(b.shotIndex, a.shotIndex, `exp049 shotIndex identical at ${t}s`);
   assert.equal(b.progress, a.progress, `exp049 progress identical at ${t}s`);
+}
+// Session-2 framing expectation, measured in EXP-049.md with
+// this same model: through the PRIORITY WINDOW (front radius
+// 1,007..1,765 m — the intersections' birth at M through the
+// ESE point's Sumida crossing) BOTH published intersection
+// points AND BOTH strike centres are in frame at every sample,
+// in both cycles. Pinhole model = the EXP-028 adjustment
+// round's: vertical FOV 45, aspect 1.6, margin 1.0 (frame edge);
+// points are ground points (z = 0) in A-relative metres.
+const proj049 = (cam, lng, lat) => {
+  const kx = 111320 * Math.cos(35.6812 * Math.PI / 180);
+  const tx = (cam.lng - 139.7671) * kx, ty = (cam.lat - 35.6812) * 110540;
+  const px = (lng - 139.7671) * kx, py = (lat - 35.6812) * 110540;
+  const th = cam.heading * Math.PI / 180, ph = cam.pitch * Math.PI / 180;
+  const f = { x: Math.sin(th) * Math.cos(ph), y: Math.cos(th) * Math.cos(ph), z: Math.sin(ph) };
+  const E = { x: tx - cam.distance * f.x, y: ty - cam.distance * f.y, z: -cam.distance * f.z };
+  let r = { x: f.y, y: -f.x, z: 0 };
+  const rl = Math.hypot(r.x, r.y); r = { x: r.x / rl, y: r.y / rl, z: 0 };
+  const u2 = { x: r.y * f.z - r.z * f.y, y: r.z * f.x - r.x * f.z, z: r.x * f.y - r.y * f.x };
+  const v = { x: px - E.x, y: py - E.y, z: -E.z };
+  const depth = v.x * f.x + v.y * f.y + v.z * f.z;
+  if (depth <= 0) return false;
+  const tanV = Math.tan(22.5 * Math.PI / 180);
+  return Math.abs((v.x * r.x + v.y * r.y + v.z * r.z) / (depth * 1.6 * tanV)) <= 1.0 &&
+    Math.abs((v.x * u2.x + v.y * u2.y + v.z * u2.z) / (depth * tanV)) <= 1.0;
+};
+for (const cyc of [0, 12]) {
+  for (let tau = 1007 / 343 + 0.05; tau <= 1765 / 343; tau += 0.1) {
+    const frame = timeline.stageFrame(exp049, tau + cyc);
+    assert.equal(frame.frontIntersections.length, 2, `two intersections published in the priority window (cycle ${cyc / 12 + 1}, tau ${tau.toFixed(2)})`);
+    for (const c of frame.frontCenters) assert.ok(proj049(frame.camera, c.lng, c.lat), `strike centre ${c.label} in frame in the priority window (cycle ${cyc / 12 + 1}, tau ${tau.toFixed(2)})`);
+    for (const p of frame.frontIntersections) assert.ok(proj049(frame.camera, p.lng, p.lat), `intersection in frame in the priority window (cycle ${cyc / 12 + 1}, tau ${tau.toFixed(2)})`);
+  }
 }
 // The radius readout names the two-front events at their
 // measured radii: intersection birth at r = 1,007 m (t = 3 s),
@@ -2083,4 +2126,4 @@ assert.ok(viewer.includes('(stageState as any).frontIntersections = frame.frontI
 assert.ok(viewer.includes('intersectionMeshes[i].ref.setPoint('), 'tick places each marker via setPoint');
 assert.ok(viewer.includes('frontIntersectionsNow = undefined'), 'pageshow reset clears the intersections');
 assert.ok(viewer.includes('m.ref.setPoint(0, 0, false)'), 'pageshow reset hides the markers');
-console.log('PASS: EXP-049 two fronts (centers named on exp049 alone, stageFrame publishes frontCenters, min-distance arrival math on census anchors, bisector flash = intersection passing time, single-center regression = EXP-028 formula, clock/framing parity with EXP-048, two-ring wiring driven + reset, session-2 intersection points: birth at midpoint / Sumida crossing anchor / published two-center only, marker wiring isolated + driven + reset)');
+console.log('PASS: EXP-049 two fronts (centers named on exp049 alone, stageFrame publishes frontCenters, min-distance arrival math on census anchors, bisector flash = intersection passing time, single-center regression = EXP-028 formula, front clock parity with EXP-048, two-ring wiring driven + reset, session-2 intersection points: birth at midpoint / Sumida crossing anchor / published two-center only, marker wiring isolated + driven + reset, session-2 framing re-measured: priority window holds both intersections + both centres in frame in both cycles, projection-pinned)');
