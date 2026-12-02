@@ -2821,11 +2821,11 @@
       "time": "night",
       "mode": "standard",
       "cameraOverride": {
-        "lng": 139.7671,
-        "lat": 35.6812,
-        "distance": 7600,
+        "lng": 139.76742,
+        "lat": 35.68416,
+        "distance": 1700,
         "heading": 315,
-        "pitch": -45
+        "pitch": -48
       },
       "performance": {
         "loop": true,
@@ -2841,35 +2841,90 @@
         "shots": [
           {
             "camera": {
-              "lng": 139.7671,
-              "lat": 35.6812,
-              "distance": 7600,
+              "lng": 139.76742,
+              "lat": 35.68416,
+              "distance": 1700,
               "heading": 315,
-              "pitch": -45
+              "pitch": -48
             },
-            "durationSec": 8,
+            "durationSec": 1.5,
             "ease": "inout"
           },
           {
             "camera": {
-              "lng": 139.7633,
-              "lat": 35.6802,
-              "distance": 2400,
+              "lng": 139.76742,
+              "lat": 35.68416,
+              "distance": 1700,
               "heading": 315,
               "pitch": -48
             },
-            "durationSec": 8,
+            "durationSec": 4.5,
             "ease": "out"
           },
           {
             "camera": {
-              "lng": 139.7671,
-              "lat": 35.6812,
-              "distance": 7600,
+              "lng": 139.7708,
+              "lat": 35.6586,
+              "distance": 1200,
               "heading": 315,
-              "pitch": -45
+              "pitch": -48
             },
-            "durationSec": 8,
+            "durationSec": 1.5,
+            "ease": "inout"
+          },
+          {
+            "camera": {
+              "lng": 139.7708,
+              "lat": 35.6586,
+              "distance": 1200,
+              "heading": 315,
+              "pitch": -48
+            },
+            "durationSec": 4.5,
+            "ease": "out"
+          },
+          {
+            "camera": {
+              "lng": 139.7605,
+              "lat": 35.6748,
+              "distance": 1700,
+              "heading": 315,
+              "pitch": -48
+            },
+            "durationSec": 1.5,
+            "ease": "inout"
+          },
+          {
+            "camera": {
+              "lng": 139.7605,
+              "lat": 35.6748,
+              "distance": 1700,
+              "heading": 315,
+              "pitch": -48
+            },
+            "durationSec": 4.5,
+            "ease": "out"
+          },
+          {
+            "camera": {
+              "lng": 139.7681,
+              "lat": 35.68194,
+              "distance": 800,
+              "heading": 315,
+              "pitch": -48
+            },
+            "durationSec": 1.5,
+            "ease": "inout"
+          },
+          {
+            "camera": {
+              "lng": 139.7681,
+              "lat": 35.68194,
+              "distance": 800,
+              "heading": 315,
+              "pitch": -48
+            },
+            "durationSec": 4.5,
             "ease": "out"
           }
         ]

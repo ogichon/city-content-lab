@@ -70,7 +70,13 @@ const timeline = vm.runInNewContext(recipeCode + '\n' + stageCode + '\n({stageFr
 const performances = timeline.RECIPES.filter(r => r.performance);
 assert.equal(performances.length, 41);
 for (const recipe of performances.filter(r => r.performance.progressCurve !== 'tide' && !r.performance.water)) {
-  assert.equal(recipe.performance.shots.length, 3);
+  // The house form is 3 shots. EXP-051 session 2 is the one
+  // scoped exception: its 8 shots are beat-aligned (a travel +
+  // a hold per usage beat), pinned in its contract block below;
+  // the generic timeline semantics here cover it in generalised
+  // form (the non-loop end state is the LAST shot, whichever
+  // index that is).
+  if (recipe.id !== 'exp051-usage-ridge') assert.equal(recipe.performance.shots.length, 3);
   const total = recipe.performance.shots.reduce((n, shot) => {
     assert.ok(Number.isFinite(shot.durationSec) && shot.durationSec > 0);
     for (const value of Object.values(shot.camera)) assert.ok(Number.isFinite(value));
@@ -80,7 +86,7 @@ for (const recipe of performances.filter(r => r.performance.progressCurve !== 't
   assert.equal(timeline.stageFrame(recipe, total + 1).progress, 1 / total);
   const once = {...recipe, performance: {...recipe.performance, loop: false}};
   const end = timeline.stageFrame(once, total + 10);
-  assert.equal(end.playing, false); assert.equal(end.progress, 1); assert.equal(end.shotIndex, 2);
+  assert.equal(end.playing, false); assert.equal(end.progress, 1); assert.equal(end.shotIndex, recipe.performance.shots.length - 1);
   assert.equal(JSON.stringify(end), JSON.stringify(timeline.stageFrame(once, total + 100)));
 }
 const tide = performances.find(r => r.id === 'exp021-breath-core');
@@ -2320,13 +2326,34 @@ for (const r of tl051.RECIPES) {
   if (r.id === 'exp051-usage-ridge') continue;
   assert.equal(r.performance?.usageRidge, undefined, `${r.id} must not set usageRidge`);
 }
-// Framing: the wide shot is EXP-039's adjusted wide verbatim;
-// the medium is centred on the measured midpoint of the two
-// tallest peaks (Otemachi <-> Yurakucho) — EXP-051.md.
-assert.deepEqual(JSON.parse(JSON.stringify(exp051.cameraOverride)), JSON.parse(JSON.stringify(exp039.cameraOverride)), 'cameraOverride = EXP-039 wide verbatim');
-assert.deepEqual(JSON.parse(JSON.stringify(exp051.performance.shots[0].camera)), JSON.parse(JSON.stringify(exp039.performance.shots[0].camera)), 'wide shot verbatim from EXP-039');
-assert.deepEqual(JSON.parse(JSON.stringify(exp051.performance.shots[2].camera)), JSON.parse(JSON.stringify(exp039.performance.shots[2].camera)), 'return shot verbatim from EXP-039');
-assert.deepEqual(JSON.parse(JSON.stringify(exp051.performance.shots[1].camera)), { lng: 139.7633, lat: 35.6802, distance: 2400, heading: 315, pitch: -48 }, 'medium targets the Otemachi-Yurakucho midpoint');
+// Framing (session 2, after CHECK 1): shots are aligned to
+// beats — 4 beats x 2 shots (a 1.5 s travel inside the beat's
+// flat phase + a 4.5 s static hold on that usage's framing).
+// Session 1 inherited EXP-039's 3 x 8 s shots against 4 x 6 s
+// beats, so the transport beat always presented in the wide
+// (its 48.2 m peak a speck) and the apartment hold fell in a
+// medium that excludes Kachidoki. Each framing is centred on
+// its usage's measured peak district (calibrated projector,
+// EXP-051.md): office = EXP-039's medium verbatim (Otemachi),
+// apartment = the Kachidoki district, commercial = Yurakucho
+// with the station in frame, transport = the station district
+// (the drawn peak AND the dark station cell in frame).
+const framings051 = [
+  { lng: 139.76742, lat: 35.68416, distance: 1700, heading: 315, pitch: -48 },
+  { lng: 139.7708, lat: 35.6586, distance: 1200, heading: 315, pitch: -48 },
+  { lng: 139.7605, lat: 35.6748, distance: 1700, heading: 315, pitch: -48 },
+  { lng: 139.7681, lat: 35.68194, distance: 800, heading: 315, pitch: -48 },
+];
+assert.deepEqual(JSON.parse(JSON.stringify(exp051.cameraOverride)), framings051[0], 'cameraOverride = the office framing (the opening beat is the poster)');
+assert.deepEqual(JSON.parse(JSON.stringify(exp051.cameraOverride)), JSON.parse(JSON.stringify(exp039.performance.shots[1].camera)), 'office framing = EXP-039 medium verbatim');
+assert.equal(exp051.performance.shots.length, 8, 'two shots per beat: travel + hold');
+assert.deepEqual(JSON.parse(JSON.stringify(exp051.performance.shots.map(s => s.durationSec))), [1.5, 4.5, 1.5, 4.5, 1.5, 4.5, 1.5, 4.5], 'travel = the flat phase (1.5 s), hold = the rest of the beat (4.5 s)');
+assert.deepEqual(JSON.parse(JSON.stringify(exp051.performance.shots.map(s => s.ease))), ['inout', 'out', 'inout', 'out', 'inout', 'out', 'inout', 'out'], 'travels ease inout, holds are static');
+for (let u = 0; u < 4; u++) {
+  assert.deepEqual(JSON.parse(JSON.stringify(exp051.performance.shots[2 * u].camera)), framings051[u], `beat ${u}: travel shot targets the usage framing`);
+  assert.deepEqual(JSON.parse(JSON.stringify(exp051.performance.shots[2 * u + 1].camera)), framings051[u], `beat ${u}: hold shot is the usage framing`);
+}
+assert.equal(exp051.performance.shots.reduce((s, x) => s + x.durationSec, 0), 24, 'the shots tile the same 24 s loop as the beats');
 // The beat clock, as a pure function: 4 beats of 6 s tile the
 // 24 s loop exactly; inside a beat the flip shape runs (flat
 // 1.5 s, rise 1.2 s smoothstepped, hold, sink 0.8 s), the
@@ -2367,6 +2394,27 @@ assert.equal(tl051.stageFrame(exp051, 12).storeysMapStep, undefined, 'exp051 doe
 assert.equal(tl051.stageFrame(exp039, 5).usageRidgeIndex, undefined, 'exp039 exposes no usage-ridge state');
 assert.equal(tl051.stageFrame(exp050, 5).usageRidgeIndex, undefined, 'exp050 exposes no usage-ridge state');
 assert.equal(tl051.stageFrame(exp031r, 5).usageRidgeExtrude, undefined, 'control recipe exposes no usage-ridge state');
+// Session-2 alignment contract (the CHECK 1 fix): the camera
+// moves ONLY inside a beat's flat phase (the travel shot), so
+// whenever any prism stands (extrude > 0 — rise, hold, fall)
+// the camera is parked exactly on the ACTIVE usage's framing,
+// and each beat's hold is its static shot. Sampled densely
+// over the whole loop against stageFrame itself.
+const camEq051 = (cam, f) => ['lng', 'lat', 'distance', 'heading', 'pitch'].every(k => cam[k] === f[k]);
+for (let t = 0; t < 24; t += 0.05) {
+  const fr = tl051.stageFrame(exp051, t);
+  if (fr.usageRidgeExtrude > 0) assert.ok(camEq051(fr.camera, framings051[fr.usageRidgeIndex]), `t=${t.toFixed(2)}: camera parked on usage ${fr.usageRidgeIndex}'s framing while extrude=${fr.usageRidgeExtrude}`);
+}
+for (let u = 0; u < 4; u++) {
+  const mid = tl051.stageFrame(exp051, u * 6 + 0.75);
+  assert.equal(mid.usageRidgeExtrude, 0, `beat ${u}: mid-travel extrusion is 0 (the flat phase hides the move)`);
+  assert.equal(mid.shotIndex, 2 * u, `beat ${u}: the flat phase is the travel shot`);
+  const hold = tl051.stageFrame(exp051, u * 6 + 3.95);
+  assert.equal(hold.usageRidgeIndex, u, `beat ${u}: hold publishes the beat's usage`);
+  assert.equal(hold.usageRidgeExtrude, 1, `beat ${u}: hold extrusion is 1`);
+  assert.equal(hold.shotIndex, 2 * u + 1, `beat ${u}: the hold is the static shot`);
+  assert.ok(camEq051(hold.camera, framings051[u]), `beat ${u}: hold camera is the usage's framing`);
+}
 // The aggregation module: field identity with EXP-039
 // cell-for-cell (same centres, outlines, dark flags, totals),
 // the gate table pinned, dark cells carrying no usage height,
@@ -2466,4 +2514,4 @@ assert.ok(viewer.includes('usageRidgeMesh.ref.setExtrude(frame.usageRidgeExtrude
 assert.ok(viewer.includes('USAGE_RIDGE_META.aggregatedBuildings'), 'caption publishes the aggregated count');
 assert.ok(viewer.includes('稜線 — ${usage051.usage}の街'), 'caption names the active usage city on the hold');
 assert.ok(viewer.includes('示すのは4つの用途だけ'), 'caption names the omission of the other usages');
-console.log('PASS: EXP-051 usage ridge (gate table pinned from the baked module: four usages, raw vs drawn maxima, the dark station cell; beat clock pure: flip shape per beat, extrusion exactly 0 at every switch, wrap; field identical to EXP-039 cell-for-cell; published only for exp051)');
+console.log('PASS: EXP-051 usage ridge (gate table pinned from the baked module: four usages, raw vs drawn maxima, the dark station cell; beat clock pure: flip shape per beat, extrusion exactly 0 at every switch, wrap; field identical to EXP-039 cell-for-cell; published only for exp051; shots aligned to beats: camera parked on the active usage framing whenever extrude > 0)');
