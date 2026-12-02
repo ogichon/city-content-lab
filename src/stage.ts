@@ -416,6 +416,45 @@ export function ridgeExtrudeAt(elapsedSec: number, totalSec: number, riseAtSec: 
   return { extrude: 0, phase: "flat" };
 }
 
+// EXP-051: the usage-ridge clock. The loop is usageCount beats
+// of beatSec; each beat shows ONE usage of the ridge and runs
+// the flip clock's shape inside itself: the flat map (extrude
+// 0, tiles already shaded by THIS beat's usage values) for
+// flatSec, a smoothstep rise over riseSec, a hold, and a
+// smoothstep sink over the beat's final sinkSec back to the
+// flat map. The usage index switches exactly at the beat
+// boundary, where the extrusion is 0 on both sides — so the
+// incoming usage's flat map is what the sink lands on, no
+// height of one usage ever blends into another's (a height
+// crossfade, the volumeClassAt/looks form, would draw volumes
+// no usage measured), and the seam at the wrap is exact for
+// the same reason. index is the beat's usage (0-based, the
+// USAGE_RIDGE_ORDER of src/usageCells.ts), beatElapsed the
+// seconds since the beat began, phase names the segment for
+// the caption. Pure, shared between viewer.ts (via
+// stageFrame) and the tests.
+export function usageRidgeAt(elapsedSec: number, cfg: { usageCount: number; beatSec: number; flatSec: number; riseSec: number; sinkSec: number }): { index: number; beatElapsed: number; extrude: number; phase: "flat" | "rise" | "hold" | "fall" } {
+  const total = cfg.usageCount * cfg.beatSec;
+  const t = ((elapsedSec % total) + total) % total;
+  // 1e-9 epsilon on the beat quotient, the calendarDayAt
+  // discipline: a beat must not start one tick late at its
+  // exact nominal second.
+  const index = Math.min(cfg.usageCount - 1, Math.floor(t / cfg.beatSec + 1e-9));
+  const beatElapsed = Math.max(0, t - index * cfg.beatSec);
+  // Segment boundaries belong to the NEW segment (the same
+  // discipline): each in-segment test carries the 1e-9 epsilon,
+  // because decimal segment sums like 1.5 + 1.2 land a hair off
+  // the nominal second in binary floating point and the modulo
+  // round-trip costs another hair — without it the hold would
+  // start one tick late at its exact nominal second. The
+  // extrusion is continuous across every boundary (smoothstep
+  // endpoints 0 and 1), so the shift is invisible.
+  if (beatElapsed + 1e-9 < cfg.flatSec) return { index, beatElapsed, extrude: 0, phase: "flat" };
+  if (beatElapsed + 1e-9 < cfg.flatSec + cfg.riseSec) return { index, beatElapsed, extrude: smoothstep((beatElapsed - cfg.flatSec) / cfg.riseSec), phase: "rise" };
+  if (beatElapsed + 1e-9 < cfg.beatSec - cfg.sinkSec) return { index, beatElapsed, extrude: 1, phase: "hold" };
+  return { index, beatElapsed, extrude: 1 - smoothstep((beatElapsed - (cfg.beatSec - cfg.sinkSec)) / cfg.sinkSec), phase: "fall" };
+}
+
 // EXP-050: one cell's storeys-sum class. The thresholds are the
 // recipe's baked percentile landmarks of the measured field
 // (EXP-050.md: the [50 / 80 / 95 / 99] percentile values of the
@@ -908,6 +947,29 @@ export function stageFrame(recipe: Recipe, elapsedSec: number) {
         storeysMapFlashClass = sm.flashClass;
         storeysMapPhase = sm.phase;
       }
+      // EXP-051: the usage-ridge clock. usageRidgeAt (above) is
+      // the single pure clock: usageRidgeIndex is the beat's
+      // usage, usageRidgeExtrude the beat's global extrusion
+      // factor (the same flip shape as ridgeExtrudeAt, per
+      // beat), usageRidgeBeatElapsed the seconds since the beat
+      // began and usageRidgePhase names the segment for the
+      // caption. The usage ENTRY itself (name, counts) is
+      // looked up by the viewer in the baked aggregation
+      // (src/usageCells.ts) — stage.ts stays table-free, the
+      // usagePhaseAt pattern. Recipes without
+      // performance.usageRidge get undefined and the viewer
+      // never touches the usage-ridge state.
+      let usageRidgeIndex: number | undefined;
+      let usageRidgeBeatElapsed: number | undefined;
+      let usageRidgeExtrude: number | undefined;
+      let usageRidgePhase: string | undefined;
+      if (performance.usageRidge) {
+        const ur = usageRidgeAt(elapsed, performance.usageRidge);
+        usageRidgeIndex = ur.index;
+        usageRidgeBeatElapsed = ur.beatElapsed;
+        usageRidgeExtrude = ur.extrude;
+        usageRidgePhase = ur.phase;
+      }
       // EXP-040: the calendar. calendarDayAt (above) is the single
       // pure clock: calendarIndex is the current day's position in
       // the baked month (src/lightingCalendar.ts) and
@@ -945,7 +1007,7 @@ export function stageFrame(recipe: Recipe, elapsedSec: number) {
       // extra orbit (+1.2 deg/s) and distance breathing compounded with the
       // shot interpolation and pushed the camera into the lifted slab field,
       // so they are no longer applied during performances.
-      return { camera, shotIndex: i, progress: performance.progressCurve === "tide" ? 0.5 - 0.5 * Math.cos(2 * Math.PI * (elapsed / total)) : elapsed / total, waterLevel: performance.water ? waterLevelAt(performance.water, elapsed / total) : 0, sunDate, bandHeight, frontRadius, frontPlace, frontCenters, frontIntersections, auditStep, auditGoneThrough, auditLabel, lookIndex, lookBlend, lookLabel, lookLine, dropElapsed, dropCycle, corridorPhase, corridorProgress, recordElapsed, recordCycle, floorsElapsed, floorsCycle, floorsAxis, radiusCenter, radiusElapsed, usageIndex, usageElapsed, usageCategory, ruCenter, ruElapsed, ruIndex, ruPhaseElapsed, ruCategory, skylineIndex, skylineElapsed, skylineThreshold, volumeCycle, volumeWeight, volumeLabel, volumeClassCycle, volumeClassElapsed, volumeClassLabel, ridgeExtrude, ridgePhase, storeysExtrude, storeysPhase, storeysMapStep, storeysMapStepElapsed, storeysMapMinClass, storeysMapFlashClass, storeysMapPhase, calendarIndex, calendarElapsed, tochoIndex, tochoElapsed, playing: !finished };
+      return { camera, shotIndex: i, progress: performance.progressCurve === "tide" ? 0.5 - 0.5 * Math.cos(2 * Math.PI * (elapsed / total)) : elapsed / total, waterLevel: performance.water ? waterLevelAt(performance.water, elapsed / total) : 0, sunDate, bandHeight, frontRadius, frontPlace, frontCenters, frontIntersections, auditStep, auditGoneThrough, auditLabel, lookIndex, lookBlend, lookLabel, lookLine, dropElapsed, dropCycle, corridorPhase, corridorProgress, recordElapsed, recordCycle, floorsElapsed, floorsCycle, floorsAxis, radiusCenter, radiusElapsed, usageIndex, usageElapsed, usageCategory, ruCenter, ruElapsed, ruIndex, ruPhaseElapsed, ruCategory, skylineIndex, skylineElapsed, skylineThreshold, volumeCycle, volumeWeight, volumeLabel, volumeClassCycle, volumeClassElapsed, volumeClassLabel, ridgeExtrude, ridgePhase, storeysExtrude, storeysPhase, storeysMapStep, storeysMapStepElapsed, storeysMapMinClass, storeysMapFlashClass, storeysMapPhase, usageRidgeIndex, usageRidgeBeatElapsed, usageRidgeExtrude, usageRidgePhase, calendarIndex, calendarElapsed, tochoIndex, tochoElapsed, playing: !finished };
     }
     remaining -= shot.durationSec;
     from = to;

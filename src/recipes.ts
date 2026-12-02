@@ -415,6 +415,24 @@ export interface Recipe {
     // in every phase. Existing recipes never set this, so their
     // behaviour is unchanged.
     storeysMap?: { classCount: number; thresholds: number[]; shades: number[]; startSec: number; stepSec: number; flashSec: number };
+    // EXP-051 opt-in (viewer.ts / stage.ts / usageRidgeMesh.ts).
+    // usageRidge is the usage ridge: EXP-039's prism field with
+    // each cell's volume split by usage category (src/
+    // usageCells.ts, scripts/aggregate_usage_cells.py — the same
+    // 1,173 H3 resolution-10 cells, the same drawn outlines, the
+    // same TOTAL-coverage dark rule). The buildings themselves
+    // are NOT drawn (the viewer adds no 3D Tiles layers), the
+    // ground is the void (with voidGround). The 24 s loop is
+    // usageCount beats of beatSec: each beat shows ONE usage —
+    // the flat map shaded by that usage's own values for
+    // flatSec, the prisms rising over riseSec to heights decided
+    // by that usage's volume alone, a hold, then sinking over
+    // sinkSec back to the flat map, where the next usage's
+    // values are already inked (stage.ts's usageRidgeAt). The
+    // usage switch happens exactly at extrusion 0, so no height
+    // of one usage ever blends into another's. Existing recipes
+    // never set this, so their behaviour is unchanged.
+    usageRidge?: { usageCount: number; beatSec: number; flatSec: number; riseSec: number; sinkSec: number };
     // EXP-040 opt-in (viewer.ts / stage.ts). calendar is the real-
     // calendar clock: the loop plays ONE real month of Tokyo
     // Skytree's lighting calendar — the baked day table in
@@ -1229,6 +1247,39 @@ export const RECIPES: Recipe[] = [
   // IS the wide shot so the loop seam is static. Design,
   // measurement and CHECK criteria: EXP-050.md.
   { id: "exp050-storeys-map", experiment: "EXP-050", title: "階の地図 / 色は階数の合計のクラスだけが決める", place: "tokyo", time: "night", mode: "standard", cameraOverride: { lng: 139.7671, lat: 35.6812, distance: 7600, heading: 315, pitch: -45 }, performance: { loop: true, clouds: "off", voidGround: true, storeysMap: { classCount: 5, thresholds: [119, 228, 319, 363], shades: [0.282, 0.435, 0.598, 0.773, 0.959], startSec: 2, stepSec: 3.6, flashSec: 0.45 }, shots: [{ camera: { lng: 139.7671, lat: 35.6812, distance: 7600, heading: 315, pitch: -45 }, durationSec: 8, ease: "inout" }, { camera: { lng: 139.7757, lat: 35.68504, distance: 1800, heading: 315, pitch: -50 }, durationSec: 8, ease: "out" }, { camera: { lng: 139.7671, lat: 35.6812, distance: 7600, heading: 315, pitch: -45 }, durationSec: 8, ease: "out" }] }, seed: 42, codeVersion: CODE_VERSION },
+  // EXP-051 『用途の稜線』: EXP-036 x EXP-039 — the hexagonal
+  // ridge morphs through usages. Same ground, different cities:
+  // each 6 s beat, every cell's prism height is that cell's
+  // total real volume OF ONE USAGE ONLY (業務施設 -> 共同住宅
+  // -> 商業施設 -> 運輸倉庫施設； src/usageCells.ts, the same
+  // 1,173 cells and the same TOTAL-coverage dark rule as
+  // EXP-039). Beat form is the flip clock's shape per beat:
+  // flat map shaded by the incoming usage's values (1.5 s) ->
+  // rise (1.2 s) -> hold (2.5 s) -> sink (0.8 s); the usage
+  // index switches exactly when the extrusion returns to 0,
+  // so transitions are residue-free by construction (no
+  // height crossfade — EXP-030's looks precedent is for
+  // materials, and a blended height would be a volume no
+  // usage ever measured). Drawn peaks: offices 219.6 m at
+  // Otemachi, apartments 108.1 m at Kachidoki, commercial
+  // 190.1 m at Yurakucho, transport 48.2 m on the Tokyo
+  // Station block (the usage's raw 84.8 m peak cell is
+  // coverage-dark — EXP-051.md). Framing: the wide shot is
+  // EXP-039's adjusted wide VERBATIM and holds all four drawn
+  // peaks (calibrated pinhole, vertical FOV 45 / aspect 1.6:
+  // office top +0.10/+0.14, apartment top -0.40/-0.60,
+  // commercial top -0.23/+0.02, transport top -0.00/+0.00);
+  // the medium is centred on the measured midpoint of the
+  // two tallest peaks (Otemachi <-> Yurakucho, 139.76330 /
+  // 35.68020) at 2,400 m / 315 / -48 and holds three of the
+  // four (office top +0.52/+0.34, commercial top -0.60/-0.07,
+  // transport top +0.22/-0.13 — every margin <= 0.60, the
+  // EXP-049 lesson); the Kachidoki apartment peak reads in
+  // the wide only. Grammar is wide -> medium -> wide, and
+  // cameraOverride IS the wide shot so the loop seam is
+  // static. Design, gate measurement and CHECK criteria:
+  // EXP-051.md.
+  { id: "exp051-usage-ridge", experiment: "EXP-051", title: "用途の稜線 / 高さは用途ごとの体積だけが決める", place: "tokyo", time: "night", mode: "standard", cameraOverride: { lng: 139.7671, lat: 35.6812, distance: 7600, heading: 315, pitch: -45 }, performance: { loop: true, clouds: "off", voidGround: true, usageRidge: { usageCount: 4, beatSec: 6, flatSec: 1.5, riseSec: 1.2, sinkSec: 0.8 }, shots: [{ camera: { lng: 139.7671, lat: 35.6812, distance: 7600, heading: 315, pitch: -45 }, durationSec: 8, ease: "inout" }, { camera: { lng: 139.7633, lat: 35.6802, distance: 2400, heading: 315, pitch: -48 }, durationSec: 8, ease: "out" }, { camera: { lng: 139.7671, lat: 35.6812, distance: 7600, heading: 315, pitch: -45 }, durationSec: 8, ease: "out" }] }, seed: 42, codeVersion: CODE_VERSION },
 ];
 
 export function effectiveCamera(recipe: Recipe): PlaceDef["camera"] {

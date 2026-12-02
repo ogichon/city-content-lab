@@ -68,7 +68,7 @@ const stageCode = stripTypeScriptTypes(read('src/stage.ts')).replace(/^import .*
 const recipeCode = stripTypeScriptTypes(recipes).replaceAll('export ', '');
 const timeline = vm.runInNewContext(recipeCode + '\n' + stageCode + '\n({stageFrame, RECIPES, PLACES, frontDistanceAt, frontIntersectionPoints});');
 const performances = timeline.RECIPES.filter(r => r.performance);
-assert.equal(performances.length, 40);
+assert.equal(performances.length, 41);
 for (const recipe of performances.filter(r => r.performance.progressCurve !== 'tide' && !r.performance.water)) {
   assert.equal(recipe.performance.shots.length, 3);
   const total = recipe.performance.shots.reduce((n, shot) => {
@@ -751,14 +751,15 @@ assert.equal(exp037.performance.voidGround, true, 'exp037 opts into the void gro
 // legitimately shares the voidGround opt-in (its prisms stand in
 // the same void — EXP-039.md), EXP-044's storeys terrain
 // shares it too (the same void, the mechanism's second quantity
-// — EXP-044.md), and EXP-050's storeys map shares it as well
+// — EXP-044.md), EXP-050's storeys map shares it as well
 // (the same void, the same quantity's flat channel —
-// EXP-050.md), so the pin now names exactly the four void
-// recipes. skyline remains exp037's alone, and no other
-// recipe's ground or behaviour can change (the regression pin
-// for the spike).
+// EXP-050.md), and EXP-051's usage ridge shares it again (the
+// same void, the volume field split by usage — EXP-051.md), so
+// the pin now names exactly the five void recipes. skyline
+// remains exp037's alone, and no other recipe's ground or
+// behaviour can change (the regression pin for the spike).
 for (const r of tl037.RECIPES) {
-  if (r.id === 'exp037-skyline' || r.id === 'exp039-volume-ridge' || r.id === 'exp044-storeys-terrain' || r.id === 'exp050-storeys-map') continue;
+  if (r.id === 'exp037-skyline' || r.id === 'exp039-volume-ridge' || r.id === 'exp044-storeys-terrain' || r.id === 'exp050-storeys-map' || r.id === 'exp051-usage-ridge') continue;
   assert.equal(r.performance?.voidGround, undefined, `${r.id} must not set voidGround`);
   assert.equal(r.performance?.skyline, undefined, `${r.id} must not set skyline`);
 }
@@ -2288,3 +2289,181 @@ assert.ok(viewer.includes('thresholds[0]'), 'the below-threshold bound is compos
 assert.ok(mapMeshSrc.includes('c = dark * 0.4;'), 'session 2: unrevealed standing cells render below the dark mass');
 assert.ok(mapMeshSrc.includes('if (vInfo.z > 0.5)'), 'coverage-dark keeps its own first branch — its colour is phase-invariant');
 console.log('PASS: EXP-050 storeys map (class design recomputed from the aggregation: percentile thresholds, counts, cumulative rows; inversion anchor pinned — volume peak in the bottom class; assembly clock pure: descending accumulation, entry flash, bottom class narrated through its own entry step before hold, hard reset; published only for exp050; base-desc hooks default to EXP-039/044 behaviour)');
+
+// EXP-051 contract: the usage ridge is opt-in
+// (performance.usageRidge), its beat clock is stage.ts's pure
+// usageRidgeAt published as usageRidgeIndex /
+// usageRidgeBeatElapsed / usageRidgeExtrude / usageRidgePhase
+// ONLY for this recipe, its mesh is EXP-039's VolumeRidgeDesc
+// subclassed (src/usageRidgeMesh.ts: the EXP-050 hooks plus
+// per-usage aHeights / aNorms attributes appended block by
+// block over the base builder's deterministic vertex order),
+// and its data is the usage-split aggregation
+// (src/usageCells.ts) of the SAME field as EXP-039 — pinned
+// cell-for-cell against src/volumeCells.ts, with the gate
+// table of EXP-051.md pinned from the baked module: the four
+// shown usages' raw maxima (219.6 / 108.1 / 190.1 / 84.8 m,
+// recomputed here as vu / drawn-hexagon area over ALL cells)
+// and the drawn (standing-only) maxima (219.6 / 108.1 / 190.1 /
+// 48.2 m). The transport gap IS the honesty anchor: the raw
+// 84.8 m peak cell (centred on Tokyo Station) is coverage-dark
+// (total coverage 0.333), so it never rises in any phase.
+const tl051 = vm.runInNewContext(recipeCode + '\n' + stageCode + '\n({stageFrame, usageRidgeAt, RECIPES});');
+const exp051 = performances.find(r => r.id === 'exp051-usage-ridge');
+assert.ok(exp051, 'exp051-usage-ridge performance exists');
+assert.deepEqual(JSON.parse(JSON.stringify(exp051.performance.usageRidge)), { usageCount: 4, beatSec: 6, flatSec: 1.5, riseSec: 1.2, sinkSec: 0.8 }, 'usage ridge config = EXP-051.md design');
+assert.equal(exp051.performance.voidGround, true, 'exp051 stands in the void');
+assert.equal(exp051.performance.volumeRidge, undefined, 'exp051 is not the volume ridge');
+assert.equal(exp051.performance.storeysRidge, undefined, 'exp051 is not the storeys terrain');
+assert.equal(exp051.performance.storeysMap, undefined, 'exp051 is not the storeys map');
+for (const r of tl051.RECIPES) {
+  if (r.id === 'exp051-usage-ridge') continue;
+  assert.equal(r.performance?.usageRidge, undefined, `${r.id} must not set usageRidge`);
+}
+// Framing: the wide shot is EXP-039's adjusted wide verbatim;
+// the medium is centred on the measured midpoint of the two
+// tallest peaks (Otemachi <-> Yurakucho) — EXP-051.md.
+assert.deepEqual(JSON.parse(JSON.stringify(exp051.cameraOverride)), JSON.parse(JSON.stringify(exp039.cameraOverride)), 'cameraOverride = EXP-039 wide verbatim');
+assert.deepEqual(JSON.parse(JSON.stringify(exp051.performance.shots[0].camera)), JSON.parse(JSON.stringify(exp039.performance.shots[0].camera)), 'wide shot verbatim from EXP-039');
+assert.deepEqual(JSON.parse(JSON.stringify(exp051.performance.shots[2].camera)), JSON.parse(JSON.stringify(exp039.performance.shots[2].camera)), 'return shot verbatim from EXP-039');
+assert.deepEqual(JSON.parse(JSON.stringify(exp051.performance.shots[1].camera)), { lng: 139.7633, lat: 35.6802, distance: 2400, heading: 315, pitch: -48 }, 'medium targets the Otemachi-Yurakucho midpoint');
+// The beat clock, as a pure function: 4 beats of 6 s tile the
+// 24 s loop exactly; inside a beat the flip shape runs (flat
+// 1.5 s, rise 1.2 s smoothstepped, hold, sink 0.8 s), the
+// extrusion is EXACTLY 0 at every beat boundary (the usage
+// switch is residue-free by construction), and the wrap
+// returns to usage 0 flat.
+const cfg051 = exp051.performance.usageRidge;
+assert.equal(cfg051.usageCount * cfg051.beatSec, 24, 'the beats tile the 24 s loop');
+const beatIs = (t, index, extrude, phase) => { const b = tl051.usageRidgeAt(t, cfg051); assert.equal(b.index, index, `beat(${t}).index`); assert.equal(b.extrude, extrude, `beat(${t}).extrude`); assert.equal(b.phase, phase, `beat(${t}).phase`); };
+for (let u = 0; u < 4; u++) {
+  const s = u * 6;
+  beatIs(s, u, 0, 'flat');
+  beatIs(s + 1.49, u, 0, 'flat');
+  beatIs(s + 1.5, u, 0, 'rise');
+  assert.ok(Math.abs(tl051.usageRidgeAt(s + 2.1, cfg051).extrude - 0.5) < 1e-9, `beat ${u} rise midpoint is 0.5 (smoothstep)`);
+  beatIs(s + 2.7, u, 1, 'hold');
+  beatIs(s + 5.19, u, 1, 'hold');
+  beatIs(s + 5.2, u, 1, 'fall');
+  assert.ok(Math.abs(tl051.usageRidgeAt(s + 5.6, cfg051).extrude - 0.5) < 1e-9, `beat ${u} sink midpoint is 0.5 (smoothstep)`);
+  if (u < 3) beatIs(s + 6, u + 1, 0, 'flat');
+}
+beatIs(24, 0, 0, 'flat');
+assert.ok(Math.abs(tl051.usageRidgeAt(3.3, cfg051).beatElapsed - 3.3) < 1e-9, 'beatElapsed counts inside the beat');
+assert.ok(Math.abs(tl051.usageRidgeAt(23.9, cfg051).beatElapsed - 5.9) < 1e-9, 'beatElapsed in the last beat');
+// stageFrame publishes the beat state only for exp051; exp051
+// publishes no other ridge family's state; controls publish
+// no usage-ridge state.
+assert.equal(tl051.stageFrame(exp051, 0.1).usageRidgeIndex, 0);
+assert.equal(tl051.stageFrame(exp051, 6.1).usageRidgeIndex, 1);
+assert.equal(tl051.stageFrame(exp051, 12.1).usageRidgeIndex, 2);
+assert.equal(tl051.stageFrame(exp051, 18.1).usageRidgeIndex, 3);
+assert.equal(tl051.stageFrame(exp051, 24.1).usageRidgeIndex, 0, 'the loop wraps to the first usage');
+assert.equal(tl051.stageFrame(exp051, 3).usageRidgePhase, 'hold');
+assert.equal(tl051.stageFrame(exp051, 3).usageRidgeExtrude, 1);
+assert.equal(tl051.stageFrame(exp051, 12).ridgeExtrude, undefined, 'exp051 does not publish EXP-039 state');
+assert.equal(tl051.stageFrame(exp051, 12).storeysExtrude, undefined, 'exp051 does not publish EXP-044 state');
+assert.equal(tl051.stageFrame(exp051, 12).storeysMapStep, undefined, 'exp051 does not publish EXP-050 state');
+assert.equal(tl051.stageFrame(exp039, 5).usageRidgeIndex, undefined, 'exp039 exposes no usage-ridge state');
+assert.equal(tl051.stageFrame(exp050, 5).usageRidgeIndex, undefined, 'exp050 exposes no usage-ridge state');
+assert.equal(tl051.stageFrame(exp031r, 5).usageRidgeExtrude, undefined, 'control recipe exposes no usage-ridge state');
+// The aggregation module: field identity with EXP-039
+// cell-for-cell (same centres, outlines, dark flags, totals),
+// the gate table pinned, dark cells carrying no usage height,
+// and each usage's drawn peak where the gate measured it.
+const ucellsCode = stripTypeScriptTypes(read('src/usageCells.ts')).replaceAll('export ', '');
+const ucellsMod = vm.runInNewContext(ucellsCode + '\n({USAGE_CELLS, USAGE_RIDGE_META, USAGE_RIDGE_ORDER});');
+const meta051 = ucellsMod.USAGE_RIDGE_META;
+assert.deepEqual([...ucellsMod.USAGE_RIDGE_ORDER], ['業務施設', '共同住宅', '商業施設', '運輸倉庫施設'], 'usage order = the beat order');
+assert.equal(meta051.aggregatedBuildings, 27445, 'caption count: buildings aggregated');
+assert.equal(meta051.excludedNoVolume, 3188, 'caption count: buildings with no volume record');
+assert.equal(meta051.cellsTotal, 1173);
+assert.equal(meta051.cellsStanding, 1023);
+assert.equal(meta051.cellsFlatDark, 150);
+assert.equal(ucellsMod.USAGE_CELLS.length, cellsMod.VOLUME_CELLS.length, 'the same cell count as EXP-039');
+for (let i = 0; i < ucellsMod.USAGE_CELLS.length; i++) {
+  const u = ucellsMod.USAGE_CELLS[i];
+  const v = cellsMod.VOLUME_CELLS[i];
+  assert.ok(u.c[0] === v.c[0] && u.c[1] === v.c[1], `cell ${i}: same centre as EXP-039`);
+  assert.equal(u.ring.length, v.ring.length, `cell ${i}: same outline`);
+  assert.equal(u.dark, v.dark, `cell ${i}: same dark flag`);
+  assert.equal(u.h, v.h, `cell ${i}: same total height`);
+  assert.equal(u.v, v.v, `cell ${i}: same total volume`);
+  assert.equal(u.n, v.n, `cell ${i}: same building count`);
+  if (u.dark === 1) assert.deepEqual([...u.hu], [0, 0, 0, 0], `cell ${i}: a dark cell carries no usage height`);
+  for (let k = 0; k < 4; k++) {
+    if (u.vu[k] === 0) { assert.equal(u.vnu[k], 0, `cell ${i} usage ${k}: no volume, no norm`); assert.equal(u.hu[k], 0, `cell ${i} usage ${k}: no volume, no height`); }
+  }
+}
+const areaOf051 = (cell) => { let a = 0; const r = cell.ring; for (let i = 0; i < r.length; i++) { const [x1, z1] = r[i]; const [x2, z2] = r[(i + 1) % r.length]; a += x1 * z2 - x2 * z1; } return Math.abs(a / 2); };
+const gate051 = [
+  { volumeBuildings: 9614, totalVolumeM3: 147684753, nonzeroCells: 872, drawnMax: 219.6, rawMax: 219.6, relief: 28.5, peak: [139.76774, 35.68712], district: '東京都千代田区大手町二丁目' },
+  { volumeBuildings: 3119, totalVolumeM3: 33777158, nonzeroCells: 626, drawnMax: 108.1, rawMax: 108.1, relief: 42.6, peak: [139.77196, 35.65696], district: '東京都中央区勝どき五丁目' },
+  { volumeBuildings: 1619, totalVolumeM3: 17297646, nonzeroCells: 394, drawnMax: 190.1, rawMax: 190.1, relief: 683.1, peak: [139.75885, 35.67327], district: '東京都千代田区有楽町一丁目' },
+  { volumeBuildings: 327, totalVolumeM3: 4010458, nonzeroCells: 203, drawnMax: 48.2, rawMax: 84.8, relief: 487.8, peak: [139.76737, 35.68096], district: '東京都千代田区丸の内一丁目' },
+];
+for (let k = 0; k < 4; k++) {
+  const m = meta051.usages[k];
+  const g = gate051[k];
+  assert.equal(m.usage, ucellsMod.USAGE_RIDGE_ORDER[k], `usage ${k}: META order matches the beat order`);
+  assert.equal(m.volumeBuildings, g.volumeBuildings, `usage ${k}: buildings with a volume`);
+  assert.equal(m.totalVolumeM3, g.totalVolumeM3, `usage ${k}: total volume`);
+  assert.equal(m.nonzeroCells, g.nonzeroCells, `usage ${k}: standing nonzero cells`);
+  assert.equal(m.maxHeightM, g.drawnMax, `usage ${k}: drawn peak height`);
+  assert.equal(m.reliefRatio, g.relief, `usage ${k}: drawn relief`);
+  assert.deepEqual([m.peakCell.lng, m.peakCell.lat], g.peak, `usage ${k}: drawn peak location`);
+  assert.equal(m.peakCell.district, g.district, `usage ${k}: drawn peak district`);
+  // Per-usage volume sums over the baked cells reproduce the
+  // META total (to module rounding), and the raw field maximum
+  // — dark cells included — reproduces the gate's maximum.
+  let sum = 0;
+  let rawMax = 0;
+  let drawnMax = 0;
+  for (const c of ucellsMod.USAGE_CELLS) {
+    sum += c.vu[k];
+    if (c.vu[k] > 0) rawMax = Math.max(rawMax, c.vu[k] / areaOf051(c));
+    drawnMax = Math.max(drawnMax, c.hu[k]);
+  }
+  assert.ok(Math.abs(sum - g.totalVolumeM3) < 600, `usage ${k}: cell volumes sum to the META total`);
+  assert.ok(Math.abs(rawMax - g.rawMax) < 0.5, `usage ${k}: raw maximum reproduces the gate (${rawMax.toFixed(1)} vs ${g.rawMax})`);
+  assert.equal(drawnMax, g.drawnMax, `usage ${k}: drawn maximum is the META peak`);
+  // The peak cell's prism volume reproduces its usage volume
+  // (hexagon base area, to module rounding).
+  const peakCell = ucellsMod.USAGE_CELLS.reduce((a, b) => (b.hu[k] > a.hu[k] ? b : a));
+  assert.ok(Math.abs(areaOf051(peakCell) * peakCell.hu[k] - peakCell.vu[k]) / peakCell.vu[k] < 0.01, `usage ${k}: prism volume == usage volume at the peak`);
+  // The usage's own norm tops out at its peak cell.
+  assert.equal(Math.max(...ucellsMod.USAGE_CELLS.map(c => c.vnu[k])), 1, `usage ${k}: norm maximum is 1`);
+  assert.equal(peakCell.vnu[k], 1, `usage ${k}: the peak cell carries the norm maximum`);
+}
+// The office peak IS EXP-039's total peak (the Otemachi cell's
+// volume is all offices), and the transport honesty anchor:
+// the cell with the most transport volume in the whole field
+// is coverage-dark, carries no height, and never rises.
+const ote051 = ucellsMod.USAGE_CELLS.find(c => c.c[0] === tallest039.c[0] && c.c[1] === tallest039.c[1]);
+assert.ok(ote051, 'the Otemachi cell exists in the usage field');
+assert.equal(ote051.hu[0], 219.6, 'Otemachi: the office ridge peaks where the volume ridge does');
+assert.equal(ote051.vu[0], 2560042, 'Otemachi: the cell volume is all offices');
+const sta051 = ucellsMod.USAGE_CELLS.reduce((a, b) => (b.vu[3] > a.vu[3] ? b : a));
+assert.equal(sta051.vu[3], 988797, 'the station cell holds the most transport volume in the field');
+assert.equal(sta051.dark, 1, 'the station cell is coverage-dark (total coverage 0.333)');
+assert.deepEqual([...sta051.hu], [0, 0, 0, 0], 'the station cell never rises — the record cannot support it');
+// Desc + viewer wiring: the subclass, its per-usage
+// attributes and drivers, the opt-in registration, no
+// tilesets, the honest caption.
+const usageMeshSrc = read('src/usageRidgeMesh.ts');
+assert.ok(usageMeshSrc.includes('extends VolumeRidgeDesc'), 'usage desc parameterises the proven ridge desc');
+assert.ok(usageMeshSrc.includes('USAGE_CELLS'), 'usage desc draws the usage cells');
+assert.ok(usageMeshSrc.includes('attribute vec4 aHeights;'), 'per-usage heights are a geometry attribute');
+assert.ok(usageMeshSrc.includes('attribute vec4 aNorms;'), 'per-usage norms are a geometry attribute');
+assert.ok(usageMeshSrc.includes('uniform float uUsage;'), 'the active usage is a shader uniform');
+assert.ok(usageMeshSrc.includes('setUsage(i: number)'), 'the desc exposes the usage driver');
+assert.ok(usageMeshSrc.includes('setAttribute("aHeights"'), 'createMesh appends the heights after the base build');
+assert.ok(usageMeshSrc.includes('v !== count'), 'the appended vertex count is asserted against the built geometry');
+assert.ok(viewer.includes('recipe.performance?.usageRidge ? [] : recipe.performance?.storeysMap ? []'), 'viewer draws no buildings for the usage ridge');
+assert.ok(viewer.includes('registerMesh("usageRidge", UsageRidgeDesc as any)'), 'viewer registers the usage desc');
+assert.ok(viewer.includes('usageRidgeMesh.ref.setUsage(frame.usageRidgeIndex)'), 'tick drives the usage index from the published state');
+assert.ok(viewer.includes('usageRidgeMesh.ref.setExtrude(frame.usageRidgeExtrude)'), 'tick drives the beat extrusion from the published state');
+assert.ok(viewer.includes('USAGE_RIDGE_META.aggregatedBuildings'), 'caption publishes the aggregated count');
+assert.ok(viewer.includes('稜線 — ${usage051.usage}の街'), 'caption names the active usage city on the hold');
+assert.ok(viewer.includes('示すのは4つの用途だけ'), 'caption names the omission of the other usages');
+console.log('PASS: EXP-051 usage ridge (gate table pinned from the baked module: four usages, raw vs drawn maxima, the dark station cell; beat clock pure: flip shape per beat, extrusion exactly 0 at every switch, wrap; field identical to EXP-039 cell-for-cell; published only for exp051)');
