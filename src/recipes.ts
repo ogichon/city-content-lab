@@ -440,19 +440,36 @@ export interface Recipe {
     // unchanged), the buildings NOT drawn, the ground the void
     // (with voidGround) — but there is no flip clock. A prism
     // stands only while its cell's centre lies within radiusM
-    // of the stage camera's own ground point (the EXP-035
-    // definition: stage.ts's cameraGroundPoint of the
-    // interpolated camera, published as rrCenter), the gate
-    // easing across bandM on either side of the radius
-    // (stage.ts's radiusGateFactor — the vertex shader
+    // of a travelling ground point (the EXP-035 definition:
+    // stage.ts's cameraGroundPoint, published as rrCenter),
+    // the gate easing across bandM on either side of the
+    // radius (stage.ts's radiusGateFactor — the vertex shader
     // evaluates the same law per cell, from the cell-centre
-    // attribute). The ridge's life is the gate's: the camera
-    // travels and the disc of standing prisms travels with it
-    // — over the Imperial Palace void the disc empties and the
-    // ridge collapses, over Marunouchi the Otemachi peak
-    // rises. Existing recipes never set this, so their
+    // attribute). Session 1 took the centre from the stage
+    // camera itself; session 2 decouples it (EXP-052.md):
+    // gateRoute, when present, is an independent shot path
+    // (start + shots, stage.ts's gateCameraAt) whose camera's
+    // ground point the centre follows — the route travels as
+    // a virtual viewpoint while the visible camera parks on
+    // EXP-039's wide, because a route-following camera slides
+    // the flat field out of frame and no widened route camera
+    // can contain the field (the ground below an interior
+    // camera projects outside the frame at any distance).
+    // Without gateRoute the centre is the stage camera's own
+    // ground point, session 1's coupling. The ridge's life is
+    // the gate's: the disc of standing prisms travels the
+    // route — over the Imperial Palace void the disc empties
+    // and the ridge collapses, over Marunouchi the Otemachi
+    // peak rises. Existing recipes never set this, so their
     // behaviour is unchanged.
-    radiusRidge?: { radiusM: number; bandM: number };
+    radiusRidge?: {
+      radiusM: number;
+      bandM: number;
+      gateRoute?: {
+        start: Partial<PlaceDef["camera"]> & { lng?: number; lat?: number };
+        shots: Array<{ camera: Partial<PlaceDef["camera"]> & { lng?: number; lat?: number }; durationSec: number; ease?: "linear" | "inout" | "out" }>;
+      };
+    };
     // EXP-040 opt-in (viewer.ts / stage.ts). calendar is the real-
     // calendar clock: the loop plays ONE real month of Tokyo
     // Skytree's lighting calendar — the baked day table in
@@ -1300,23 +1317,35 @@ export const RECIPES: Recipe[] = [
   // static. Design, gate measurement and CHECK criteria:
   // EXP-051.md.
   { id: "exp051-usage-ridge", experiment: "EXP-051", title: "用途の稜線 / 高さは用途ごとの体積だけが決める", place: "tokyo", time: "night", mode: "standard", cameraOverride: { lng: 139.76742, lat: 35.68416, distance: 1700, heading: 315, pitch: -48 }, performance: { loop: true, clouds: "off", voidGround: true, usageRidge: { usageCount: 4, beatSec: 6, flatSec: 1.5, riseSec: 1.2, sinkSec: 0.8 }, shots: [{ camera: { lng: 139.76742, lat: 35.68416, distance: 1700, heading: 315, pitch: -48 }, durationSec: 1.5, ease: "inout" }, { camera: { lng: 139.76742, lat: 35.68416, distance: 1700, heading: 315, pitch: -48 }, durationSec: 4.5, ease: "out" }, { camera: { lng: 139.7708, lat: 35.6586, distance: 1200, heading: 315, pitch: -48 }, durationSec: 1.5, ease: "inout" }, { camera: { lng: 139.7708, lat: 35.6586, distance: 1200, heading: 315, pitch: -48 }, durationSec: 4.5, ease: "out" }, { camera: { lng: 139.7605, lat: 35.6748, distance: 1700, heading: 315, pitch: -48 }, durationSec: 1.5, ease: "inout" }, { camera: { lng: 139.7605, lat: 35.6748, distance: 1700, heading: 315, pitch: -48 }, durationSec: 4.5, ease: "out" }, { camera: { lng: 139.7681, lat: 35.68194, distance: 800, heading: 315, pitch: -48 }, durationSec: 1.5, ease: "inout" }, { camera: { lng: 139.7681, lat: 35.68194, distance: 800, heading: 315, pitch: -48 }, durationSec: 4.5, ease: "out" }] }, seed: 42, codeVersion: CODE_VERSION },
-  // EXP-052: the radius-gated ridge. The route is a closed
-  // loop of three 8 s shots (the EXP-035 form), designed from
-  // the ground point up (EXP-052.md): cameraOverride is the A
-  // keyframe — EXP-035's A verbatim (target Ginza, ground
-  // point over the dense Tsukiji / Ginza-east small plots);
-  // shot 1 travels to the B keyframe whose ground point
-  // (139.7527, 35.6837) is the measured emptiest disc centre
-  // over the Imperial Palace (4 full-height cells, height sum
-  // 1 m — the ridge collapses); shot 2 travels to the C
-  // keyframe whose ground point (139.7724, 35.6833) sits
-  // 600 m south-east of the Otemachi peak cell, so the peak
-  // stands at gate factor 1.0 in frame centre as the disc
-  // arrives over Marunouchi; shot 3 returns to A. NOTE: this
-  // is the first ridge recipe whose opening target is NOT
-  // the aggregation anchor — the viewer therefore places
-  // the mesh at the place target (the anchor) explicitly.
-  { id: "exp052-radius-ridge", experiment: "EXP-052", title: "半径の稜線 / 柱はカメラから半径800mの中だけ立つ", place: "tokyo", time: "night", mode: "standard", cameraOverride: { lng: 139.7725, lat: 35.6762, distance: 1500, heading: 322, pitch: -50 }, performance: { loop: true, clouds: "off", voidGround: true, radiusRidge: { radiusM: 800, bandM: 100 }, shots: [{ camera: { lng: 139.74518, lat: 35.68986, distance: 1500, heading: 315, pitch: -50 }, durationSec: 8, ease: "inout" }, { camera: { lng: 139.76489, lat: 35.68945, distance: 1500, heading: 315, pitch: -50 }, durationSec: 8, ease: "inout" }, { camera: { lng: 139.7725, lat: 35.6762, distance: 1500, heading: 322, pitch: -50 }, durationSec: 8, ease: "inout" }] }, seed: 42, codeVersion: CODE_VERSION },
+  // EXP-052: the radius-gated ridge. Session 2 framing
+  // (EXP-052.md): the VISIBLE camera is parked on EXP-039's
+  // adjusted wide VERBATIM (Tokyo Station target, 7,600 m /
+  // 315 / -45 — cameraOverride and all three shots the same
+  // keyframe, so the picture never moves and the loop seam is
+  // static; the whole 1,173-cell field is in frame at the
+  // conservative FOV, max |fx| 0.50 / |fy| 0.90). The GATE
+  // ROUTE travels independently (radiusRidge.gateRoute,
+  // stage.ts's gateCameraAt): a closed loop of three 8 s
+  // shots (the EXP-035 form), designed from the ground point
+  // up — start is the A keyframe, EXP-035's A verbatim
+  // (ground point over the dense Tsukiji / Ginza-east small
+  // plots); shot 1 travels to the B keyframe whose ground
+  // point (139.7527, 35.6837) is the measured emptiest disc
+  // centre over the Imperial Palace (4 full-height cells,
+  // height sum 1 m — the ridge collapses); shot 2 travels
+  // to the C keyframe whose ground point (139.7724, 35.6833)
+  // sits 600 m south-east of the Otemachi peak cell, so the
+  // peak stands at gate factor 1.0 as the disc arrives over
+  // Marunouchi (in the wide it reads at fx +0.10 / fy +0.14,
+  // just right-up of centre); shot 3 returns to A. Session 1
+  // coupled the gate to a route-following visible camera —
+  // CHECK 1 showed the field sliding to a thin strip at the
+  // frame's edge in segments B/C, and the widened-camera
+  // alternative fails by measurement (EXP-052.md), so the
+  // disc now migrates across one stable map. The viewer
+  // places the mesh at the place target (the aggregation
+  // anchor) explicitly, as for every ridge recipe.
+  { id: "exp052-radius-ridge", experiment: "EXP-052", title: "半径の稜線 / 稜線は歩く点の周り800mの中だけ立つ", place: "tokyo", time: "night", mode: "standard", cameraOverride: { lng: 139.7671, lat: 35.6812, distance: 7600, heading: 315, pitch: -45 }, performance: { loop: true, clouds: "off", voidGround: true, radiusRidge: { radiusM: 800, bandM: 100, gateRoute: { start: { lng: 139.7725, lat: 35.6762, distance: 1500, heading: 322, pitch: -50 }, shots: [{ camera: { lng: 139.74518, lat: 35.68986, distance: 1500, heading: 315, pitch: -50 }, durationSec: 8, ease: "inout" }, { camera: { lng: 139.76489, lat: 35.68945, distance: 1500, heading: 315, pitch: -50 }, durationSec: 8, ease: "inout" }, { camera: { lng: 139.7725, lat: 35.6762, distance: 1500, heading: 322, pitch: -50 }, durationSec: 8, ease: "inout" }] } }, shots: [{ camera: { lng: 139.7671, lat: 35.6812, distance: 7600, heading: 315, pitch: -45 }, durationSec: 8, ease: "inout" }, { camera: { lng: 139.7671, lat: 35.6812, distance: 7600, heading: 315, pitch: -45 }, durationSec: 8, ease: "inout" }, { camera: { lng: 139.7671, lat: 35.6812, distance: 7600, heading: 315, pitch: -45 }, durationSec: 8, ease: "inout" }] }, seed: 42, codeVersion: CODE_VERSION },
 ];
 
 export function effectiveCamera(recipe: Recipe): PlaceDef["camera"] {

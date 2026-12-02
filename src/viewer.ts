@@ -310,10 +310,12 @@ async function main() {
   // ridge's, for the radius-gated field. radiusRidgeMesh is
   // the RadiusRidgeDesc handle (undefined for every other
   // recipe); the tick publishes frame.rrCenter (stage.ts's
-  // cameraGroundPoint of the interpolated camera) converted
-  // into the mesh's tangent frame and drives the mesh's gate
-  // centre — there is no clock to publish. The caption's
-  // counts come from the aggregation itself (VOLUME_RIDGE_META).
+  // cameraGroundPoint of the gate-route camera — session 2's
+  // decoupled route; the visible camera itself is parked on
+  // EXP-039's wide) converted into the mesh's tangent frame
+  // and drives the mesh's gate centre — there is no clock to
+  // publish. The caption's counts come from the aggregation
+  // itself (VOLUME_RIDGE_META).
   let radiusRidgeMesh: any;
   let radiusRidgeCaptionShown = "";
   // EXP-048: ringMesh is the handle of the custom
@@ -1564,14 +1566,15 @@ async function main() {
     // vertex shader) and add it terrain-referenced, riding
     // the same ccl-bloom effect. PLACEMENT: at the PLACE
     // target (Tokyo Station — the aggregation anchor the
-    // baked cell coordinates are relative to), NOT at the
-    // recipe's effective camera: EXP-052 is the first ridge
-    // recipe whose opening target is not the anchor (its
-    // route starts over Ginza), so the anchor is named
-    // explicitly here; for EXP-039/044/050/051 the two
-    // coincide. The stage tick drives it through
-    // handle.ref.setGateCenter() + setExtrude(1) from
-    // stage.ts's published rrCenter — there is no flip clock.
+    // baked cell coordinates are relative to), named
+    // explicitly here as for every ridge recipe; since
+    // session 2 the recipe's effective camera IS the anchor
+    // (EXP-039's wide), so the two coincide again — it is
+    // the GATE ROUTE that travels elsewhere, and its centre
+    // reaches the mesh only as the converted rrCenter. The
+    // stage tick drives it through handle.ref.setGateCenter()
+    // + setExtrude(1) from stage.ts's published rrCenter —
+    // there is no flip clock.
     try {
       view.registerMesh("radiusRidge", RadiusRidgeDesc as any);
       radiusRidgeMesh = view.addMesh({
@@ -2353,7 +2356,7 @@ async function main() {
             radiusRidgeMesh.ref.setExtrude(1);
           } catch (error) { console.warn("radius ridge gate unavailable", error); }
         }
-        const captionText = `${recipe.title} · 集約 ${VOLUME_RIDGE_META.aggregatedBuildings}棟 · 体積の記録がない ${VOLUME_RIDGE_META.excludedNoVolume}棟は数えない · 記録の薄い ${VOLUME_RIDGE_META.cellsFlatDark}セルは暗いまま — 平らなセルは円盤の外、柱が立つのは半径${recipe.performance?.radiusRidge?.radiusM ?? 800}mの中だけ`;
+        const captionText = `${recipe.title} · 集約 ${VOLUME_RIDGE_META.aggregatedBuildings}棟 · 体積の記録がない ${VOLUME_RIDGE_META.excludedNoVolume}棟は数えない · 記録の薄い ${VOLUME_RIDGE_META.cellsFlatDark}セルは暗いまま — 平らなセルは円盤の外、柱が立つのは歩く点の周り半径${recipe.performance?.radiusRidge?.radiusM ?? 800}mの中だけ`;
         if (captionText !== radiusRidgeCaptionShown) {
           radiusRidgeCaptionShown = captionText;
           (stageState as any).caption = captionText;

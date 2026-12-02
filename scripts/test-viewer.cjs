@@ -2522,26 +2522,37 @@ console.log('PASS: EXP-051 usage ridge (gate table pinned from the baked module:
 // (performance.radiusRidge), its gate law is stage.ts's pure
 // radiusGateFactor (the vertex shader evaluates the identical
 // expression per cell), its centre is stage.ts's
-// cameraGroundPoint of the interpolated camera published as
-// rrCenter ONLY for this recipe (EXP-035's definition,
-// unchanged — and at t = 0, where both pieces share the A
-// keyframe, rrCenter equals EXP-035's radiusCenter), its mesh
-// is EXP-039's VolumeRidgeDesc subclassed
-// (src/radiusRidgeMesh.ts: the base field plus a per-cell
-// aCentre attribute appended block by block), and its data is
-// the SAME src/volumeCells.ts field as EXP-039 (cellsMod
-// above). The route expectations below are computed through
-// the shipped stageFrame + the baked cells + radiusGateFactor
-// — the pre-registered CHECK numbers of EXP-052.md: the disc
-// starts over a standing district (92 full-height cells), the
-// palace crossing collapses it (4 full-height cells, height
-// sum 1 m, nothing in the disc effectively taller than
-// 22.7 m), and the finale parks the ground point 600 m from
-// the Otemachi peak (gate factor exactly 1, 83 full cells).
-const tl052 = vm.runInNewContext(recipeCode + '\n' + stageCode + '\n({stageFrame, radiusGateFactor, cameraGroundPoint, RECIPES});');
+// cameraGroundPoint of the GATE ROUTE's camera (stage.ts's
+// gateCameraAt over radiusRidge.gateRoute — session 2's
+// decoupling: the visible camera parks on EXP-039's wide and
+// the route travels as a virtual viewpoint; EXP-035's ground
+// point definition is unchanged, and at t = 0, where the gate
+// route opens on EXP-035's A keyframe, rrCenter equals
+// EXP-035's radiusCenter), published as rrCenter ONLY for
+// this recipe, its mesh is EXP-039's VolumeRidgeDesc
+// subclassed (src/radiusRidgeMesh.ts: the base field plus a
+// per-cell aCentre attribute appended block by block), and
+// its data is the SAME src/volumeCells.ts field as EXP-039
+// (cellsMod above). The route expectations below are computed
+// through the shipped stageFrame + the baked cells +
+// radiusGateFactor — the pre-registered CHECK numbers of
+// EXP-052.md: the disc starts over a standing district (92
+// full-height cells), the palace crossing collapses it (4
+// full-height cells, height sum 1 m, nothing in the disc
+// effectively taller than 22.7 m), and the finale parks the
+// ground point 600 m from the Otemachi peak (gate factor
+// exactly 1, 83 full cells). The framing expectations are
+// projection-pinned with the calibrated pinhole (vertical
+// FOV 45, aspect 1.6 — the proj049 model): the whole field
+// sits inside |f| <= 0.95 at the parked wide, and the peak
+// stands at fx +0.10 / fy +0.14 in the finale.
+const tl052 = vm.runInNewContext(recipeCode + '\n' + stageCode + '\n({stageFrame, radiusGateFactor, cameraGroundPoint, gateCameraAt, RECIPES, PLACES});');
 const exp052 = performances.find(r => r.id === 'exp052-radius-ridge');
 assert.ok(exp052, 'exp052-radius-ridge performance exists');
-assert.deepEqual(JSON.parse(JSON.stringify(exp052.performance.radiusRidge)), { radiusM: 800, bandM: 100 }, 'radius ridge config = EXP-052.md design (R 800 m, band +/-100 m)');
+const keyA052 = { lng: 139.7725, lat: 35.6762, distance: 1500, heading: 322, pitch: -50 };
+const keyB052 = { lng: 139.74518, lat: 35.68986, distance: 1500, heading: 315, pitch: -50 };
+const keyC052 = { lng: 139.76489, lat: 35.68945, distance: 1500, heading: 315, pitch: -50 };
+assert.deepEqual(JSON.parse(JSON.stringify(exp052.performance.radiusRidge)), { radiusM: 800, bandM: 100, gateRoute: { start: keyA052, shots: [{ camera: keyB052, durationSec: 8, ease: 'inout' }, { camera: keyC052, durationSec: 8, ease: 'inout' }, { camera: keyA052, durationSec: 8, ease: 'inout' }] } }, 'radius ridge config = EXP-052.md design (R 800 m, band +/-100 m, the session-1 route as the gate route)');
 assert.equal(exp052.performance.voidGround, true, 'exp052 stands in the void');
 assert.equal(exp052.performance.clouds, 'off', 'exp052 draws no volumetric clouds');
 assert.equal(exp052.time, 'night', 'exp052 uses the night grade');
@@ -2554,21 +2565,34 @@ for (const r of tl052.RECIPES) {
   if (r.id === 'exp052-radius-ridge') continue;
   assert.equal(r.performance?.radiusRidge, undefined, `${r.id} must not set radiusRidge`);
 }
-// Route: EXP-035's A keyframe verbatim opens the loop; the B
-// keyframe's ground point is the measured emptiest disc
-// centre over the Imperial Palace; the C keyframe's ground
-// point sits 600 m south-east of the peak cell. Three 8 s
-// shots (the house form), closed loop, 24 s.
-const keyA052 = { lng: 139.7725, lat: 35.6762, distance: 1500, heading: 322, pitch: -50 };
-const keyB052 = { lng: 139.74518, lat: 35.68986, distance: 1500, heading: 315, pitch: -50 };
-const keyC052 = { lng: 139.76489, lat: 35.68945, distance: 1500, heading: 315, pitch: -50 };
-assert.deepEqual(JSON.parse(JSON.stringify(exp052.cameraOverride)), keyA052, 'cameraOverride = the A keyframe (EXP-035 A verbatim)');
-assert.deepEqual(JSON.parse(JSON.stringify(exp052.cameraOverride)), JSON.parse(JSON.stringify(exp035.cameraOverride)), 'A keyframe = EXP-035 cameraOverride verbatim');
+// Framing (session 2): the visible camera is EXP-039's
+// adjusted wide VERBATIM — cameraOverride and every shot the
+// same keyframe, so the picture never moves and the seam is
+// static. The GATE ROUTE is session 1's route unchanged:
+// EXP-035's A keyframe verbatim opens it; the B keyframe's
+// ground point is the measured emptiest disc centre over the
+// Imperial Palace; the C keyframe's ground point sits 600 m
+// south-east of the peak cell. Three 8 s shots (the house
+// form), closed loop, 24 s — and the gate route tiles the
+// same 24 s as the performance.
+const wide052 = { lng: 139.7671, lat: 35.6812, distance: 7600, heading: 315, pitch: -45 };
+assert.deepEqual(JSON.parse(JSON.stringify(exp052.cameraOverride)), wide052, 'cameraOverride = EXP-039 wide keyframe');
+assert.deepEqual(JSON.parse(JSON.stringify(exp052.cameraOverride)), JSON.parse(JSON.stringify(exp039.cameraOverride)), 'the wide is EXP-039 cameraOverride verbatim');
 assert.equal(exp052.performance.shots.length, 3, 'three shots (the house form)');
-assert.deepEqual(JSON.parse(JSON.stringify(exp052.performance.shots.map(s => s.camera))), [keyB052, keyC052, keyA052], 'shots travel A -> B (palace void) -> C (Marunouchi) -> A');
+assert.deepEqual(JSON.parse(JSON.stringify(exp052.performance.shots.map(s => s.camera))), [wide052, wide052, wide052], 'every shot is the wide keyframe (the camera is parked)');
 assert.deepEqual(JSON.parse(JSON.stringify(exp052.performance.shots.map(s => s.durationSec))), [8, 8, 8], 'three 8 s shots');
-assert.deepEqual(JSON.parse(JSON.stringify(exp052.performance.shots.map(s => s.ease))), ['inout', 'inout', 'inout'], 'all shots ease inout (EXP-035 form)');
+assert.deepEqual(JSON.parse(JSON.stringify(exp052.performance.shots.map(s => s.ease))), ['inout', 'inout', 'inout'], 'all shots ease inout');
 assert.equal(exp052.performance.shots.reduce((s, x) => s + x.durationSec, 0), 24, 'the shots tile the 24 s loop');
+const gateRoute052 = exp052.performance.radiusRidge.gateRoute;
+assert.deepEqual(JSON.parse(JSON.stringify(gateRoute052.start)), keyA052, 'gate route start = the A keyframe');
+assert.deepEqual(JSON.parse(JSON.stringify(gateRoute052.start)), JSON.parse(JSON.stringify(exp035.cameraOverride)), 'gate route start = EXP-035 cameraOverride verbatim (session 1 opening)');
+assert.deepEqual(JSON.parse(JSON.stringify(gateRoute052.shots.map(s => s.camera))), [keyB052, keyC052, keyA052], 'gate route travels A -> B (palace void) -> C (Marunouchi) -> A');
+assert.deepEqual(JSON.parse(JSON.stringify(gateRoute052.shots.map(s => s.durationSec))), [8, 8, 8], 'gate route: three 8 s shots');
+assert.deepEqual(JSON.parse(JSON.stringify(gateRoute052.shots.map(s => s.ease))), ['inout', 'inout', 'inout'], 'gate route: all shots ease inout (EXP-035 form)');
+assert.equal(gateRoute052.shots.reduce((s, x) => s + x.durationSec, 0), 24, 'the gate route tiles the same 24 s loop');
+for (const t of [0, 4, 8, 12, 16, 20, 23.9]) {
+  assert.deepEqual(JSON.parse(JSON.stringify(tl052.stageFrame(exp052, t).camera)), { ...wide052, roll: 0 }, `t=${t}: the visible camera never leaves the wide`);
+}
 // The gate law, pinned at the band edges and across it:
 // full height at R - band and inside, exactly half at R,
 // zero at R + band and beyond, monotone across the band, and
@@ -2589,10 +2613,13 @@ for (let d = 600; d <= 1000; d += 10) {
   prevGf052 = g;
 }
 // Publication: rrCenter only for exp052; at the keyframes it
-// is the camera ground point of the frame's own camera, and
-// it lands on the designed ground points (A = EXP-035's
-// published A ground, B = the palace optimum, C = 600 m from
-// the peak).
+// is the ground point of the GATE ROUTE's camera (stage.ts's
+// gateCameraAt over the recipe's own route), and it lands on
+// the designed ground points (A = EXP-035's published A
+// ground, B = the palace optimum, C = 600 m from the peak).
+// The visible camera is parked on the wide, so its own ground
+// point is NOT the centre — the decoupling is pinned, not
+// assumed.
 for (const r of tl052.RECIPES) {
   if (!r.performance) continue;
   const f = tl052.stageFrame(r, 3.7);
@@ -2604,11 +2631,14 @@ const near052 = (p, lng, lat, tol) => Math.abs(p.lng - lng) < tol && Math.abs(p.
 assert.ok(near052(groundAt052(0), 139.77906, 35.66933, 1e-4), 't=0: the disc centre is EXP-035 A ground (Tsukiji)');
 assert.ok(near052(groundAt052(8), 139.75272, 35.68369, 1e-4), 't=8: the disc centre is the palace optimum');
 assert.ok(near052(groundAt052(16), 139.77243, 35.68328, 1e-4), 't=16: the disc centre is the finale ground point');
-assert.deepEqual(groundAt052(0), tl052.stageFrame(exp035, 0).radiusCenter, 'at t=0 rrCenter IS EXP-035 radiusCenter (the same ground point of the same camera)');
+assert.deepEqual(groundAt052(0), tl052.stageFrame(exp035, 0).radiusCenter, 'at t=0 rrCenter IS EXP-035 radiusCenter (the gate route opens on the same A camera)');
 for (const t of [0, 4, 8, 12, 16, 20, 23.9]) {
   const f = tl052.stageFrame(exp052, t);
-  const g = tl052.cameraGroundPoint(f.camera);
-  assert.ok(near052(f.rrCenter, g.lng, g.lat, 1e-9), `t=${t}: rrCenter is the frame camera's ground point`);
+  const gateCam = tl052.gateCameraAt(tl052.PLACES[exp052.place].camera, gateRoute052, t);
+  const g = tl052.cameraGroundPoint(gateCam);
+  assert.ok(near052(f.rrCenter, g.lng, g.lat, 1e-9), `t=${t}: rrCenter is the gate-route camera's ground point`);
+  const vis = tl052.cameraGroundPoint(f.camera);
+  assert.ok(!near052(f.rrCenter, vis.lng, vis.lat, 1e-3), `t=${t}: rrCenter is NOT the parked visible camera's ground point (the decoupling is real)`);
 }
 // Route expectations, computed through the shipped
 // stageFrame + the baked cells + the shipped gate law — the
@@ -2648,6 +2678,51 @@ let minFull052 = Infinity, minAt052 = -1;
 for (let t = 0; t < 24; t += 0.25) { const s = discAt052(t); if (s.full < minFull052) { minFull052 = s.full; minAt052 = t; } }
 assert.equal(minFull052, 4, 'the loop minimum of full-height cells is the palace crossing');
 assert.equal(minAt052, 8, 'the loop minimum is attained at the B keyframe');
+// Framing expectations, projection-pinned (the calibrated
+// pinhole of the EXP-049 block, generalised to return fx/fy
+// for a point at height z; points in anchor-relative metres,
+// east/north — the cells' module frame is x = -east,
+// z = +north). At the parked wide the WHOLE field is in
+// frame: every cell's ring + centre at ground and every
+// standing cell's ring at full height projects inside
+// |f| <= 0.95 (the measured maxima are EXP-039's published
+// wide values, 0.50 / 0.90), and in the finale the Otemachi
+// peak stands just right-up of centre (base fx +0.10 /
+// fy +0.09, top fx +0.10 / fy +0.14).
+const proj052 = (cam, e, n, z) => {
+  const kx = 111320 * Math.cos(35.6812 * Math.PI / 180);
+  const tx = (cam.lng - 139.7671) * kx, ty = (cam.lat - 35.6812) * 110540;
+  const th = cam.heading * Math.PI / 180, ph = cam.pitch * Math.PI / 180;
+  const f = { x: Math.sin(th) * Math.cos(ph), y: Math.cos(th) * Math.cos(ph), z: Math.sin(ph) };
+  const E = { x: tx - cam.distance * f.x, y: ty - cam.distance * f.y, z: -cam.distance * f.z };
+  let r = { x: f.y, y: -f.x, z: 0 };
+  const rl = Math.hypot(r.x, r.y); r = { x: r.x / rl, y: r.y / rl, z: 0 };
+  const u2 = { x: r.y * f.z - r.z * f.y, y: r.z * f.x - r.x * f.z, z: r.x * f.y - r.y * f.x };
+  const v = { x: e - E.x, y: n - E.y, z: z - E.z };
+  const depth = v.x * f.x + v.y * f.y + v.z * f.z;
+  if (depth <= 0) return null;
+  const tanV = Math.tan(22.5 * Math.PI / 180);
+  return { fx: (v.x * r.x + v.y * r.y + v.z * r.z) / (depth * 1.6 * tanV),
+           fy: (v.x * u2.x + v.y * u2.y + v.z * u2.z) / (depth * tanV) };
+};
+const cam052 = tl052.stageFrame(exp052, 0).camera;
+let maxFx052 = 0, maxFy052 = 0;
+for (const c of cellsMod.VOLUME_CELLS) {
+  const pts052 = [...c.ring.map(([x, z]) => [-x, z, 0]), [-c.c[0], c.c[1], 0]];
+  if (!c.dark) pts052.push(...c.ring.map(([x, z]) => [-x, z, c.h]));
+  for (const [e, n, z] of pts052) {
+    const q = proj052(cam052, e, n, z);
+    assert.ok(q !== null, 'every field point is in front of the parked camera');
+    assert.ok(Math.abs(q.fx) <= 0.95 && Math.abs(q.fy) <= 0.95, `field point inside |f| <= 0.95 (got ${q.fx.toFixed(2)}, ${q.fy.toFixed(2)})`);
+    maxFx052 = Math.max(maxFx052, Math.abs(q.fx));
+    maxFy052 = Math.max(maxFy052, Math.abs(q.fy));
+  }
+}
+assert.ok(Math.abs(maxFx052 - 0.50) < 0.02 && Math.abs(maxFy052 - 0.90) < 0.02, `containment maxima are EXP-039's published wide values (got ${maxFx052.toFixed(3)} / ${maxFy052.toFixed(3)})`);
+const peakBase052 = proj052(cam052, -tallest039.c[0], tallest039.c[1], 0);
+const peakTop052 = proj052(cam052, -tallest039.c[0], tallest039.c[1], tallest039.h);
+assert.ok(Math.abs(peakBase052.fx - 0.10) < 0.01 && Math.abs(peakBase052.fy - 0.09) < 0.01, `peak base just right-up of centre (got ${peakBase052.fx.toFixed(3)} / ${peakBase052.fy.toFixed(3)})`);
+assert.ok(Math.abs(peakTop052.fx - 0.10) < 0.01 && Math.abs(peakTop052.fy - 0.14) < 0.01, `peak top at fx +0.10 / fy +0.14 in the wide (got ${peakTop052.fx.toFixed(3)} / ${peakTop052.fy.toFixed(3)})`);
 // Desc + viewer wiring: the subclass and its gate, the dark
 // pin's precedence in the shader source (the pin line comes
 // before the gate multiplication), the per-cell map/cap
@@ -2675,4 +2750,4 @@ assert.ok(viewer.includes('radiusRidgeMesh.ref.setExtrude(1)'), 'tick drives the
 assert.ok(viewer.includes('(stageState as any).rrCenter = frame.rrCenter'), 'tick publishes rrCenter');
 assert.ok(viewer.includes('平らなセルは円盤の外'), 'caption states the flat = outside-the-radius distinction');
 assert.ok(viewer.includes('記録の薄い ${VOLUME_RIDGE_META.cellsFlatDark}セルは暗いまま'), 'caption states the dark = thin-record distinction');
-console.log('PASS: EXP-052 radius ridge (gate law pinned at the band edges: full at R-band, half at R, zero at R+band, monotone, non-finite never inside; rrCenter published only for exp052 and equal to EXP-035 radiusCenter at the shared keyframe; route expectations through the shipped stageFrame + baked cells: 92 full cells at A, collapse to 4 (sum 1 m) at the palace, peak at gate 1.0 / 600 m at the finale; dark pin precedes the gate in the shader; base desc untouched)');
+console.log('PASS: EXP-052 radius ridge (gate law pinned at the band edges: full at R-band, half at R, zero at R+band, monotone, non-finite never inside; rrCenter published only for exp052, follows the decoupled gate route (gateCameraAt) and equals EXP-035 radiusCenter at the shared A keyframe; visible camera parked on EXP-039 wide verbatim with the whole field projection-pinned inside |f| <= 0.95; route expectations through the shipped stageFrame + baked cells: 92 full cells at A, collapse to 4 (sum 1 m) at the palace, peak at gate 1.0 / 600 m at the finale, standing at fx +0.10 / fy +0.14 in the wide; dark pin precedes the gate in the shader; base desc untouched)');
