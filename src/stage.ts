@@ -463,7 +463,16 @@ export function storeysMapAt(elapsedSec: number, totalSec: number, cfg: { classC
   const stepElapsed = t - (cfg.startSec + (step - 1) * cfg.stepSec);
   const minClass = cfg.classCount - step;
   const flashClass = stepElapsed < cfg.flashSec ? minClass : -1;
-  return { step, stepElapsed, minClass, flashClass, phase: step === cfg.classCount ? "hold" : "assemble" };
+  // The last class's entry step is a full step like the others
+  // (session-2 fix): it stays "assemble" until its own step
+  // duration has elapsed — startSec + stepSec x classCount —
+  // and only then becomes "hold". Labelling it "hold" from its
+  // first instant swallowed the bottom class's entry phase
+  // entirely (CHECK 1: its caption was never observed in ~210 s
+  // of loops). The 1e-9 epsilon is the same boundary discipline
+  // as the step quotient above.
+  const phase = step === cfg.classCount && stepElapsed + 1e-9 >= cfg.stepSec ? "hold" : "assemble";
+  return { step, stepElapsed, minClass, flashClass, phase };
 }
 
 // EXP-040: the calendar clock. One rule — the loop plays ONE

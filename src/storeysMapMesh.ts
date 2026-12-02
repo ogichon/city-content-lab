@@ -16,11 +16,13 @@
 // single source for both) and the class's discrete porcelain
 // shade into aData. The fragment shader gates on the reveal
 // uniforms the stage tick drives (stage.ts's storeysMapAt):
-// a cell whose class has not been revealed yet renders as the
-// dark mass, the entering class flashes for flashSec in the
-// fronts' flash colour, and coverage-dark cells (aData.z)
-// render dark in EVERY phase — the record's thinness stays
-// dark whether or not its class has been reached. One hue
+// a cell whose class has not been revealed yet renders below
+// the dark mass (session 2 — so an arrival always reads as a
+// lightening), the entering class flashes for flashSec in
+// the fronts' flash colour, and coverage-dark cells (aData.z)
+// render at the dark mass in EVERY phase — the record's
+// thinness stays dark whether or not its class has been
+// reached. One hue
 // family (porcelain), separated by value only — the lab's
 // structural-separation rule (EXP-030/047).
 import type ThreeView from "@navaramap/three";
@@ -82,10 +84,22 @@ const mapFragmentShader = /* glsl */ `
     vec3 porcelain = vec3(0.749, 0.788, 0.851); // 0xbfc9d9
     vec3 dark = vec3(0.078, 0.110, 0.173) * (0.7 + 0.5 * diff); // 0x141c2c
     vec3 c;
-    if (vInfo.z > 0.5 || vClass < uMinClass - 0.5) {
-      // Coverage-dark (in every phase), or a class the
-      // assembly has not reached yet: darkness.
+    if (vInfo.z > 0.5) {
+      // Coverage-dark, in EVERY phase: the record's thinness,
+      // at this exact dark-mass colour, unchanged (session 2
+      // deliberately does not touch this branch — the two
+      // darks below are distinct on purpose).
       c = dark;
+    } else if (vClass < uMinClass - 0.5) {
+      // A standing cell whose class has not entered yet: the
+      // same hue pushed to 0.4x the dark mass (displayed
+      // ~0.05, far below class 0's ~0.25), so every class's
+      // arrival is a visible lightening. Session 1 rendered
+      // these at the shared dark (~0.12), where the
+      // unrevealed field read as the lower classes' own
+      // blue-grey and arrivals barely registered (CHECK 1,
+      // criterion b).
+      c = dark * 0.4;
     } else if (vClass > uFlashClass - 0.5 && vClass < uFlashClass + 0.5 && uFlashAge < uFlashSec) {
       // The entering class flashes — the fronts' flash colour
       // at the fronts' intensity (EXP-028/037: 0xdde3ff x 1.8).
