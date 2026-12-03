@@ -1,4 +1,4 @@
-import { stageFrame, landingTimeSec, storeysTimeSec, sightLineFromCamera, corridorClass, recordClassOf, withinRadius, skylineStateAt, volumeOf, brightnessForLog, volumeClassOf, volumeClassMoved, calendarLit, tochoLit, frontDistanceAt, storeysClassOf } from "./stage";
+import { stageFrame, landingTimeSec, storeysTimeSec, sightLineFromCamera, corridorClass, recordClassOf, withinRadius, skylineStateAt, volumeOf, brightnessForLog, volumeClassOf, volumeClassMoved, calendarLit, tochoLit, frontDistanceAt, storeysClassOf, calendarRidgeFactorsAt } from "./stage";
 import ThreeView, { Color } from "@navaramap/three";
 import { DefaultPlugin, type DefaultDescriptions } from "@navaramap/three-default-plugin";
 import { getRecipe, getRecipeOrNull, RECIPES, PLACES, TIMES, MATERIALS, seededRank, effectiveCamera } from "./recipes";
@@ -13,6 +13,8 @@ import { TallestMapDesc } from "./tallestMapMesh";
 import { TALLEST_CELLS, TALLEST_META } from "./tallestCells";
 import { UsageRidgeDesc } from "./usageRidgeMesh";
 import { RadiusRidgeDesc } from "./radiusRidgeMesh";
+import { CalendarRidgeDesc } from "./calendarRidgeMesh";
+import { VOLUME_CELLS } from "./volumeCells";
 import { USAGE_RIDGE_META } from "./usageCells";
 import { FrontRingDesc } from "./frontRingMesh";
 import { FrontIntersectionDesc } from "./frontIntersectionMesh";
@@ -340,6 +342,25 @@ async function main() {
   // itself (VOLUME_RIDGE_META).
   let radiusRidgeMesh: any;
   let radiusRidgeCaptionShown = "";
+  // EXP-058: calendar-ridge state — the same pattern as the
+  // ridge's, for the calendar-driven field. calendarRidgeMesh
+  // is the CalendarRidgeDesc handle (undefined for every other
+  // recipe); the tick publishes frame.calendarRidge* (stage.ts's
+  // calendarDayAt, the clock all three calendars share) and
+  // drives the mesh's per-class factors (stage.ts's
+  // calendarRidgeFactorsAt, resolved against the baked table —
+  // the same src/lightingCalendar.ts month EXP-040 verified).
+  // calendarRidgeStand is the caption's per-kind readout,
+  // computed ONCE at stage setup from the aggregation itself
+  // (VOLUME_CELLS + stage.ts's volumeClassOf + the recipe's
+  // thresholds): for 粋 and 雅, the cells that stand and their
+  // summed real volume; calendarRidgeCounts is the month's
+  // day-type summary （粋 / 雅 / 幟 / 特別）, counted from the
+  // baked table at the same setup.
+  let calendarRidgeMesh: any;
+  let calendarRidgeCaptionShown = "";
+  let calendarRidgeStand: { iki: { cells: number; volume: number }; miyabi: { cells: number; volume: number } } = { iki: { cells: 0, volume: 0 }, miyabi: { cells: 0, volume: 0 } };
+  let calendarRidgeCounts = { iki: 0, miyabi: 0, nobori: 0, special: 0 };
   // EXP-048: ringMesh is the handle of the custom
   // FrontRingDesc mesh (undefined until the stage setup adds it,
   // and forever undefined for every other recipe). The stage
@@ -1448,9 +1469,10 @@ async function main() {
   // the second quantity, and EXP-050's storeysMap for the same
   // quantity's flat channel. EXP-051's usageRidge is the same
   // opt-in again for the usage-split field, and EXP-052's
-  // radiusRidge for the radius-gated field. Every other recipe
+  // radiusRidge for the radius-gated field, and EXP-058's
+  // calendarRidge for the calendar-driven field. Every other recipe
   // iterates place.tilesets exactly as before.
-  for (const url of recipe.performance?.radiusRidge ? [] : recipe.performance?.usageRidge ? [] : recipe.performance?.storeysMap ? [] : recipe.performance?.storeysRidge ? [] : recipe.performance?.volumeRidge ? [] : place.tilesets) {
+  for (const url of recipe.performance?.calendarRidge ? [] : recipe.performance?.radiusRidge ? [] : recipe.performance?.usageRidge ? [] : recipe.performance?.storeysMap ? [] : recipe.performance?.storeysRidge ? [] : recipe.performance?.volumeRidge ? [] : place.tilesets) {
     const source = view.addSource({ type: "3d-tiles", url } as any);
     // Keep the tile object visible: per-feature show controls growth in the batch texture.
     // Metalness/roughness are uniform model properties in Navara 0.2.1.
@@ -1654,6 +1676,52 @@ async function main() {
       } as any);
     } catch (error) { console.warn("radius ridge unavailable", error); }
   }
+  if (stage && recipe.performance?.calendarRidge) {
+    // EXP-058: the calendar ridge. Register the
+    // CalendarRidgeDesc (EXP-039's desc subclassed: the same
+    // merged prism field, plus a per-class extrusion factor
+    // in the vertex shader) and add it at the recipe target
+    // (the aggregation anchor, as for every ridge recipe),
+    // terrain-referenced, riding the same ccl-bloom effect.
+    // The recipe's class thresholds go to the desc as config
+    // (the recipe is the single source: the caption table
+    // below is computed from the same values). The stage tick
+    // drives it through handle.ref.setClassFactors() +
+    // setExtrude(1). The caption's per-kind standing counts
+    // are computed here, once, from the aggregation itself:
+    // a cell stands on a 粋 day iff it is not coverage-dark;
+    // on a 雅 day iff it is not coverage-dark AND its volume
+    // class (stage.ts's volumeClassOf on the recipe's
+    // thresholds) is the top class. The month's day-type
+    // counts come from the baked table itself.
+    try {
+      view.registerMesh("calendarRidge", CalendarRidgeDesc as any);
+      calendarRidgeMesh = view.addMesh({
+        geodetic: { lng: camera.lng, lat: camera.lat, height: 0, heightReference: "terrain" },
+        effectIds: ["ccl-bloom"],
+        calendarRidge: { thresholds: recipe.performance.calendarRidge.volThresholds },
+      } as any);
+      const crThresholds = recipe.performance.calendarRidge.volThresholds;
+      const topClass058 = crThresholds.length;
+      calendarRidgeStand = { iki: { cells: 0, volume: 0 }, miyabi: { cells: 0, volume: 0 } };
+      for (const cell of VOLUME_CELLS) {
+        if (cell.dark === 1) continue;
+        calendarRidgeStand.iki.cells++;
+        calendarRidgeStand.iki.volume += cell.v;
+        if (volumeClassOf(cell.v, crThresholds) === topClass058) {
+          calendarRidgeStand.miyabi.cells++;
+          calendarRidgeStand.miyabi.volume += cell.v;
+        }
+      }
+      calendarRidgeCounts = { iki: 0, miyabi: 0, nobori: 0, special: 0 };
+      for (const day of LIGHTING_CALENDAR_2026_10) {
+        if (day.kind === "iki") calendarRidgeCounts.iki++;
+        else if (day.kind === "miyabi") calendarRidgeCounts.miyabi++;
+        else if (day.name === "幟") calendarRidgeCounts.nobori++;
+        else calendarRidgeCounts.special++;
+      }
+    } catch (error) { console.warn("calendar ridge unavailable", error); }
+  }
   if (stage && recipe.performance?.frontRing) {
     // EXP-048 (spike exp048-spike-ring + piece exp048-front-ring):
     // register the FrontRingDesc (EXP-039's proven mechanism
@@ -1788,7 +1856,7 @@ async function main() {
   let probeSecs = 0;
   const renderProbeText = () => {
     const el = document.getElementById("stage-probe");
-    if (el) el.textContent = `probe ${probeSecs}s f${probeState.frames} ${stageStarted ? "run" : "wait"} · ${probeState.text}${(stageState as any).waterLevel !== undefined ? ` · w${((stageState as any).waterLevel as number).toFixed(1)}` : ""}${(stageState as any).bandHeight !== undefined ? ` · band${Math.round((stageState as any).bandHeight as number)}m` : ""}${(stageState as any).frontRadius !== undefined ? ` · front${Math.round((stageState as any).frontRadius as number)}m${(stageState as any).frontPlace ? ` ${(stageState as any).frontPlace}` : ""}` : ""}${(stageState as any).auditLabel !== undefined ? ` · audit ${(stageState as any).auditLabel} · 消去 用途${(stageState as any).auditVanishedCounts?.[1] ?? 0} 高さ${(stageState as any).auditVanishedCounts?.[3] ?? 0} 詳細${(stageState as any).auditVanishedCounts?.[4] ?? 0}` : ""}${(stageState as any).lookLabel !== undefined ? ` · look ${(stageState as any).lookLabel}` : ""}${(stageState as any).dropElapsed !== undefined ? ` · drop ${((stageState as any).dropElapsed as number).toFixed(1)}s landed ${(stageState as any).dropLanded ?? 0}` : ""}${(stageState as any).corridorPhase !== undefined ? ` · corridor p${(stageState as any).corridorPhase} blockers ${(stageState as any).corridorBlockers ?? 0} hidden ${(stageState as any).corridorHidden ?? 0}` : ""}${(stageState as any).recordElapsed !== undefined ? ` · record ${((stageState as any).recordElapsed as number).toFixed(1)}s 完全${(stageState as any).recordCounts?.[0] ?? 0} 部分${(stageState as any).recordCounts?.[1] ?? 0} 詳細なし${(stageState as any).recordCounts?.[2] ?? 0}` : ""}${(stageState as any).floorsElapsed !== undefined ? ` · floors ${(stageState as any).floorsAxis ?? ""} ${((stageState as any).floorsElapsed as number).toFixed(1)}s lit ${(stageState as any).floorsLit ?? 0}` : ""}${(stageState as any).radiusElapsed !== undefined ? ` · radius ${((stageState as any).radiusElapsed as number).toFixed(1)}s lit ${(stageState as any).radiusLit ?? 0}` : ""}${(stageState as any).usageCategory !== undefined ? ` · usage ${(stageState as any).usageCategory} ${((stageState as any).usageElapsed as number).toFixed(1)}s lit ${(stageState as any).usageLit ?? 0}` : ""}${(stageState as any).ruCategory !== undefined ? ` · ru ${(stageState as any).ruCategory} ${((stageState as any).ruPhaseElapsed as number).toFixed(1)}s lit ${(stageState as any).ruLit ?? 0}` : ""}${(stageState as any).skylineThreshold !== undefined ? ` · skyline ${Math.round((stageState as any).skylineThreshold as number)}m lit ${(stageState as any).skylineLit ?? 0}` : ""}${(stageState as any).volumeLabel !== undefined ? ` · volume ${(stageState as any).volumeLabel} w${((stageState as any).volumeWeight as number).toFixed(2)} pop ${(stageState as any).volumePop ?? 0}` : ""}${(stageState as any).volumeClassLabel !== undefined ? ` · vclass ${(stageState as any).volumeClassLabel} pop ${(stageState as any).vclassPop ?? 0}` : ""}${(stageState as any).calendarKind !== undefined ? ` · calendar ${(stageState as any).calendarDate} ${(stageState as any).calendarKind} lit ${(stageState as any).calendarLit ?? 0}` : ""}${(stageState as any).tochoKind !== undefined ? ` · tocho ${(stageState as any).tochoDate} ${(stageState as any).tochoKind} lit ${(stageState as any).tochoLit ?? 0}` : ""}${(stageState as any).shadowDiag ? ` · shadowdiag viewers ${(stageState as any).shadowViewerCount ?? "?"} enabled ${(stageState as any).shadowViewersEnabled ? "on" : "off"}` : ""}`;
+    if (el) el.textContent = `probe ${probeSecs}s f${probeState.frames} ${stageStarted ? "run" : "wait"} · ${probeState.text}${(stageState as any).waterLevel !== undefined ? ` · w${((stageState as any).waterLevel as number).toFixed(1)}` : ""}${(stageState as any).bandHeight !== undefined ? ` · band${Math.round((stageState as any).bandHeight as number)}m` : ""}${(stageState as any).frontRadius !== undefined ? ` · front${Math.round((stageState as any).frontRadius as number)}m${(stageState as any).frontPlace ? ` ${(stageState as any).frontPlace}` : ""}` : ""}${(stageState as any).auditLabel !== undefined ? ` · audit ${(stageState as any).auditLabel} · 消去 用途${(stageState as any).auditVanishedCounts?.[1] ?? 0} 高さ${(stageState as any).auditVanishedCounts?.[3] ?? 0} 詳細${(stageState as any).auditVanishedCounts?.[4] ?? 0}` : ""}${(stageState as any).lookLabel !== undefined ? ` · look ${(stageState as any).lookLabel}` : ""}${(stageState as any).dropElapsed !== undefined ? ` · drop ${((stageState as any).dropElapsed as number).toFixed(1)}s landed ${(stageState as any).dropLanded ?? 0}` : ""}${(stageState as any).corridorPhase !== undefined ? ` · corridor p${(stageState as any).corridorPhase} blockers ${(stageState as any).corridorBlockers ?? 0} hidden ${(stageState as any).corridorHidden ?? 0}` : ""}${(stageState as any).recordElapsed !== undefined ? ` · record ${((stageState as any).recordElapsed as number).toFixed(1)}s 完全${(stageState as any).recordCounts?.[0] ?? 0} 部分${(stageState as any).recordCounts?.[1] ?? 0} 詳細なし${(stageState as any).recordCounts?.[2] ?? 0}` : ""}${(stageState as any).floorsElapsed !== undefined ? ` · floors ${(stageState as any).floorsAxis ?? ""} ${((stageState as any).floorsElapsed as number).toFixed(1)}s lit ${(stageState as any).floorsLit ?? 0}` : ""}${(stageState as any).radiusElapsed !== undefined ? ` · radius ${((stageState as any).radiusElapsed as number).toFixed(1)}s lit ${(stageState as any).radiusLit ?? 0}` : ""}${(stageState as any).usageCategory !== undefined ? ` · usage ${(stageState as any).usageCategory} ${((stageState as any).usageElapsed as number).toFixed(1)}s lit ${(stageState as any).usageLit ?? 0}` : ""}${(stageState as any).ruCategory !== undefined ? ` · ru ${(stageState as any).ruCategory} ${((stageState as any).ruPhaseElapsed as number).toFixed(1)}s lit ${(stageState as any).ruLit ?? 0}` : ""}${(stageState as any).skylineThreshold !== undefined ? ` · skyline ${Math.round((stageState as any).skylineThreshold as number)}m lit ${(stageState as any).skylineLit ?? 0}` : ""}${(stageState as any).volumeLabel !== undefined ? ` · volume ${(stageState as any).volumeLabel} w${((stageState as any).volumeWeight as number).toFixed(2)} pop ${(stageState as any).volumePop ?? 0}` : ""}${(stageState as any).volumeClassLabel !== undefined ? ` · vclass ${(stageState as any).volumeClassLabel} pop ${(stageState as any).vclassPop ?? 0}` : ""}${(stageState as any).calendarKind !== undefined ? ` · calendar ${(stageState as any).calendarDate} ${(stageState as any).calendarKind} lit ${(stageState as any).calendarLit ?? 0}` : ""}${(stageState as any).tochoKind !== undefined ? ` · tocho ${(stageState as any).tochoDate} ${(stageState as any).tochoKind} lit ${(stageState as any).tochoLit ?? 0}` : ""}${(stageState as any).calendarRidgeKind !== undefined ? ` · calridge ${(stageState as any).calendarRidgeDate} ${(stageState as any).calendarRidgeKind} f${((stageState as any).calendarRidgeFactors ?? []).map((f: number) => f.toFixed(1)).join("/")}` : ""}${(stageState as any).shadowDiag ? ` · shadowdiag viewers ${(stageState as any).shadowViewerCount ?? "?"} enabled ${(stageState as any).shadowViewersEnabled ? "on" : "off"}` : ""}`;
   };
   if (stage) {
     try { (view as any).on("postRender", probeHandler); } catch (error) { probeState.text = `on-err ${(error as any)?.name ?? "unknown"}`; }
@@ -2560,6 +2628,61 @@ async function main() {
           }
         }
       }
+      if (frame.calendarRidgeIndex !== undefined) {
+        // EXP-058: the calendar ridge — resolve the day entry
+        // and its predecessor from the baked table (the table
+        // is the piece's claim; the tick reads it, never
+        // re-derives it; the predecessor wraps, so Oct 1's
+        // factors start from Oct 31's standing set and the
+        // loop seam is exact), compute the per-class factors
+        // with stage.ts's pure law, publish them and hand them
+        // to the mesh (the global extrusion is driven to 1 —
+        // the class factors alone decide every prism's
+        // height, the EXP-052 gate pattern). There are no
+        // feature evaluators to refresh for this recipe (no
+        // tilesets are loaded): the mesh IS the stage picture.
+        // The caption names the date, the day's kind and what
+        // stands (cells + summed real volume on 粋 / 雅 days;
+        // on 幟 / special days it names the day's real
+        // lighting and says the ridge is gone), and every
+        // caption carries the standing summary of the month's
+        // day types, counted from the table at setup.
+        // Rewritten only when the composed text changes; the
+        // probe repaints in the same tick.
+        const day058 = LIGHTING_CALENDAR_2026_10[frame.calendarRidgeIndex];
+        const prev058 = LIGHTING_CALENDAR_2026_10[(frame.calendarRidgeIndex + LIGHTING_CALENDAR_2026_10.length - 1) % LIGHTING_CALENDAR_2026_10.length];
+        const factors058 = calendarRidgeFactorsAt(prev058?.kind, day058?.kind ?? "other", frame.calendarRidgeElapsed ?? 0, recipe.performance!.calendarRidge!.transitionSec, recipe.performance!.calendarRidge!.volThresholds.length + 1);
+        (stageState as any).calendarRidgeIndex = frame.calendarRidgeIndex;
+        (stageState as any).calendarRidgeElapsed = frame.calendarRidgeElapsed;
+        (stageState as any).calendarRidgeDate = day058?.date;
+        (stageState as any).calendarRidgeKind = day058?.kind;
+        (stageState as any).calendarRidgeName = day058?.name;
+        (stageState as any).calendarRidgeFactors = factors058;
+        if (calendarRidgeMesh) {
+          try {
+            calendarRidgeMesh.ref.setExtrude(1);
+            calendarRidgeMesh.ref.setClassFactors(factors058);
+          } catch (error) { console.warn("calendar ridge drive unavailable", error); }
+        }
+        if (day058) {
+          const dateLabel = `${LIGHTING_CALENDAR_META.month}月${frame.calendarRidgeIndex + 1}日`;
+          const stateText = day058.kind === "iki"
+            ? `${dateLabel} — 粋の日 · 全5クラスが立つ · ${calendarRidgeStand.iki.cells}セル · 体積 ${calendarRidgeStand.iki.volume} m³`
+            : day058.kind === "miyabi"
+              ? `${dateLabel} — 雅の日 · 最上級だけが立つ · ${calendarRidgeStand.miyabi.cells}セル · 体積 ${calendarRidgeStand.miyabi.volume} m³`
+              : day058.name === "幟"
+                ? `${dateLabel} — 幟の日 · 稜線は消える — 全クラスが平ら`
+                : `${dateLabel} — 『${day058.name}』の日 · 稜線は消える — 全クラスが平ら`;
+          const captionText = `${recipe.title} / ${stateText} ／ 東京スカイツリー ライティング暦 ${LIGHTING_CALENDAR_META.year}年${LIGHTING_CALENDAR_META.month}月 — 粋 ${calendarRidgeCounts.iki}日 · 雅 ${calendarRidgeCounts.miyabi}日 · 幟 ${calendarRidgeCounts.nobori}日 · 特別 ${calendarRidgeCounts.special}日`;
+          if (captionText !== calendarRidgeCaptionShown) {
+            calendarRidgeCaptionShown = captionText;
+            (stageState as any).caption = captionText;
+            const captionEl = document.getElementById("stage-caption");
+            if (captionEl) captionEl.textContent = captionText;
+            renderProbeText();
+          }
+        }
+      }
       if (frame.auditStep !== undefined) {
         // EXP-029: same per-frame pattern as water/band/front —
         // publish the audit step state, re-evaluate feature styles
@@ -2641,7 +2764,7 @@ async function main() {
       stop(); stageStarted = false; stageReady = true;
       Object.assign(stageState, { playing: false, shotIndex: 0, progress: 0 });
       document.getElementById("stage-caption")?.classList.remove("playing");
-      view.setCamera(camera); progress = -1; waterLevel = 0; bandLevel = 100000; frontRadius = -1; frontCentersNow = undefined; frontIntersectionsNow = undefined; auditStepNow = 0; auditGoneThrough = 0; for (const s of auditClassSets) s.clear(); lookIndexNow = 0; lookBlendNow = 0; lookLabelShown = ""; dropElapsedNow = -1; dropCycleNow = 0; dropLandedSet.clear(); dropCaptionShown = ""; corridorPhaseNow = 0; corridorProgressNow = 0; corridorBlockerSet.clear(); corridorHiddenSet.clear(); corridorCaptionShown = ""; recordElapsedNow = -1; recordCycleNow = 0; for (const s of recordClassSets) s.clear(); recordCaptionShown = ""; floorsElapsedNow = -1; floorsCycleNow = 0; floorsAxisNow = "storeys"; floorsLitSet.clear(); floorsCaptionShown = ""; radiusElapsedNow = -1; radiusCenterNow = undefined; radiusLitSet.clear(); radiusEnteredMap.clear(); radiusCaptionShown = ""; usageIndexNow = -1; usageElapsedNow = -1; usageCategoryNow = undefined; usageLitSet.clear(); usageCaptionShown = ""; ruElapsedNow = -1; ruCenterNow = undefined; ruIndexNow = -1; ruPhaseElapsedNow = -1; ruCategoryNow = undefined; ruLitSet.clear(); ruEnteredMap.clear(); ruCaptionShown = ""; skylineIndexNow = -1; skylineElapsedNow = -1; skylineThresholdNow = undefined; skylineLitSet.clear(); skylineCaptionShown = ""; volumeWeightNow = undefined; volumeLabelNow = undefined; volumePopSet.clear(); volumeCaptionShown = ""; volumeClassCycleNow = undefined; volumeClassElapsedNow = 0; for (const s of volClassSets) s.clear(); for (const s of heightClassSets) s.clear(); vclassPopSet.clear(); volumeClassCaptionShown = ""; calendarIndexNow = -1; calendarKindNow = undefined; calendarLitSet.clear(); calendarCaptionShown = ""; tochoIndexNow = -1; tochoKindNow = undefined; tochoLitSet.clear(); tochoCaptionShown = "";
+      view.setCamera(camera); progress = -1; waterLevel = 0; bandLevel = 100000; frontRadius = -1; frontCentersNow = undefined; frontIntersectionsNow = undefined; auditStepNow = 0; auditGoneThrough = 0; for (const s of auditClassSets) s.clear(); lookIndexNow = 0; lookBlendNow = 0; lookLabelShown = ""; dropElapsedNow = -1; dropCycleNow = 0; dropLandedSet.clear(); dropCaptionShown = ""; corridorPhaseNow = 0; corridorProgressNow = 0; corridorBlockerSet.clear(); corridorHiddenSet.clear(); corridorCaptionShown = ""; recordElapsedNow = -1; recordCycleNow = 0; for (const s of recordClassSets) s.clear(); recordCaptionShown = ""; floorsElapsedNow = -1; floorsCycleNow = 0; floorsAxisNow = "storeys"; floorsLitSet.clear(); floorsCaptionShown = ""; radiusElapsedNow = -1; radiusCenterNow = undefined; radiusLitSet.clear(); radiusEnteredMap.clear(); radiusCaptionShown = ""; usageIndexNow = -1; usageElapsedNow = -1; usageCategoryNow = undefined; usageLitSet.clear(); usageCaptionShown = ""; ruElapsedNow = -1; ruCenterNow = undefined; ruIndexNow = -1; ruPhaseElapsedNow = -1; ruCategoryNow = undefined; ruLitSet.clear(); ruEnteredMap.clear(); ruCaptionShown = ""; skylineIndexNow = -1; skylineElapsedNow = -1; skylineThresholdNow = undefined; skylineLitSet.clear(); skylineCaptionShown = ""; volumeWeightNow = undefined; volumeLabelNow = undefined; volumePopSet.clear(); volumeCaptionShown = ""; volumeClassCycleNow = undefined; volumeClassElapsedNow = 0; for (const s of volClassSets) s.clear(); for (const s of heightClassSets) s.clear(); vclassPopSet.clear(); volumeClassCaptionShown = ""; calendarIndexNow = -1; calendarKindNow = undefined; calendarLitSet.clear(); calendarCaptionShown = ""; tochoIndexNow = -1; tochoKindNow = undefined; tochoLitSet.clear(); tochoCaptionShown = ""; calendarRidgeCaptionShown = "";
       if (waterPlane) {
         waterPlaneLevel = 0;
         try { waterPlane.update({ geodetic: { height: WATER_GROUND_DATUM } } as any); }

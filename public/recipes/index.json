@@ -3298,6 +3298,73 @@
       },
       "seed": 42,
       "codeVersion": "0.1.0"
+    },
+    {
+      "id": "exp058-calendar-ridge",
+      "experiment": "EXP-058",
+      "title": "暦の稜線 / 立つクラスはその日のスカイツリーのライティングが決める",
+      "place": "tokyo",
+      "time": "night",
+      "mode": "standard",
+      "cameraOverride": {
+        "lng": 139.7671,
+        "lat": 35.6812,
+        "distance": 10000,
+        "heading": 315,
+        "pitch": -45
+      },
+      "performance": {
+        "loop": true,
+        "clouds": "off",
+        "voidGround": true,
+        "calendarRidge": {
+          "dayCount": 31,
+          "transitionSec": 0.35,
+          "volThresholds": [
+            1535.46,
+            15785.67,
+            159963.93,
+            937121.72
+          ]
+        },
+        "shots": [
+          {
+            "camera": {
+              "lng": 139.7671,
+              "lat": 35.6812,
+              "distance": 10000,
+              "heading": 315,
+              "pitch": -45
+            },
+            "durationSec": 8,
+            "ease": "inout"
+          },
+          {
+            "camera": {
+              "lng": 139.76742,
+              "lat": 35.68416,
+              "distance": 1700,
+              "heading": 315,
+              "pitch": -48
+            },
+            "durationSec": 8,
+            "ease": "out"
+          },
+          {
+            "camera": {
+              "lng": 139.7671,
+              "lat": 35.6812,
+              "distance": 10000,
+              "heading": 315,
+              "pitch": -45
+            },
+            "durationSec": 8,
+            "ease": "out"
+          }
+        ]
+      },
+      "seed": 42,
+      "codeVersion": "0.1.0"
     }
   ]
 }
