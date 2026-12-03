@@ -1330,3 +1330,37 @@ export function aerialPerspectiveUpdate(inscatterOff: boolean): { aerialPerspect
     ? { aerialPerspective: { transmittance: false, inscatter: false } }
     : { aerialPerspective: { transmittance: false } };
 }
+
+// EXP-026 shadow diagnostic (?shadowtest=): the opt-in conditions for
+// isolating why the shadowOnly layer casts no shadows. Static
+// verification (EXP-026.md, 2026-12-03 addendum) proved the layer's
+// initial depthWrite: false is applied by enhancer.mount(initialProps)
+// BEFORE ModelMesh.initDepthMaterial clones the colour material, so
+// every tile's customDepthMaterial inherits depthWrite: false — and
+// the SDK exposes no application-side way to reach the depth
+// material. The remaining question is runtime: does restoring
+// depthWrite on the depth material bring the shadows back? The four
+// conditions differ in exactly one variable each:
+//   (absent)  today's shadowOnly props, verbatim — the baseline.
+//   opaque    castShadow only: the opaque control (do these tiles
+//             cast at all in this scene?).
+//   dwtrue    today's props with depthWrite: true in the layer
+//             spread — the public-API-only isolation of the
+//             layer-level variable (initial props reach the clone,
+//             so the depth material is born with depthWrite: true).
+//   depthfix  today's props + a runtime traversal that forces
+//             depthWrite: true onto every customDepthMaterial —
+//             isolates the depth material itself, post-clone.
+// Pure laws so the tests can pin the parsing and every payload.
+export type ShadowTestCondition = "opaque" | "depthfix" | "dwtrue";
+export const SHADOW_TEST_SUN_ISO = "2026-10-01T15:30:00+09:00";
+export function shadowTestCondition(raw: string | null | undefined): ShadowTestCondition | undefined {
+  return raw === "opaque" || raw === "depthfix" || raw === "dwtrue" ? raw : undefined;
+}
+export function shadowModelProps(condition: ShadowTestCondition | undefined): { castShadow: true; transparent?: true; opacity?: number; depthWrite?: boolean } {
+  if (condition === "opaque") return { castShadow: true };
+  if (condition === "dwtrue") return { castShadow: true, transparent: true, opacity: 0, depthWrite: true };
+  // depthfix and the unflagged baseline share today's props exactly:
+  // depthfix differs only in the runtime patch, never in the payload.
+  return { castShadow: true, transparent: true, opacity: 0, depthWrite: false };
+}

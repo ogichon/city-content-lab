@@ -1,4 +1,4 @@
-import { stageFrame, landingTimeSec, storeysTimeSec, sightLineFromCamera, corridorClass, recordClassOf, withinRadius, withinBand, skylineStateAt, volumeOf, brightnessForLog, volumeClassOf, volumeClassMoved, calendarLit, tochoLit, frontDistanceAt, storeysClassOf, calendarRidgeFactorsAt, aerialPerspectiveUpdate } from "./stage";
+import { stageFrame, landingTimeSec, storeysTimeSec, sightLineFromCamera, corridorClass, recordClassOf, withinRadius, withinBand, skylineStateAt, volumeOf, brightnessForLog, volumeClassOf, volumeClassMoved, calendarLit, tochoLit, frontDistanceAt, storeysClassOf, calendarRidgeFactorsAt, aerialPerspectiveUpdate, shadowTestCondition, shadowModelProps, SHADOW_TEST_SUN_ISO } from "./stage";
 import ThreeView, { Color } from "@navaramap/three";
 import { DefaultPlugin, type DefaultDescriptions } from "@navaramap/three-default-plugin";
 import { getRecipe, getRecipeOrNull, RECIPES, PLACES, TIMES, MATERIALS, seededRank, effectiveCamera } from "./recipes";
@@ -500,6 +500,13 @@ async function main() {
     return;
   }
   const recipe = getRecipe(requestedId);
+  // EXP-026 shadow diagnostic (?shadowtest=opaque|dwtrue|depthfix):
+  // active only on shadowOnly recipes (exp026-shadow-only and its D1
+  // clone). Any other query state — and every non-shadowOnly recipe —
+  // leaves the layer props, the sun sweep and the probe byte-identical
+  // to today. The laws live in stage.ts (shadowTestCondition /
+  // shadowModelProps); see EXP-026.md's 2026-12-03 addendum.
+  const shadowTest = recipe.performance?.shadowOnly ? shadowTestCondition(params.get("shadowtest")) : undefined;
   const stage = params.has("stage") && !!recipe.performance?.shots.length;
   let stageStarted = false;
   let stageReady = false;
@@ -572,6 +579,20 @@ async function main() {
       (view as any).shadowMapViewersEnabled = true;
       (stageState as any).shadowViewersEnabled = !!(view as any).shadowMapViewersEnabled;
     } catch (error) { console.warn("shadow map viewers unavailable", error); }
+  }
+  if (shadowTest) {
+    // Publish the condition on the stage state (hence window.__stage
+    // and the probe line), and pin the sun immediately: with the flag
+    // present the sweep is frozen at SHADOW_TEST_SUN_ISO (the stage
+    // tick below applies the same pin every frame), so the opaque /
+    // dwtrue / depthfix / baseline runs are comparable frame-for-frame
+    // under one fixed mid-afternoon sun. The recipe's camera and
+    // shots are untouched.
+    (stageState as any).shadowTest = shadowTest;
+    (stageState as any).shadowPatched = 0;
+    try { (view as any).atmosphere.date = new Date(SHADOW_TEST_SUN_ISO); }
+    catch (error) { console.warn("shadowtest sun pin unavailable", error); }
+    console.log(`shadowtest: condition ${shadowTest}, sun pinned at ${SHADOW_TEST_SUN_ISO}`);
   }
   const scene = plugin.addDefaultPhotorealScene();
   if (recipe.performance?.sunFix) {
@@ -1627,6 +1648,31 @@ async function main() {
     }
     view.forceUpdate();
   };
+  // EXP-026 shadowtest=depthfix: the runtime patch. The SDK exposes
+  // no application-side handle to a tile's depth material, so the
+  // patch walks the view's scene groups (view._scenes — the same
+  // internal surface the D1 readback reads defensively) and forces
+  // depthWrite: true onto every mesh's customDepthMaterial. Patched
+  // materials are counted in a Set (a material shared by many meshes
+  // counts once) and published as shadowPatched; finding none at all
+  // (patched 0) is itself a reportable result. Re-applied on an
+  // interval because tiles stream in after the layer is created.
+  const shadowPatchedMaterials = new Set<any>();
+  const patchShadowDepthMaterials = () => {
+    if (shadowTest !== "depthfix") return;
+    try {
+      const scenes = (view as any)._scenes as Record<string, any> | undefined;
+      if (!scenes) return;
+      for (const root of Object.values(scenes)) {
+        if (!root || typeof root.traverse !== "function") continue;
+        root.traverse((obj: any) => {
+          const dm = obj?.customDepthMaterial;
+          if (dm && dm.depthWrite !== true) { dm.depthWrite = true; shadowPatchedMaterials.add(dm); }
+        });
+      }
+      (stageState as any).shadowPatched = shadowPatchedMaterials.size;
+    } catch (error) { /* diagnostic only; never break the stage */ }
+  };
   // EXP-039 opt-in: a volumeRidge performance draws NO buildings
   // at all — the aggregated prism field replaces the city in the
   // void (EXP-039.md: 建物そのものは描かない). Its tileset list is
@@ -1664,13 +1710,23 @@ async function main() {
       // cast nothing today). opacity 0 + transparent removes the colour
       // pass; depthWrite false keeps the invisible volumes from
       // occluding the ground they shadow. See EXP-026.md.
-      ...(recipe.performance?.shadowOnly ? { castShadow: true, transparent: true, opacity: 0, depthWrite: false } : {}),
+      // The props come from stage.ts's shadowModelProps law: with no
+      // ?shadowtest flag the payload is exactly the object above; the
+      // diagnostic conditions (opaque / dwtrue / depthfix) each vary
+      // one term of it. See EXP-026.md's 2026-12-03 addendum.
+      ...(recipe.performance?.shadowOnly ? shadowModelProps(shadowTest) : {}),
     } } as any);
     const applyFeature = ({ featureSetId, evaluator }: any) => { evaluators.set(featureSetId, evaluator); evaluator.evaluate(style); };
     layer.on("featureCreated", applyFeature);
     layer.on("featureUpdated", applyFeature);
     try { layer.on("featureRemoved", ({ featureSetId }: any) => { evaluators.delete(featureSetId); }); }
     catch (error) { console.warn("featureRemoved unavailable", error); }
+  }
+  if (shadowTest === "depthfix") {
+    // Once now (any tiles already set up), then every 500 ms so tiles
+    // streaming in later get patched too.
+    patchShadowDepthMaterials();
+    setInterval(patchShadowDepthMaterials, 500);
   }
   if (stage && recipe.performance?.water) {
     // EXP-022: ONE translucent water plane centred on the recipe target; its
@@ -2064,7 +2120,7 @@ async function main() {
   let probeSecs = 0;
   const renderProbeText = () => {
     const el = document.getElementById("stage-probe");
-    if (el) el.textContent = `probe ${probeSecs}s f${probeState.frames} ${stageStarted ? "run" : "wait"} · ${probeState.text}${(stageState as any).waterLevel !== undefined ? ` · w${((stageState as any).waterLevel as number).toFixed(1)}` : ""}${(stageState as any).bandHeight !== undefined ? ` · band${Math.round((stageState as any).bandHeight as number)}m` : ""}${(stageState as any).frontRadius !== undefined ? ` · front${Math.round((stageState as any).frontRadius as number)}m${(stageState as any).frontPlace ? ` ${(stageState as any).frontPlace}` : ""}` : ""}${(stageState as any).auditLabel !== undefined ? ` · audit ${(stageState as any).auditLabel} · 消去 用途${(stageState as any).auditVanishedCounts?.[1] ?? 0} 高さ${(stageState as any).auditVanishedCounts?.[3] ?? 0} 詳細${(stageState as any).auditVanishedCounts?.[4] ?? 0}` : ""}${(stageState as any).lookLabel !== undefined ? ` · look ${(stageState as any).lookLabel}` : ""}${(stageState as any).dropElapsed !== undefined ? ` · drop ${((stageState as any).dropElapsed as number).toFixed(1)}s landed ${(stageState as any).dropLanded ?? 0}` : ""}${(stageState as any).corridorPhase !== undefined ? ` · corridor p${(stageState as any).corridorPhase} blockers ${(stageState as any).corridorBlockers ?? 0} hidden ${(stageState as any).corridorHidden ?? 0}` : ""}${(stageState as any).recordElapsed !== undefined ? ` · record ${((stageState as any).recordElapsed as number).toFixed(1)}s 完全${(stageState as any).recordCounts?.[0] ?? 0} 部分${(stageState as any).recordCounts?.[1] ?? 0} 詳細なし${(stageState as any).recordCounts?.[2] ?? 0}` : ""}${(stageState as any).floorsElapsed !== undefined ? ` · floors ${(stageState as any).floorsAxis ?? ""} ${((stageState as any).floorsElapsed as number).toFixed(1)}s lit ${(stageState as any).floorsLit ?? 0}` : ""}${(stageState as any).radiusElapsed !== undefined ? ` · radius ${((stageState as any).radiusElapsed as number).toFixed(1)}s lit ${(stageState as any).radiusLit ?? 0}` : ""}${(stageState as any).usageCategory !== undefined ? ` · usage ${(stageState as any).usageCategory} ${((stageState as any).usageElapsed as number).toFixed(1)}s lit ${(stageState as any).usageLit ?? 0}` : ""}${(stageState as any).ruCategory !== undefined ? ` · ru ${(stageState as any).ruCategory} ${((stageState as any).ruPhaseElapsed as number).toFixed(1)}s lit ${(stageState as any).ruLit ?? 0}` : ""}${(stageState as any).rimElapsed !== undefined ? ` · rim ${((stageState as any).rimElapsed as number).toFixed(1)}s lit ${(stageState as any).rimLit ?? 0}` : ""}${(stageState as any).skylineThreshold !== undefined ? ` · skyline ${Math.round((stageState as any).skylineThreshold as number)}m lit ${(stageState as any).skylineLit ?? 0}` : ""}${(stageState as any).volumeLabel !== undefined ? ` · volume ${(stageState as any).volumeLabel} w${((stageState as any).volumeWeight as number).toFixed(2)} pop ${(stageState as any).volumePop ?? 0}` : ""}${(stageState as any).volumeClassLabel !== undefined ? ` · vclass ${(stageState as any).volumeClassLabel} pop ${(stageState as any).vclassPop ?? 0}` : ""}${(stageState as any).calendarKind !== undefined ? ` · calendar ${(stageState as any).calendarDate} ${(stageState as any).calendarKind} lit ${(stageState as any).calendarLit ?? 0}` : ""}${(stageState as any).tochoKind !== undefined ? ` · tocho ${(stageState as any).tochoDate} ${(stageState as any).tochoKind} lit ${(stageState as any).tochoLit ?? 0}` : ""}${(stageState as any).calendarRidgeKind !== undefined ? ` · calridge ${(stageState as any).calendarRidgeDate} ${(stageState as any).calendarRidgeKind} f${((stageState as any).calendarRidgeFactors ?? []).map((f: number) => f.toFixed(1)).join("/")}` : ""}${(stageState as any).shadowDiag ? ` · shadowdiag viewers ${(stageState as any).shadowViewerCount ?? "?"} enabled ${(stageState as any).shadowViewersEnabled ? "on" : "off"}` : ""}${(stageState as any).apInscatter !== undefined ? ` · apinscatter ${(stageState as any).apInscatter}` : ""}`;
+    if (el) el.textContent = `probe ${probeSecs}s f${probeState.frames} ${stageStarted ? "run" : "wait"} · ${probeState.text}${(stageState as any).waterLevel !== undefined ? ` · w${((stageState as any).waterLevel as number).toFixed(1)}` : ""}${(stageState as any).bandHeight !== undefined ? ` · band${Math.round((stageState as any).bandHeight as number)}m` : ""}${(stageState as any).frontRadius !== undefined ? ` · front${Math.round((stageState as any).frontRadius as number)}m${(stageState as any).frontPlace ? ` ${(stageState as any).frontPlace}` : ""}` : ""}${(stageState as any).auditLabel !== undefined ? ` · audit ${(stageState as any).auditLabel} · 消去 用途${(stageState as any).auditVanishedCounts?.[1] ?? 0} 高さ${(stageState as any).auditVanishedCounts?.[3] ?? 0} 詳細${(stageState as any).auditVanishedCounts?.[4] ?? 0}` : ""}${(stageState as any).lookLabel !== undefined ? ` · look ${(stageState as any).lookLabel}` : ""}${(stageState as any).dropElapsed !== undefined ? ` · drop ${((stageState as any).dropElapsed as number).toFixed(1)}s landed ${(stageState as any).dropLanded ?? 0}` : ""}${(stageState as any).corridorPhase !== undefined ? ` · corridor p${(stageState as any).corridorPhase} blockers ${(stageState as any).corridorBlockers ?? 0} hidden ${(stageState as any).corridorHidden ?? 0}` : ""}${(stageState as any).recordElapsed !== undefined ? ` · record ${((stageState as any).recordElapsed as number).toFixed(1)}s 完全${(stageState as any).recordCounts?.[0] ?? 0} 部分${(stageState as any).recordCounts?.[1] ?? 0} 詳細なし${(stageState as any).recordCounts?.[2] ?? 0}` : ""}${(stageState as any).floorsElapsed !== undefined ? ` · floors ${(stageState as any).floorsAxis ?? ""} ${((stageState as any).floorsElapsed as number).toFixed(1)}s lit ${(stageState as any).floorsLit ?? 0}` : ""}${(stageState as any).radiusElapsed !== undefined ? ` · radius ${((stageState as any).radiusElapsed as number).toFixed(1)}s lit ${(stageState as any).radiusLit ?? 0}` : ""}${(stageState as any).usageCategory !== undefined ? ` · usage ${(stageState as any).usageCategory} ${((stageState as any).usageElapsed as number).toFixed(1)}s lit ${(stageState as any).usageLit ?? 0}` : ""}${(stageState as any).ruCategory !== undefined ? ` · ru ${(stageState as any).ruCategory} ${((stageState as any).ruPhaseElapsed as number).toFixed(1)}s lit ${(stageState as any).ruLit ?? 0}` : ""}${(stageState as any).rimElapsed !== undefined ? ` · rim ${((stageState as any).rimElapsed as number).toFixed(1)}s lit ${(stageState as any).rimLit ?? 0}` : ""}${(stageState as any).skylineThreshold !== undefined ? ` · skyline ${Math.round((stageState as any).skylineThreshold as number)}m lit ${(stageState as any).skylineLit ?? 0}` : ""}${(stageState as any).volumeLabel !== undefined ? ` · volume ${(stageState as any).volumeLabel} w${((stageState as any).volumeWeight as number).toFixed(2)} pop ${(stageState as any).volumePop ?? 0}` : ""}${(stageState as any).volumeClassLabel !== undefined ? ` · vclass ${(stageState as any).volumeClassLabel} pop ${(stageState as any).vclassPop ?? 0}` : ""}${(stageState as any).calendarKind !== undefined ? ` · calendar ${(stageState as any).calendarDate} ${(stageState as any).calendarKind} lit ${(stageState as any).calendarLit ?? 0}` : ""}${(stageState as any).tochoKind !== undefined ? ` · tocho ${(stageState as any).tochoDate} ${(stageState as any).tochoKind} lit ${(stageState as any).tochoLit ?? 0}` : ""}${(stageState as any).calendarRidgeKind !== undefined ? ` · calridge ${(stageState as any).calendarRidgeDate} ${(stageState as any).calendarRidgeKind} f${((stageState as any).calendarRidgeFactors ?? []).map((f: number) => f.toFixed(1)).join("/")}` : ""}${(stageState as any).shadowDiag ? ` · shadowdiag viewers ${(stageState as any).shadowViewerCount ?? "?"} enabled ${(stageState as any).shadowViewersEnabled ? "on" : "off"}` : ""}${(stageState as any).apInscatter !== undefined ? ` · apinscatter ${(stageState as any).apInscatter}` : ""}${(stageState as any).shadowTest ? ` · shadowtest ${(stageState as any).shadowTest}${(stageState as any).shadowTest === "depthfix" ? ` patched ${(stageState as any).shadowPatched ?? 0}` : ""}` : ""}`;
   };
   if (stage) {
     try { (view as any).on("postRender", probeHandler); } catch (error) { probeState.text = `on-err ${(error as any)?.name ?? "unknown"}`; }
@@ -2108,8 +2164,12 @@ async function main() {
         // uses), so sun, sky and shadows all follow the one stage clock.
         // Only sunSweep recipes produce a sunDate; all others keep the
         // preset's fixed instant.
-        (stageState as any).sunDate = frame.sunDate;
-        try { (view as any).atmosphere.date = new Date(frame.sunDate); }
+        // EXP-026 shadowtest: with ?shadowtest present the sweep is
+        // frozen at SHADOW_TEST_SUN_ISO instead, so all conditions
+        // share one fixed sun. Unflagged runs take frame.sunDate
+        // exactly as before.
+        (stageState as any).sunDate = shadowTest ? SHADOW_TEST_SUN_ISO : frame.sunDate;
+        try { (view as any).atmosphere.date = new Date(shadowTest ? SHADOW_TEST_SUN_ISO : frame.sunDate); }
         catch (error) { console.warn("atmosphere date update unavailable", error); }
       }
       if (recipe.mode === "growth") { progress = frame.progress; refresh(); }
