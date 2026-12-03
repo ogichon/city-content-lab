@@ -3185,6 +3185,83 @@
       "codeVersion": "0.1.0"
     },
     {
+      "id": "exp062-shinjuku-tallest",
+      "experiment": "EXP-062",
+      "title": "新宿の一番高い棟の地図 / 色はそのセルでいちばん高い棟1棟の高さのクラスだけが決める",
+      "place": "tocho",
+      "time": "night",
+      "mode": "standard",
+      "cameraOverride": {
+        "lng": 139.6917,
+        "lat": 35.6896,
+        "distance": 5150,
+        "heading": 0,
+        "pitch": -45
+      },
+      "performance": {
+        "loop": true,
+        "clouds": "off",
+        "voidGround": true,
+        "storeysMap": {
+          "classCount": 5,
+          "thresholds": [
+            38.2,
+            51.6,
+            142.3,
+            193.8
+          ],
+          "shades": [
+            0.075,
+            0.151,
+            0.253,
+            0.439,
+            0.941
+          ],
+          "startSec": 2,
+          "stepSec": 3.6,
+          "flashSec": 0.45,
+          "field": "shinjuku-tallest"
+        },
+        "shots": [
+          {
+            "camera": {
+              "lng": 139.6917,
+              "lat": 35.6896,
+              "distance": 5150,
+              "heading": 0,
+              "pitch": -45
+            },
+            "durationSec": 8,
+            "ease": "inout"
+          },
+          {
+            "camera": {
+              "lng": 139.69227,
+              "lat": 35.69238,
+              "distance": 2200,
+              "heading": 0,
+              "pitch": -50
+            },
+            "durationSec": 8,
+            "ease": "out"
+          },
+          {
+            "camera": {
+              "lng": 139.6917,
+              "lat": 35.6896,
+              "distance": 5150,
+              "heading": 0,
+              "pitch": -45
+            },
+            "durationSec": 8,
+            "ease": "out"
+          }
+        ]
+      },
+      "seed": 42,
+      "codeVersion": "0.1.0"
+    },
+    {
       "id": "exp051-usage-ridge",
       "experiment": "EXP-051",
       "title": "用途の稜線 / 高さは用途ごとの体積だけが決める",

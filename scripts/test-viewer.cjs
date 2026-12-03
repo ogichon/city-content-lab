@@ -68,7 +68,7 @@ const stageCode = stripTypeScriptTypes(read('src/stage.ts')).replace(/^import .*
 const recipeCode = stripTypeScriptTypes(recipes).replaceAll('export ', '');
 const timeline = vm.runInNewContext(recipeCode + '\n' + stageCode + '\n({stageFrame, RECIPES, PLACES, frontDistanceAt, frontIntersectionPoints});');
 const performances = timeline.RECIPES.filter(r => r.performance);
-assert.equal(performances.length, 48);
+assert.equal(performances.length, 49);
 for (const recipe of performances.filter(r => r.performance.progressCurve !== 'tide' && !r.performance.water)) {
   // The house form is 3 shots. EXP-051 session 2 is the one
   // scoped exception: its 8 shots are beat-aligned (a travel +
@@ -771,12 +771,15 @@ assert.equal(exp037.performance.voidGround, true, 'exp037 opts into the void gro
 // the same field under the calendar's standing rule —
 // EXP-058.md), and
 // EXP-059's lens ridge shares it once more (the same void, the
-// volume field inside two walkers' overlap — EXP-059.md), so the pin
-// now names exactly the ten void recipes. skyline
+// volume field inside two walkers' overlap — EXP-059.md), and
+// EXP-062's Shinjuku tallest map shares it once more (the same
+// void, the storeys field's second quantity on its second
+// field — EXP-062.md), so the pin
+// now names exactly the eleven void recipes. skyline
 // remains exp037's alone, and no other recipe's ground or
 // behaviour can change (the regression pin for the spike).
 for (const r of tl037.RECIPES) {
-  if (r.id === 'exp037-skyline' || r.id === 'exp039-volume-ridge' || r.id === 'exp044-storeys-terrain' || r.id === 'exp050-storeys-map' || r.id === 'exp051-usage-ridge' || r.id === 'exp052-radius-ridge' || r.id === 'exp055-shinjuku-storeys' || r.id === 'exp056-tallest-map' || r.id === 'exp058-calendar-ridge' || r.id === 'exp059-lens') continue;
+  if (r.id === 'exp037-skyline' || r.id === 'exp039-volume-ridge' || r.id === 'exp044-storeys-terrain' || r.id === 'exp050-storeys-map' || r.id === 'exp051-usage-ridge' || r.id === 'exp052-radius-ridge' || r.id === 'exp055-shinjuku-storeys' || r.id === 'exp056-tallest-map' || r.id === 'exp058-calendar-ridge' || r.id === 'exp059-lens' || r.id === 'exp062-shinjuku-tallest') continue;
   assert.equal(r.performance?.voidGround, undefined, `${r.id} must not set voidGround`);
   assert.equal(r.performance?.skyline, undefined, `${r.id} must not set skyline`);
 }
@@ -2184,9 +2187,10 @@ assert.equal(exp050.performance.storeysRidge, undefined, 'the map is not the ter
 assert.equal(exp050.performance.volumeRidge, undefined, 'the map is not the volume ridge');
 for (const r of tl050.RECIPES) {
   // EXP-055 is the flag's second user (field: "shinjuku") and
-  // EXP-056 its third (field: "tallest") — their own contract
+  // EXP-056 its third (field: "tallest") and EXP-062 its fourth
+  // (field: "shinjuku-tallest") — their own contract
   // blocks pin them; every other recipe stays out.
-  if (r.id === 'exp050-storeys-map' || r.id === 'exp055-shinjuku-storeys' || r.id === 'exp056-tallest-map') continue;
+  if (r.id === 'exp050-storeys-map' || r.id === 'exp055-shinjuku-storeys' || r.id === 'exp056-tallest-map' || r.id === 'exp062-shinjuku-tallest') continue;
   assert.equal(r.performance?.storeysMap, undefined, `${r.id} must not set storeysMap`);
 }
 // Framing: the wide shot is EXP-039's adjusted wide verbatim;
@@ -3797,3 +3801,213 @@ assert.ok(viewer.includes('重なりが消える'), 'caption narrates the deaths
 assert.ok(viewer.includes('有楽町側'), 'caption names the second meeting by its district');
 assert.ok(viewer.includes('2つの歩く点の周り半径'), 'caption states the standing rule (the overlap of two 800 m discs)');
 console.log('PASS: EXP-059 lens ridge (P1b pairing pinned verbatim — both walkers phased at C, counter-rotating; lens law = min of the two gate factors, pinned at the band edges; lensCenters published only for exp059, coinciding at C at the seam and swapping A/B at t=8/16; the gate reproduced through shipped code at dt=0.02: 83 full cells + the 219.6 m peak at factor 1.0 at the opening, max 85 cells / 137.8 m at t=11.98, deaths [3.90, 10.72] and [13.28, 20.10] — 6.84 s each, 13.68 s total; phase clock pinned against the recomputed profile; framing = EXP-052 parked wide verbatim, both meetings registered central under projCal (|f_cal| <= 0.2) with the 1.126 SE-rim caveat on record; dark pin precedes the gate, outside dimmed to 0.07 by the cell\'s own factor, base descs untouched)');
+
+// EXP-062 contract: the Shinjuku tallest map is EXP-056's
+// quantity on EXP-055's field — the same opt-in flag
+// (performance.storeysMap) with field: "shinjuku-tallest",
+// the same assembly clock (stage.ts's storeysMapAt, shared,
+// published for this recipe too), ShinjukuTallestMapDesc
+// (TallestMapDesc with only the cell source overridden),
+// fed by the Shinjuku max-height aggregation
+// (src/shinjukuTallestCells.ts: the SAME 399 H3 res-10 cells
+// as EXP-055 — geometry verbatim from
+// src/shinjukuStoreysCells.ts — each cell's quantity the
+// MAXIMUM of its buildings' recorded measuredHeight, NOT a
+// sum; 13,417 buildings, 12,307 with a height record). The
+// gate that admitted the transfer (queue-5 W3) is pinned
+// from the baked module: height coverage 0.9173 >= 0.85, 17
+// cells at >=150 m with a largest cluster of 6, top-20
+// overlap 0 against EXP-055's storeys portrait. The class
+// design is this field-and-quantity's own: five classes on
+// the whole field's [50 / 80 / 95 / 99] percentiles
+// (thresholds 38.2 / 51.6 / 142.3 / 193.8 m; class counts
+// 199 / 119 / 61 / 16 / 4) — EXP-056's dark rule (no height
+// record at all) never fires here, so there are NO dark
+// cells and every cell stands. The emblem is verified by
+// name: the field maximum is the Tokyo Metropolitan
+// Government Building No. 1 itself, census-measured 226 m
+// (never the nominal 243 m).
+const tl062 = vm.runInNewContext(recipeCode + '\n' + stageCode + '\n({stageFrame, storeysMapAt, storeysClassOf, RECIPES});');
+const exp062 = performances.find(r => r.id === 'exp062-shinjuku-tallest');
+assert.ok(exp062, 'exp062-shinjuku-tallest performance exists');
+assert.deepEqual(JSON.parse(JSON.stringify(exp062.performance.storeysMap)), { classCount: 5, thresholds: [38.2, 51.6, 142.3, 193.8], shades: [0.075, 0.151, 0.253, 0.439, 0.941], startSec: 2, stepSec: 3.6, flashSec: 0.45, field: 'shinjuku-tallest' }, 'storeys map config = EXP-062.md design (the form\'s displayed-luminance ladder, EXP-050 clock, this field-and-quantity\'s thresholds)');
+assert.equal(exp062.place, 'tocho', 'the piece stands on the Tocho place');
+assert.equal(exp062.performance.voidGround, true, 'exp062 stands in the void');
+assert.equal(exp062.performance.storeysRidge, undefined, 'the map is not the terrain');
+assert.equal(exp062.performance.volumeRidge, undefined, 'the map is not the volume ridge');
+assert.equal(exp050.performance.storeysMap.field, undefined, 'EXP-050 keeps the default field — its behaviour is unchanged');
+assert.equal(exp055.performance.storeysMap.field, 'shinjuku', 'EXP-055 keeps its field — its behaviour is unchanged');
+assert.equal(exp056.performance.storeysMap.field, 'tallest', 'EXP-056 keeps its field — its behaviour is unchanged');
+// Framing (EXP-062.md): EXP-055's grammar (wide -> medium ->
+// wide, north-up) with its wide verbatim; the medium on the
+// class>=3 centroid at 2,200 m. cameraOverride IS the wide
+// (static seam).
+assert.deepEqual(JSON.parse(JSON.stringify(exp062.cameraOverride)), { lng: 139.6917, lat: 35.6896, distance: 5150, heading: 0, pitch: -45 }, 'cameraOverride = EXP-055\'s north-up wide on the Tocho anchor, verbatim');
+assert.deepEqual(JSON.parse(JSON.stringify(exp062.performance.shots[0].camera)), JSON.parse(JSON.stringify(exp062.cameraOverride)), 'wide shot = cameraOverride');
+assert.deepEqual(JSON.parse(JSON.stringify(exp062.performance.shots[2].camera)), JSON.parse(JSON.stringify(exp062.cameraOverride)), 'return shot = the wide');
+assert.deepEqual(JSON.parse(JSON.stringify(exp062.performance.shots[1].camera)), { lng: 139.69227, lat: 35.69238, distance: 2200, heading: 0, pitch: -50 }, 'medium targets the class>=3 centroid (the spire district) at 2,200 m');
+// The shared clock publishes for exp062 exactly as for exp050.
+const cfg062 = exp062.performance.storeysMap;
+assert.equal(tl062.stageFrame(exp062, 1).storeysMapStep, 0);
+assert.equal(tl062.stageFrame(exp062, 3).storeysMapMinClass, 4);
+assert.equal(tl062.stageFrame(exp062, 2.2).storeysMapFlashClass, 4, 'the top class flashes on entry');
+assert.equal(tl062.stageFrame(exp062, 16.4).storeysMapMinClass, 0, 'the bottom class is on the map from 16.4 s');
+assert.equal(tl062.stageFrame(exp062, 20).storeysMapPhase, 'hold');
+assert.equal(tl062.stageFrame(exp062, 12).ridgeExtrude, undefined, 'exp062 does not publish EXP-039 state');
+// The aggregation module, pinned against the gate measurement.
+const shinjukuTallestCode = stripTypeScriptTypes(read('src/shinjukuTallestCells.ts')).replace(/^import .*;$/gm, '').replaceAll('export ', '');
+const shinjukuTallestMod = vm.runInNewContext(shinjukuTallestCode + '\n({SHINJUKU_TALLEST_CELLS, SHINJUKU_TALLEST_META});');
+const meta062 = shinjukuTallestMod.SHINJUKU_TALLEST_META;
+assert.equal(meta062.anchor.lng, 139.6917); assert.equal(meta062.anchor.lat, 35.6896);
+assert.equal(meta062.h3Resolution, 10);
+assert.equal(meta062.areaRadiusM, 2000);
+assert.equal(meta062.aggregatedBuildings, 13417);
+assert.equal(meta062.heightKnownBuildings, 12307);
+assert.equal(meta062.excludedNoHeight, 1110);
+assert.ok(Math.abs(meta062.heightCoverageShare - 0.9173) < 0.0001, 'gate bar 1: height coverage 0.9173 >= 0.85');
+assert.equal(meta062.cellsTotal, 399);
+assert.equal(meta062.cellsStanding, 399);
+assert.equal(meta062.cellsFlatDark, 0, 'zero dark cells: every cell has a height record (the gate\'s cellsNoHeightRecord = 0)');
+assert.equal(meta062.maxHeightM, 226, 'the field maximum is the census-measured 226 m — never the nominal 243 m');
+assert.equal(meta062.tallestBuildingName, '東京都庁第一本庁舎', 'the emblem is named in the census record itself');
+assert.equal(meta062.tallestCell.heightM, 226);
+assert.equal(meta062.tallestCell.buildings, 6);
+assert.equal(meta062.tallestCell.coverage, 1, 'every building in the Tocho cell carries a height record');
+assert.equal(shinjukuTallestMod.SHINJUKU_TALLEST_CELLS.length, 399);
+assert.equal(shinjukuTallestMod.SHINJUKU_TALLEST_CELLS.reduce((a, c) => a + c.n, 0), 13417, 'every field building is in exactly one cell');
+assert.equal(shinjukuTallestMod.SHINJUKU_TALLEST_CELLS.filter(c => c.dark === 1).length, 0, 'no dark cells on this field');
+assert.equal(shinjukuTallestMod.SHINJUKU_TALLEST_CELLS.filter(c => c.dark === 0).length, 399, 'the class population is the whole field');
+// Geometry identity: the same field, cell-for-cell — centres,
+// drawn rings and building counts equal EXP-055's module at
+// every index (the field's two portraits compare directly).
+for (let i = 0; i < 399; i++) {
+  assert.equal(shinjukuTallestMod.SHINJUKU_TALLEST_CELLS[i].c[0], shinjukuMod.SHINJUKU_STOREYS_CELLS[i].c[0], `cell ${i} centre x matches EXP-055`);
+  assert.equal(shinjukuTallestMod.SHINJUKU_TALLEST_CELLS[i].c[1], shinjukuMod.SHINJUKU_STOREYS_CELLS[i].c[1], `cell ${i} centre z matches EXP-055`);
+  assert.equal(JSON.stringify(shinjukuTallestMod.SHINJUKU_TALLEST_CELLS[i].ring), JSON.stringify(shinjukuMod.SHINJUKU_STOREYS_CELLS[i].ring), `cell ${i} ring matches EXP-055`);
+  assert.equal(shinjukuTallestMod.SHINJUKU_TALLEST_CELLS[i].n, shinjukuMod.SHINJUKU_STOREYS_CELLS[i].n, `cell ${i} building count matches EXP-055`);
+}
+// The class table, recomputed from the baked module.
+const classCounts062 = [0, 0, 0, 0, 0];
+for (const c of shinjukuTallestMod.SHINJUKU_TALLEST_CELLS) {
+  const k = tl062.storeysClassOf(c.m, cfg062.thresholds);
+  assert.ok(k >= 0 && k <= 4, 'every cell has a class');
+  classCounts062[k]++;
+}
+assert.deepEqual(classCounts062, [199, 119, 61, 16, 4], 'class counts = gate measurement');
+const sortedM062 = shinjukuTallestMod.SHINJUKU_TALLEST_CELLS.map(c => c.m).sort((a, b) => a - b);
+for (const [thr, share] of [[38.2, 0.5], [51.6, 0.8], [142.3, 0.95], [193.8, 0.99]]) {
+  const below = sortedM062.filter(m => m < thr).length / sortedM062.length;
+  assert.ok(Math.abs(below - share) < 0.005, `threshold ${thr} sits at the ${(share * 100)}th percentile (got ${(below * 100).toFixed(2)}%)`);
+}
+const rows062 = [];
+for (let step = 1; step <= 5; step++) {
+  const entering = 5 - step;
+  let cumCells = 0;
+  for (const c of shinjukuTallestMod.SHINJUKU_TALLEST_CELLS) {
+    if (tl062.storeysClassOf(c.m, cfg062.thresholds) >= entering) cumCells++;
+  }
+  rows062.push(cumCells);
+}
+assert.deepEqual(rows062, [4, 20, 81, 200, 399], 'cumulative cells per reveal step');
+// Gate bars from the module: the tall population exists as a
+// district, not a scatter (clusters by centre adjacency —
+// adjacent res-10 centres are ~121-140 m apart in the baked
+// frame, second neighbours >= ~210 m, so 150 m separates
+// them cleanly), and the portrait is NOT EXP-055's (top-20
+// overlap 0, recomputed cell-for-cell).
+const tall062 = shinjukuTallestMod.SHINJUKU_TALLEST_CELLS.filter(c => c.m >= 150);
+assert.equal(tall062.length, 17, 'gate bar 2: 17 cells at >=150 m');
+const seen062 = new Set();
+const clusters062 = [];
+for (const c of tall062) {
+  if (seen062.has(c)) continue;
+  const stack = [c]; seen062.add(c); let size = 0;
+  while (stack.length) {
+    const cur = stack.pop(); size++;
+    for (const o of tall062) if (!seen062.has(o) && Math.hypot(o.c[0] - cur.c[0], o.c[1] - cur.c[1]) <= 150) { seen062.add(o); stack.push(o); }
+  }
+  clusters062.push(size);
+}
+assert.equal(Math.max(...clusters062), 6, 'gate bar 2: the largest >=150 m cluster is 6 cells');
+assert.deepEqual([...clusters062].sort((a, b) => b - a), [6, 3, 2, 2, 1, 1, 1, 1], 'gate cluster sizes');
+const top20Of062 = (cells, val) => cells.map((c, i) => [val(c), i]).sort((a, b) => b[0] - a[0]).slice(0, 20).map(([, i]) => `${cells[i].c[0]},${cells[i].c[1]}`);
+const topMax062 = new Set(top20Of062(shinjukuTallestMod.SHINJUKU_TALLEST_CELLS, c => c.m));
+const ovSto062 = top20Of062(shinjukuMod.SHINJUKU_STOREYS_CELLS, c => c.s).filter(k => topMax062.has(k)).length;
+assert.equal(ovSto062, 0, 'gate bar 3: top-20 overlap vs the storeys portrait = 0 (<= 5)');
+// Anchors: the field peak is the Tocho cell at the anchor's
+// feet (top class); EXP-055's storeys peak cell (Hyakunincho,
+// 345 storeys) is the BOTTOM class here — the inversion
+// between the field's two portraits; EXP-055's volume peak
+// cell (Nishi-Shinjuku 2-chome) is class 3 by max.
+const peak062 = shinjukuTallestMod.SHINJUKU_TALLEST_CELLS.reduce((a, b) => (b.m > a.m ? b : a));
+assert.equal(peak062.m, 226, 'the field peak cell carries the 226 m Tocho');
+assert.equal(tl062.storeysClassOf(peak062.m, cfg062.thresholds), 4, 'field peak = top class');
+assert.equal(meta062.tallestCell.lng, 139.69142); assert.equal(meta062.tallestCell.lat, 35.69001);
+const peakSto062 = shinjukuTallestMod.SHINJUKU_TALLEST_CELLS[shinjukuMod.SHINJUKU_STOREYS_CELLS.indexOf(peak055)];
+assert.equal(peakSto062.m, 37.5, 'the storeys peak cell\'s tallest building is 37.5 m');
+assert.equal(tl062.storeysClassOf(peakSto062.m, cfg062.thresholds), 0, 'the storeys peak sits in the BOTTOM class here — the inversion, mirrored');
+const volPeak062 = shinjukuTallestMod.SHINJUKU_TALLEST_CELLS[shinjukuMod.SHINJUKU_STOREYS_CELLS.indexOf(volPeak055)];
+assert.equal(volPeak062.m, 179.5, 'the volume peak cell\'s tallest building is 179.5 m');
+assert.equal(tl062.storeysClassOf(volPeak062.m, cfg062.thresholds), 3, 'the volume peak is class 3 by max — high, but not the top');
+// The shade ladder is the form's, unchanged (same shader,
+// same night preset): forward-computed through the B1
+// display chain it lands on the same displayed targets as
+// EXP-055/056, and the unrevealed state sits at the B1
+// calibration. (There is no coverage-dark on this field to
+// place.)
+const disp062 = cfg062.shades.map(s => dispL056(porc056.map(p => p * s * (0.75 + 0.45 * diff056))));
+const targets062 = [0.20, 0.42, 0.60, 0.76, 0.90];
+disp062.forEach((d, i) => assert.ok(Math.abs(d - targets062[i]) < 0.012, `class ${i} displays at ${targets062[i]} (got ${d.toFixed(3)})`));
+for (let i = 1; i < 5; i++) assert.ok(disp062[i] - disp062[i - 1] >= 0.13, `displayed step ${i} >= 0.14 nominal (got ${(disp062[i] - disp062[i - 1]).toFixed(3)})`);
+assert.ok(Math.abs(dispL056(dark056.map(d => d * 0.2 * (0.7 + 0.5 * diff056))) - 0.047) < 0.01, 'unrevealed displays at 0.047 (the B1 calibration)');
+// Framing under the calibrated projector (projCal055 — the
+// Tocho-anchored projCal, K = 1.25, EXP-054): the wide is
+// EXP-055's verbatim, so the whole field holds at the same
+// registered worst; the Tocho cell sits at frame centre;
+// the spires and the eastern outlier are registered; the
+// medium's contents are pinned.
+const wide062 = exp062.performance.shots[0].camera;
+const med062 = exp062.performance.shots[1].camera;
+let worst062 = 0;
+for (const c of shinjukuTallestMod.SHINJUKU_TALLEST_CELLS) {
+  for (const p of [c.c, ...c.ring]) {
+    const lng = 139.6917 + (-p[0]) / (111320 * Math.cos(35.6896 * Math.PI / 180));
+    const lat = 35.6896 + p[1] / 110540;
+    const q = projCal055(wide062, lng, lat);
+    worst062 = Math.max(worst062, Math.abs(q.fx), Math.abs(q.fy));
+  }
+}
+assert.ok(worst062 <= 0.80, `wide holds every cell centre + ring vertex inside the calibrated margin (got ${worst062.toFixed(3)})`);
+assert.ok(worst062 > 0.76 && worst062 < 0.80, `wide worst is the registered 0.788 (the eastern rim vertex, as in EXP-055 — got ${worst062.toFixed(3)})`);
+const reg062 = (cam, lng, lat, fx, fy, name) => {
+  const q = projCal055(cam, lng, lat);
+  assert.ok(Math.abs(q.fx - fx) < 0.03 && Math.abs(q.fy - fy) < 0.03, `${name} at (${fx >= 0 ? '+' : ''}${fx.toFixed(2)}, ${fy >= 0 ? '+' : ''}${fy.toFixed(2)}) (got ${q.fx.toFixed(3)} / ${q.fy.toFixed(3)})`);
+};
+reg062(wide062, 139.69142, 35.69001, -0.01, 0.02, 'the Tocho cell (226 m) in the wide — frame centre, at the anchor\'s feet');
+reg062(wide062, 139.69422, 35.69189, 0.08, 0.10, 'the Mitsui Building cell (207.1 m) in the wide');
+reg062(wide062, 139.69118, 35.68591, -0.02, -0.18, 'the Park Tower cell (198.9 m) in the wide');
+reg062(wide062, 139.69555, 35.6918, 0.12, 0.10, 'the Center Building cell (193.8 m) in the wide');
+reg062(wide062, 139.70114, 35.69556, 0.29, 0.25, 'the Kabukicho spire (189.8 m, the east\'s tallest) in the wide');
+reg062(med062, 139.69142, 35.69001, -0.07, -0.30, 'the Tocho cell in the medium');
+reg062(med062, 139.69118, 35.68591, -0.11, -0.95, 'the Park Tower cell in the medium (the district\'s southern edge)');
+reg062(med062, 139.70114, 35.69556, 0.62, 0.34, 'the Kabukicho spire in the medium');
+const medCounts062 = [0, 0, 0, 0, 0];
+for (const c of shinjukuTallestMod.SHINJUKU_TALLEST_CELLS) {
+  const lng = 139.6917 + (-c.c[0]) / (111320 * Math.cos(35.6896 * Math.PI / 180));
+  const lat = 35.6896 + c.c[1] / 110540;
+  const q = projCal055(med062, lng, lat);
+  if (Math.abs(q.fx) <= 1 && Math.abs(q.fy) <= 1) medCounts062[tl062.storeysClassOf(c.m, cfg062.thresholds)]++;
+}
+assert.deepEqual(medCounts062, [130, 72, 45, 16, 4], 'medium contents per class (267 cells in frame, every class present)');
+assert.equal(medCounts062[3] + medCounts062[4], 20, 'medium holds all 20 top-two-class cells');
+// Desc + viewer wiring: the subclass chain, the field
+// branch, the max-semantics captions with the named peak.
+const shinjukuTallestMeshSrc = read('src/shinjukuTallestMapMesh.ts');
+assert.ok(shinjukuTallestMeshSrc.includes('extends TallestMapDesc'), 'shinjuku tallest desc parameterises EXP-056\'s desc');
+assert.ok(shinjukuTallestMeshSrc.includes('SHINJUKU_TALLEST_CELLS'), 'shinjuku tallest desc draws the Shinjuku tallest cells');
+assert.ok(viewer.includes('registerMesh("storeysMap", ShinjukuTallestMapDesc as any)'), 'viewer registers the Shinjuku tallest desc under the shared mesh name for the shinjuku-tallest field');
+assert.ok(viewer.includes('smCfg.field === "shinjuku-tallest"'), 'the shinjuku-tallest branch is the recipe flag');
+assert.ok(viewer.includes('tallestMapMeta = SHINJUKU_TALLEST_META'), 'caption counts follow the Shinjuku tallest aggregation');
+assert.ok(viewer.includes('tallestBuildingName'), 'the caption peak texts read the named tallest building when the meta carries one');
+assert.ok(viewer.includes('高さの記録のないセルはない'), 'the standing line states the zero-dark-cell field honestly');
+console.log('PASS: EXP-062 Shinjuku tallest map (gate pinned from the baked module: coverage 0.9173, 17 cells >=150 m, largest cluster 6, top-20 overlap 0 vs the storeys portrait; geometry identical to EXP-055 cell-for-cell; class design recomputed — the whole field\'s percentile thresholds, counts, cumulative rows; dark rule never fires — zero dark cells; anchors pinned — the 226 m Tocho named in the census record at frame centre, the storeys peak in the bottom class (the inversion mirrored), the volume peak class 3; shade ladder forward-computed through the B1 chain to the form\'s displayed targets; shared clock published for exp062; framing under projCal: EXP-055\'s wide verbatim at worst 0.788 <= 0.8, spires + the eastern outlier registered, medium contents pinned with all 20 top-two-class cells)');
