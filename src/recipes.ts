@@ -509,6 +509,28 @@ export interface Recipe {
     // words in the caption, never as pixels. Existing recipes
     // never set this, so their behaviour is unchanged.
     calendar?: { dayCount: number; towerThresholdM: number };
+    // EXP-058 opt-in (viewer.ts / stage.ts / calendarRidgeMesh.ts).
+    // calendarRidge is the calendar driving the ridge's
+    // SILHOUETTE: the loop plays the SAME baked month as
+    // EXP-040 (src/lightingCalendar.ts, October 2026) in
+    // dayCount equal day cuts (stage.ts's calendarDayAt, the
+    // one pure clock all three calendars share), and the day's
+    // kind decides which of EXP-041's volume classes STAND on
+    // EXP-039's prism field (stage.ts's
+    // calendarRidgeClassStands): 粋 days every class stands,
+    // 雅 days the top class alone stands (volThresholds'
+    // highest band — the re-cut recorded in EXP-058.md: the
+    // upper two classes failed the queue's 2x standing-volume
+    // bar at 1.246x; the top class alone passes at 6.51x),
+    // 幟 / special days no class stands and the ridge is gone
+    // — the flat map remains, shaded, never darkened for the
+    // calendar (dark is the coverage rule's alone). At each
+    // day boundary the standing set re-composes over
+    // transitionSec (stage.ts's calendarRidgeFactorsAt,
+    // per-class smoothstep factors in the desc's shader);
+    // the date and the caption still cut hard. Existing
+    // recipes never set this, so their behaviour is unchanged.
+    calendarRidge?: { dayCount: number; transitionSec: number; volThresholds: number[] };
     // EXP-045 opt-in (viewer.ts / stage.ts). tochoCalendar is
     // the in-field calendar: the loop plays ONE real month of
     // the Tokyo Metropolitan Government Building's special
@@ -1461,6 +1483,38 @@ export const RECIPES: Recipe[] = [
   // places the mesh at the place target (the aggregation
   // anchor) explicitly, as for every ridge recipe.
   { id: "exp052-radius-ridge", experiment: "EXP-052", title: "半径の稜線 / 稜線は歩く点の周り800mの中だけ立つ", place: "tokyo", time: "night", mode: "standard", cameraOverride: { lng: 139.7671, lat: 35.6812, distance: 7600, heading: 315, pitch: -45 }, performance: { loop: true, clouds: "off", voidGround: true, radiusRidge: { radiusM: 800, bandM: 100, gateRoute: { start: { lng: 139.7725, lat: 35.6762, distance: 1500, heading: 322, pitch: -50 }, shots: [{ camera: { lng: 139.74518, lat: 35.68986, distance: 1500, heading: 315, pitch: -50 }, durationSec: 8, ease: "inout" }, { camera: { lng: 139.76489, lat: 35.68945, distance: 1500, heading: 315, pitch: -50 }, durationSec: 8, ease: "inout" }, { camera: { lng: 139.7725, lat: 35.6762, distance: 1500, heading: 322, pitch: -50 }, durationSec: 8, ease: "inout" }] } }, shots: [{ camera: { lng: 139.7671, lat: 35.6812, distance: 7600, heading: 315, pitch: -45 }, durationSec: 8, ease: "inout" }, { camera: { lng: 139.7671, lat: 35.6812, distance: 7600, heading: 315, pitch: -45 }, durationSec: 8, ease: "inout" }, { camera: { lng: 139.7671, lat: 35.6812, distance: 7600, heading: 315, pitch: -45 }, durationSec: 8, ease: "inout" }] }, seed: 42, codeVersion: CODE_VERSION },
+  // EXP-058: the calendar ridge (queue-4 P6, see EXP-058.md).
+  // One rule: その日のスカイツリーのライティングが、立つ
+  // 体積クラスを決める — the SAME verified October 2026
+  // Skytree calendar EXP-040 baked (src/lightingCalendar.ts,
+  // 粋 10 / 雅 8 / 幟 9 / 特別 4) drives EXP-039's prism
+  // field by EXP-041's volume classes: on a 粋 day all five
+  // classes stand (1,023 cells, 217,870,794 m3), on a 雅 day
+  // the top class alone stands (25 cells, 33,484,662 m3 —
+  // the director's re-cut: EXP-041's upper band of classes
+  // 4+5 would still stand 522 cells carrying 80.3% of the
+  // volume, a ratio of only 1.246x against the queue's
+  // pre-registered 2x bar; the top class alone passes at
+  // 6.51x), and on 幟 / special days nothing stands — the
+  // ridge is gone and the shaded flat map remains. The day
+  // clock is EXP-040's own (calendarDayAt, 31 hard day cuts
+  // over the 24 s loop); at each boundary the standing set
+  // re-composes over the day's first 0.35 s (per-class
+  // factors, stage.ts's calendarRidgeFactorsAt). Classes are
+  // computed from the cells' real volume sums by the
+  // volumeClassOf rule on volThresholds (EXP-041's landmarks,
+  // verbatim); heights stay each cell's real prism height.
+  // Coverage-dark cells never stand on any day. Framing is
+  // the ridge form's grammar (wide -> medium -> wide): the
+  // medium is EXP-039's verbatim (the Otemachi midpoint,
+  // 1,700 m / 315 / -48); the wide keeps EXP-039's target /
+  // heading / pitch but is pulled back to 10,000 m — the
+  // verbatim 7,600 m breaks the calibrated discipline
+  // (projCal, K = 1.25) for the full cell set on this field
+  // (worst 1.126, EXP-056's registered measurement), and at
+  // 10,000 m the worst is 0.786 <= 0.8 (EXP-058.md).
+  // cameraOverride IS the wide, so the loop seam is static.
+  { id: "exp058-calendar-ridge", experiment: "EXP-058", title: "暦の稜線 / 立つクラスはその日のスカイツリーのライティングが決める", place: "tokyo", time: "night", mode: "standard", cameraOverride: { lng: 139.7671, lat: 35.6812, distance: 10000, heading: 315, pitch: -45 }, performance: { loop: true, clouds: "off", voidGround: true, calendarRidge: { dayCount: 31, transitionSec: 0.35, volThresholds: [1535.46, 15785.67, 159963.93, 937121.72] }, shots: [{ camera: { lng: 139.7671, lat: 35.6812, distance: 10000, heading: 315, pitch: -45 }, durationSec: 8, ease: "inout" }, { camera: { lng: 139.76742, lat: 35.68416, distance: 1700, heading: 315, pitch: -48 }, durationSec: 8, ease: "out" }, { camera: { lng: 139.7671, lat: 35.6812, distance: 10000, heading: 315, pitch: -45 }, durationSec: 8, ease: "out" }] }, seed: 42, codeVersion: CODE_VERSION },
 ];
 
 export function effectiveCamera(recipe: Recipe): PlaceDef["camera"] {

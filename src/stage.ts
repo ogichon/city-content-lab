@@ -572,6 +572,51 @@ export function calendarLit(kind: string, height: unknown, thresholdM: number): 
   return false;
 }
 
+// EXP-058: one volume class against the day's standing rule.
+// The calendar decides which of EXP-041's volume classes STAND
+// (extruded) that day — 粋 (iki): every class stands; 雅
+// (miyabi): ONLY the top class stands (the director's re-cut,
+// EXP-058.md: with EXP-041's upper band of classes 4+5 the
+// standing-volume ratio against 粋 was 1.246x, failing the
+// queue's pre-registered 2x bar, because the class boundaries
+// are percentiles of BUILDINGS while a cell sums ~24 buildings
+// — the modal cell is class 4; with the top class alone the
+// ratio is 6.51x and the rule stays one line); 幟 / special
+// days: no class stands, the ridge is gone. classIndex is the
+// volumeClassOf index (0 = lowest .. classCount-1 = top).
+// Pure, shared between viewer.ts and the tests.
+export function calendarRidgeClassStands(kind: string, classIndex: number, classCount: number): boolean {
+  if (kind === "iki") return true;
+  if (kind === "miyabi") return classIndex === classCount - 1;
+  return false;
+}
+
+// EXP-058: the per-class extrusion factors at a moment inside
+// a day. Days are discrete (the calendarDayAt hard cut — the
+// DATE and the caption change at the boundary), but the
+// silhouette re-composes over the day's first transitionSec:
+// each class's factor smoothsteps from the PREVIOUS day's
+// standing target to today's. A class standing on both days
+// never moves (its factor is 1 throughout — a 雅 run inside a
+// 粋 stretch holds the crown), and a class flat on both days
+// stays 0. prevKind undefined means "no previous day" and
+// yields today's targets immediately (the viewer always
+// passes the wrapped previous day of the baked month, so the
+// loop seam — Oct 31 (other) into Oct 1 (other) — is exact).
+// Returns one factor per class, lowest first. Pure, shared
+// between viewer.ts (via the desc's setClassFactors) and the
+// tests.
+export function calendarRidgeFactorsAt(prevKind: string | undefined, kind: string, dayElapsed: number, transitionSec: number, classCount: number): number[] {
+  const blend = transitionSec > 0 ? smoothstep(dayElapsed / transitionSec) : 1;
+  const factors: number[] = [];
+  for (let c = 0; c < classCount; c++) {
+    const to = calendarRidgeClassStands(kind, c, classCount) ? 1 : 0;
+    const from = prevKind === undefined ? to : calendarRidgeClassStands(prevKind, c, classCount) ? 1 : 0;
+    factors.push(from + (to - from) * blend);
+  }
+  return factors;
+}
+
 // EXP-045: one feature against the Tocho day's state. The memo's
 // rule — 新宿の街は、都庁が色づく日にだけ塔の層が灯る: on a
 // "special" day (the official diary carries at least one dated
@@ -1098,11 +1143,31 @@ export function stageFrame(recipe: Recipe, elapsedSec: number) {
         tochoIndex = day.index;
         tochoElapsed = day.dayElapsed;
       }
+      // EXP-058: the calendar ridge. The SAME pure day clock as
+      // EXP-040/045 (calendarDayAt — one implementation, three
+      // calendars): calendarRidgeIndex is the current day's
+      // position in the baked month (src/lightingCalendar.ts,
+      // the same table EXP-040 verified) and calendarRidgeElapsed
+      // the seconds since that day began (the re-composition
+      // clock). The day ENTRY (kind / real name) and the
+      // per-class factors are resolved by the viewer from the
+      // baked table via calendarRidgeFactorsAt — stage.ts stays
+      // table-free, the usagePhaseAt pattern. Recipes without
+      // performance.calendarRidge get undefined and the viewer
+      // never touches the calendar-ridge state; EXP-040's own
+      // calendarIndex stays its alone.
+      let calendarRidgeIndex: number | undefined;
+      let calendarRidgeElapsed: number | undefined;
+      if (performance.calendarRidge) {
+        const day = calendarDayAt(elapsed, total, performance.calendarRidge.dayCount);
+        calendarRidgeIndex = day.index;
+        calendarRidgeElapsed = day.dayElapsed;
+      }
       // EXP-017: stage choreography is authoritative for lift too. The old
       // extra orbit (+1.2 deg/s) and distance breathing compounded with the
       // shot interpolation and pushed the camera into the lifted slab field,
       // so they are no longer applied during performances.
-      return { camera, shotIndex: i, progress: performance.progressCurve === "tide" ? 0.5 - 0.5 * Math.cos(2 * Math.PI * (elapsed / total)) : elapsed / total, waterLevel: performance.water ? waterLevelAt(performance.water, elapsed / total) : 0, sunDate, bandHeight, frontRadius, frontPlace, frontCenters, frontIntersections, auditStep, auditGoneThrough, auditLabel, lookIndex, lookBlend, lookLabel, lookLine, dropElapsed, dropCycle, corridorPhase, corridorProgress, recordElapsed, recordCycle, floorsElapsed, floorsCycle, floorsAxis, radiusCenter, radiusElapsed, usageIndex, usageElapsed, usageCategory, ruCenter, ruElapsed, ruIndex, ruPhaseElapsed, ruCategory, skylineIndex, skylineElapsed, skylineThreshold, volumeCycle, volumeWeight, volumeLabel, volumeClassCycle, volumeClassElapsed, volumeClassLabel, ridgeExtrude, ridgePhase, storeysExtrude, storeysPhase, storeysMapStep, storeysMapStepElapsed, storeysMapMinClass, storeysMapFlashClass, storeysMapPhase, usageRidgeIndex, usageRidgeBeatElapsed, usageRidgeExtrude, usageRidgePhase, rrCenter, calendarIndex, calendarElapsed, tochoIndex, tochoElapsed, playing: !finished };
+      return { camera, shotIndex: i, progress: performance.progressCurve === "tide" ? 0.5 - 0.5 * Math.cos(2 * Math.PI * (elapsed / total)) : elapsed / total, waterLevel: performance.water ? waterLevelAt(performance.water, elapsed / total) : 0, sunDate, bandHeight, frontRadius, frontPlace, frontCenters, frontIntersections, auditStep, auditGoneThrough, auditLabel, lookIndex, lookBlend, lookLabel, lookLine, dropElapsed, dropCycle, corridorPhase, corridorProgress, recordElapsed, recordCycle, floorsElapsed, floorsCycle, floorsAxis, radiusCenter, radiusElapsed, usageIndex, usageElapsed, usageCategory, ruCenter, ruElapsed, ruIndex, ruPhaseElapsed, ruCategory, skylineIndex, skylineElapsed, skylineThreshold, volumeCycle, volumeWeight, volumeLabel, volumeClassCycle, volumeClassElapsed, volumeClassLabel, ridgeExtrude, ridgePhase, storeysExtrude, storeysPhase, storeysMapStep, storeysMapStepElapsed, storeysMapMinClass, storeysMapFlashClass, storeysMapPhase, usageRidgeIndex, usageRidgeBeatElapsed, usageRidgeExtrude, usageRidgePhase, rrCenter, calendarIndex, calendarElapsed, tochoIndex, tochoElapsed, calendarRidgeIndex, calendarRidgeElapsed, playing: !finished };
     }
     remaining -= shot.durationSec;
     from = to;

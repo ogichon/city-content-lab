@@ -68,7 +68,7 @@ const stageCode = stripTypeScriptTypes(read('src/stage.ts')).replace(/^import .*
 const recipeCode = stripTypeScriptTypes(recipes).replaceAll('export ', '');
 const timeline = vm.runInNewContext(recipeCode + '\n' + stageCode + '\n({stageFrame, RECIPES, PLACES, frontDistanceAt, frontIntersectionPoints});');
 const performances = timeline.RECIPES.filter(r => r.performance);
-assert.equal(performances.length, 45);
+assert.equal(performances.length, 46);
 for (const recipe of performances.filter(r => r.performance.progressCurve !== 'tide' && !r.performance.water)) {
   // The house form is 3 shots. EXP-051 session 2 is the one
   // scoped exception: its 8 shots are beat-aligned (a travel +
@@ -766,12 +766,15 @@ assert.equal(exp037.performance.voidGround, true, 'exp037 opts into the void gro
 // EXP-055's Shinjuku storeys map shares it again (the same void,
 // the storeys field's second field — EXP-055.md), and
 // EXP-056's tallest map shares it once more (the same void,
-// the same field's third quantity — EXP-056.md), so the pin
-// now names exactly the eight void recipes. skyline
+// the same field's third quantity — EXP-056.md), and
+// EXP-058's calendar ridge shares it again (the same void,
+// the same field under the calendar's standing rule —
+// EXP-058.md), so the pin
+// now names exactly the nine void recipes. skyline
 // remains exp037's alone, and no other recipe's ground or
 // behaviour can change (the regression pin for the spike).
 for (const r of tl037.RECIPES) {
-  if (r.id === 'exp037-skyline' || r.id === 'exp039-volume-ridge' || r.id === 'exp044-storeys-terrain' || r.id === 'exp050-storeys-map' || r.id === 'exp051-usage-ridge' || r.id === 'exp052-radius-ridge' || r.id === 'exp055-shinjuku-storeys' || r.id === 'exp056-tallest-map') continue;
+  if (r.id === 'exp037-skyline' || r.id === 'exp039-volume-ridge' || r.id === 'exp044-storeys-terrain' || r.id === 'exp050-storeys-map' || r.id === 'exp051-usage-ridge' || r.id === 'exp052-radius-ridge' || r.id === 'exp055-shinjuku-storeys' || r.id === 'exp056-tallest-map' || r.id === 'exp058-calendar-ridge') continue;
   assert.equal(r.performance?.voidGround, undefined, `${r.id} must not set voidGround`);
   assert.equal(r.performance?.skyline, undefined, `${r.id} must not set skyline`);
 }
@@ -3263,3 +3266,165 @@ assert.ok(viewer.includes('最も高い棟は'), 'the top step names the field\'
 assert.ok(viewer.includes('高さの記録がない'), 'caption counts the buildings with no height record');
 assert.ok(viewer.includes('高さの記録のない'), 'caption names the no-record cells that never take colour');
 console.log('PASS: EXP-056 tallest map (gate pinned from the baked module: 45 cells >=150 m, top-20 overlap 9 vs volume / 0 vs storeys; geometry identical to EXP-050 cell-for-cell; class design recomputed — the defined-max population\'s percentile thresholds, counts, cumulative rows; dark rule = no height record at all (20 cells); anchors pinned — the 235.2 m peak invisible in both accumulation portraits (storeys sum 9), the volume peak class 3 and the storeys peak class 2 by max; shade ladder forward-computed through the B1 chain to its displayed targets; shared clock published for exp056; framing under projCal: wide worst 0.786 <= 0.8 at 10,000 m, peak at frame centre, spires registered, medium contents pinned)');
+
+// EXP-058 contract: the calendar ridge is opt-in
+// (performance.calendarRidge), its day clock is the one pure
+// implementation all three calendars share (stage.ts's
+// calendarDayAt, published as calendarRidgeIndex /
+// calendarRidgeElapsed), the standing rule and the per-class
+// factors are stage.ts's pure functions
+// (calendarRidgeClassStands / calendarRidgeFactorsAt), and
+// the field is EXP-039's baked module (src/volumeCells.ts —
+// the same 1,173 cells, the same real prism heights, the
+// same coverage dark rule), classified by EXP-041's
+// thresholds under stage.ts's volumeClassOf. The pre-check
+// (queue-4 P6) is pinned from the module: as specified （雅 =
+// classes 4+5) the standing-volume ratio was 1.246x — FAIL
+// against the 2x bar; the director's re-cut （雅 = the top
+// class alone) stands 25 cells / 33,484,662 m3 against 粋's
+// 1,023 cells / 217,870,794 m3 — 6.51x, PASS.
+const tl058 = vm.runInNewContext(recipeCode + '\n' + stageCode + '\n({stageFrame, calendarDayAt, calendarRidgeFactorsAt, calendarRidgeClassStands, volumeClassOf, RECIPES});');
+const exp058 = performances.find(r => r.id === 'exp058-calendar-ridge');
+assert.ok(exp058, 'exp058-calendar-ridge performance exists');
+assert.deepEqual(JSON.parse(JSON.stringify(exp058.performance.calendarRidge)), { dayCount: 31, transitionSec: 0.35, volThresholds: [1535.46, 15785.67, 159963.93, 937121.72] }, 'calendar ridge config = EXP-058.md design (EXP-040 day count, 0.35 s re-composition, EXP-041 thresholds verbatim)');
+assert.equal(exp058.place, 'tokyo', 'the piece stands on the Tokyo Station place');
+assert.equal(exp058.time, 'night');
+assert.equal(exp058.performance.voidGround, true, 'exp058 stands in the void');
+assert.equal(exp058.performance.calendar, undefined, 'EXP-040 building-calendar flag is not set — its state stays its alone');
+assert.equal(exp058.performance.volumeRidge, undefined, 'the flip clock is not EXP-039\'s — the calendar drives the factors');
+assert.equal(exp058.performance.usageRidge, undefined, 'not the usage ridge');
+assert.equal(exp058.performance.storeysMap, undefined, 'not the flat map');
+// The flag is this recipe's alone.
+for (const r of tl058.RECIPES) {
+  if (r.id === 'exp058-calendar-ridge') continue;
+  assert.equal(r.performance?.calendarRidge, undefined, `${r.id} must not set calendarRidge`);
+}
+// Framing (EXP-058.md): the ridge form's grammar — wide ->
+// medium -> wide, 8 s each. The medium is EXP-039's verbatim
+// (the Otemachi midpoint); the wide keeps EXP-039's target /
+// heading / pitch pulled back to 10,000 m under the
+// calibrated discipline. cameraOverride IS the wide.
+assert.deepEqual(JSON.parse(JSON.stringify(exp058.cameraOverride)), { lng: 139.7671, lat: 35.6812, distance: 10000, heading: 315, pitch: -45 }, 'cameraOverride = the wide on the Tokyo anchor at 10,000 m');
+assert.deepEqual(JSON.parse(JSON.stringify(exp058.performance.shots[0].camera)), JSON.parse(JSON.stringify(exp058.cameraOverride)), 'wide shot = cameraOverride');
+assert.deepEqual(JSON.parse(JSON.stringify(exp058.performance.shots[2].camera)), JSON.parse(JSON.stringify(exp058.cameraOverride)), 'return shot = the wide');
+assert.deepEqual(JSON.parse(JSON.stringify(exp058.performance.shots[1].camera)), { lng: 139.76742, lat: 35.68416, distance: 1700, heading: 315, pitch: -48 }, 'medium = EXP-039\'s verbatim (the Otemachi midpoint)');
+assert.deepEqual(JSON.parse(JSON.stringify(exp058.performance.shots.map(s => s.durationSec))), [8, 8, 8], 'three 8 s shots = the 24 s loop');
+// Day clock publication: the month plays in order through
+// stageFrame and wraps at the seam; control recipes expose
+// no calendar-ridge state.
+const daySec058 = 24 / 31;
+for (let k = 0; k < 31; k++) assert.equal(tl058.stageFrame(exp058, k * daySec058 + 0.1).calendarRidgeIndex, k, `stage day ${k}`);
+assert.equal(tl058.stageFrame(exp058, 24).calendarRidgeIndex, 0, 'loop wrap returns to Oct 1');
+assert.equal(tl058.stageFrame(exp058, 23.9).calendarRidgeIndex, 30, 'the last day runs to the seam');
+assert.ok(Math.abs(tl058.stageFrame(exp058, 2 * daySec058 + 0.1).calendarRidgeElapsed - 0.1) < 1e-6, 'day elapsed is published');
+assert.equal(tl058.stageFrame(exp039, 5).calendarRidgeIndex, undefined, 'control recipe exposes no calendar-ridge index');
+assert.equal(tl058.stageFrame(exp058, 5).calendarIndex, undefined, 'exp058 does not publish EXP-040 state');
+// The standing rule (stage.ts's calendarRidgeClassStands):
+// iki stands every class, miyabi the top class alone, every
+// other kind nothing.
+for (let c = 0; c < 5; c++) assert.equal(tl058.calendarRidgeClassStands('iki', c, 5), true, `iki stands class ${c}`);
+assert.deepEqual([0, 1, 2, 3, 4].map(c => tl058.calendarRidgeClassStands('miyabi', c, 5)), [false, false, false, false, true], 'miyabi stands the top class alone');
+for (const kind of ['other', 'nobori', '']) for (let c = 0; c < 5; c++) assert.equal(tl058.calendarRidgeClassStands(kind, c, 5), false, `${kind} stands nothing`);
+// The factors law: at a day's start the factors are the
+// PREVIOUS day's targets; by transitionSec they are today's;
+// a class standing on both days never moves; no previous day
+// yields today's targets at once.
+const f058 = (prev, kind, e) => tl058.calendarRidgeFactorsAt(prev, kind, e, 0.35, 5);
+const near058 = (a, b) => a.length === b.length && a.every((v, i) => Math.abs(v - b[i]) < 1e-6);
+assert.ok(near058(f058('other', 'iki', 0), [0, 0, 0, 0, 0]), 'rise starts from the flat day');
+assert.ok(near058(f058('other', 'iki', 0.35), [1, 1, 1, 1, 1]), 'rise completes at transitionSec');
+assert.ok(near058(f058('other', 'iki', 0.175), [0.5, 0.5, 0.5, 0.5, 0.5]), 'mid-transition is the smoothstep midpoint');
+assert.ok(near058(f058('iki', 'miyabi', 0.175), [0.5, 0.5, 0.5, 0.5, 1]), 'the crown never moves between iki and miyabi');
+assert.ok(near058(f058('iki', 'miyabi', 0.35), [0, 0, 0, 0, 1]), 'miyabi settled: the top class alone');
+assert.ok(near058(f058('miyabi', 'other', 0), [0, 0, 0, 0, 1]), 'the crown starts standing on the last miyabi day');
+assert.ok(near058(f058('miyabi', 'other', 0.35), [0, 0, 0, 0, 0]), 'a dark day settles to nothing standing');
+assert.ok(near058(f058('iki', 'iki', 0.1), [1, 1, 1, 1, 1]), 'inside an iki run nothing moves');
+assert.ok(near058(f058(undefined, 'iki', 0), [1, 1, 1, 1, 1]), 'no previous day = today\'s targets at once');
+// The class table, recomputed from the baked module with
+// the shared classifier: the pre-check's numbers, exactly.
+const cfg058 = exp058.performance.calendarRidge;
+const classCounts058 = [0, 0, 0, 0, 0];
+const classVols058 = [0, 0, 0, 0, 0];
+let dark058 = 0, darkTop058 = 0, noVol058 = 0;
+for (const c of cellsMod.VOLUME_CELLS) {
+  const k = tl058.volumeClassOf(c.v, cfg058.volThresholds);
+  if (c.v > 0) assert.ok(k >= 0 && k <= 4, 'every cell with a positive volume has a class');
+  else { assert.equal(k, -1, 'a cell with no volume has no class — it can never stand'); noVol058++; assert.equal(c.dark, 1, 'a no-volume cell is coverage-dark'); }
+  if (c.dark === 1) { dark058++; if (k === 4) darkTop058++; continue; }
+  classCounts058[k]++;
+  classVols058[k] += c.v;
+}
+assert.deepEqual(classCounts058, [40, 39, 422, 497, 25], 'standing class counts = the pre-check measurement');
+assert.equal(dark058, 150, 'the coverage-dark cells');
+assert.equal(noVol058, 48, '48 cells record no volume at all (the pre-check accounting — all of them dark)');
+assert.equal(darkTop058, 8, 'eight dark cells would be top class by volume — the dark pin outranks the calendar (EXP-058.md)');
+const ikiVol058 = classVols058.reduce((a, b) => a + b, 0);
+assert.equal(ikiVol058, 217870794, 'iki standing volume = the pre-check');
+assert.equal(classVols058[4], 33484662, 'miyabi (top class alone) standing volume = the re-cut');
+assert.ok(Math.abs(ikiVol058 / classVols058[4] - 6.5066) < 0.001, 'the re-cut ratio is 6.51x (the as-specified upper band was 1.246x — both recorded in EXP-058.md)');
+assert.equal(classCounts058.reduce((a, b) => a + b, 0), 1023, 'the standing field');
+// The month's day types from the baked table (EXP-040's
+// module, evaluated in its own block above): the caption's
+// standing summary.
+assert.equal(table040.filter(r => r.kind === 'other' && r.name === '幟').length, 9, 'nine nobori days');
+assert.equal(table040.filter(r => r.kind === 'other' && r.name !== '幟').length, 4, 'four special days');
+// Framing under the calibrated projector (projCal, K = 1.25,
+// EXP-054): the wide holds the whole field inside the
+// margin discipline, the peak and the palace void sit at
+// their registered positions, and the medium's contents are
+// pinned (the silhouette's detail read).
+const wide058 = exp058.performance.shots[0].camera;
+const med058 = exp058.performance.shots[1].camera;
+const toLngLat058 = (p) => [139.7671 + (-p[0]) / (111320 * Math.cos(35.6812 * Math.PI / 180)), 35.6812 + p[1] / 110540];
+let worst058 = 0;
+for (const c of cellsMod.VOLUME_CELLS) {
+  for (const p of [c.c, ...c.ring]) {
+    const [lng, lat] = toLngLat058(p);
+    const q = projCal(wide058, lng, lat);
+    worst058 = Math.max(worst058, Math.abs(q.fx), Math.abs(q.fy));
+  }
+}
+assert.ok(worst058 <= 0.80, `wide holds every cell centre + ring vertex inside the calibrated margin (got ${worst058.toFixed(3)})`);
+assert.ok(worst058 > 0.74 && worst058 < 0.80, `wide worst is the registered 0.786 (the south-east rim vertex, got ${worst058.toFixed(3)})`);
+const peak058 = cellsMod.VOLUME_CELLS.reduce((a, b) => (b.h > a.h ? b : a));
+assert.equal(peak058.h, 219.6, 'the field peak is the Otemachi cell');
+{
+  const [lng, lat] = toLngLat058(peak058.c);
+  const q = projCal(wide058, lng, lat);
+  assert.ok(Math.abs(q.fx - 0.09) < 0.03 && Math.abs(q.fy - 0.09) < 0.03, `peak cell base at (+0.09, +0.09) in the wide (got ${q.fx.toFixed(3)} / ${q.fy.toFixed(3)})`);
+  const qm = projCal(med058, lng, lat);
+  assert.ok(Math.abs(qm.fx - 0.26) < 0.03 && Math.abs(qm.fy - 0.26) < 0.03, `peak cell base at (+0.26, +0.26) in the medium (got ${qm.fx.toFixed(3)} / ${qm.fy.toFixed(3)})`);
+}
+{
+  const q = projCal(wide058, 139.7528, 35.6850);
+  assert.ok(Math.abs(q.fx - -0.11) < 0.03 && Math.abs(q.fy - 0.24) < 0.03, `the palace void centre sits west/upper-left in the wide (got ${q.fx.toFixed(3)} / ${q.fy.toFixed(3)})`);
+}
+const medCounts058 = [0, 0, 0, 0, 0];
+let medDark058 = 0;
+for (const c of cellsMod.VOLUME_CELLS) {
+  const [lng, lat] = toLngLat058(c.c);
+  const q = projCal(med058, lng, lat);
+  if (Math.abs(q.fx) <= 1 && Math.abs(q.fy) <= 1) {
+    if (c.dark === 1) medDark058++;
+    else medCounts058[tl058.volumeClassOf(c.v, cfg058.volThresholds)]++;
+  }
+}
+assert.deepEqual(medCounts058, [6, 0, 45, 73, 13], 'medium contents per class (137 standing cells in frame, 13 of the 25 crown cells)');
+assert.equal(medDark058, 49, 'medium holds 49 dark cells');
+// Desc + viewer wiring: the subclass, the per-class shader,
+// the tick's drive and the honest captions.
+const calRidgeMeshSrc = read('src/calendarRidgeMesh.ts');
+assert.ok(calRidgeMeshSrc.includes('extends VolumeRidgeDesc'), 'calendar desc parameterises EXP-039\'s desc');
+assert.ok(calRidgeMeshSrc.includes('attribute float aClass'), 'the class rides its own attribute');
+assert.ok(calRidgeMeshSrc.includes('uniform float uClassFactors[5]'), 'the factors are a per-class uniform array');
+assert.ok(calRidgeMeshSrc.includes('setClassFactors(factors: number[])'), 'the desc exposes the factor driver');
+assert.ok(calRidgeMeshSrc.includes('aData.z > 0.5 ? uTileHeight : full'), 'the dark pin precedes the class factor in the shader');
+assert.ok(calRidgeMeshSrc.includes('config.calendarRidge?.thresholds'), 'the desc reads the recipe thresholds from config');
+assert.ok(viewer.includes('registerMesh("calendarRidge", CalendarRidgeDesc as any)'), 'viewer registers the calendar desc');
+assert.ok(viewer.includes('calendarRidgeMesh.ref.setClassFactors(factors058)'), 'tick drives the factors from the published state');
+assert.ok(viewer.includes('calendarRidgeMesh.ref.setExtrude(1)'), 'tick drives the global extrusion to 1 (the factors alone decide)');
+assert.ok(viewer.includes('calendarRidgeFactorsAt(prev058?.kind'), 'tick resolves the factors against the wrapped previous day');
+assert.ok(viewer.includes('全5クラスが立つ'), 'iki caption states what stands');
+assert.ok(viewer.includes('最上級だけが立つ'), 'miyabi caption states the re-cut');
+assert.ok(viewer.includes('稜線は消える'), 'dark-day caption says the ridge is gone and names the real lighting');
+console.log('PASS: EXP-058 calendar ridge (pre-check pinned from the baked module: as-specified ratio 1.246x FAIL, re-cut top-class-alone 6.51x — 25 cells / 33,484,662 m3 vs iki 1,023 cells / 217,870,794 m3; class counts 40/39/422/497/25; eight top-class dark cells pinned down by the coverage rule; day clock shared with EXP-040/045 and published only for exp058; factors law pinned — previous-day targets at the boundary, smoothstep re-composition over 0.35 s, the crown unmoving between iki and miyabi; framing under projCal: wide worst 0.786 <= 0.8 at 10,000 m, peak and palace void registered, medium = EXP-039 verbatim with contents pinned)');
