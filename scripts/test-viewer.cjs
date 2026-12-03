@@ -68,7 +68,7 @@ const stageCode = stripTypeScriptTypes(read('src/stage.ts')).replace(/^import .*
 const recipeCode = stripTypeScriptTypes(recipes).replaceAll('export ', '');
 const timeline = vm.runInNewContext(recipeCode + '\n' + stageCode + '\n({stageFrame, RECIPES, PLACES, frontDistanceAt, frontIntersectionPoints, aerialPerspectiveUpdate, shadowTestCondition, shadowModelProps, SHADOW_TEST_SUN_ISO});');
 const performances = timeline.RECIPES.filter(r => r.performance);
-assert.equal(performances.length, 50);
+assert.equal(performances.length, 51);
 for (const recipe of performances.filter(r => r.performance.progressCurve !== 'tide' && !r.performance.water)) {
   // The house form is 3 shots. EXP-051 session 2 is the one
   // scoped exception: its 8 shots are beat-aligned (a travel +
@@ -4336,3 +4336,124 @@ assert.ok(viewer.includes('縁は築地から皇居へ'), 'caption leg 0: the ar
 assert.ok(viewer.includes('皇居の空白で縁は途切れ、丸の内で輪に戻る'), 'caption leg 1: the palace break is named, not hidden');
 assert.ok(viewer.includes('丸の内の輪は築地へ戻る'), 'caption leg 2: the ring returns');
 console.log('PASS: EXP-063 rim (band law pinned at both closed edges with the interior dark; centre = EXP-052 gate route ground point, identical to rrCenter; gate population pinned — anchors 60/37/67 standing cells, route minimum 20, building counts A 1,998 / B 145 / C 1,889 in EXP-063.md; real-building anchors in/out of the band; framing = EXP-052 parked wide verbatim, ring extremes registered under projCal incl. A southern arc at the bottom edge)');
+
+// EXP-066 contract: the gaze band on the Skytree's real LED
+// skin — opt-in (performance.skytreeBand), the band law is
+// stage.ts's pure gazeBandAt (a linear climb through the
+// dataset's measured extremes), the data module is the
+// verified EXP-064/066 dataset carried verbatim, and the
+// framing holds the full 635 m tower under projCal.
+const tl066 = vm.runInNewContext(recipeCode + '\n' + stageCode + '\n({stageFrame, gazeBandAt, RECIPES, PLACES});');
+const data066 = vm.runInNewContext(stripTypeScriptTypes(read('src/skytreePoints.ts')).replaceAll('export ', '') + '\n({SKYTREE_META, SKYTREE_POINTS, SKYTREE_NORMALS});');
+const exp066 = tl066.RECIPES.find(r => r.id === 'exp066-skytree-band');
+assert.ok(exp066, 'exp066 recipe exists');
+assert.equal(exp066.place, 'sumida');
+assert.equal(exp066.time, 'night');
+assert.deepEqual(JSON.parse(JSON.stringify(tl066.PLACES.sumida.tilesets)), [], 'Sumida carries no viewer tilesets');
+assert.deepEqual(JSON.parse(JSON.stringify(exp066.performance.skytreeBand)), { cycleSec: 24, climbSec: 20, bandHalfM: 55, featherM: 25, bottomM: 23.558, topM: 634.884 }, 'band config = EXP-066.md design (24 s loop, 20 s climb, 110 m band, 25 m feather, dataset extremes)');
+for (const r of tl066.RECIPES) {
+  if (r.id !== 'exp066-skytree-band') assert.equal(r.performance?.skytreeBand, undefined, `${r.id} must not set skytreeBand`);
+}
+// The dataset, verbatim: 9,000 points + unit normals, geometry
+// heights only — the recipe's band extremes ARE the data's.
+const meta066 = data066.SKYTREE_META;
+assert.equal(meta066.count, 9000);
+assert.equal(meta066.lon, 139.810709);
+assert.equal(meta066.lat, 35.7100375);
+assert.equal(meta066.geoidCorrectionM, -36.7, 'geoid correction carried as a placement parameter (EXP-064 constraint 3)');
+assert.equal(meta066.trueHeightM, 634.9, 'geometry height, never the 355.5 m attribute (EXP-064 constraint 1)');
+assert.equal(meta066.minZM, exp066.performance.skytreeBand.bottomM, 'recipe bottomM is the dataset minimum');
+assert.equal(meta066.maxZM, exp066.performance.skytreeBand.topM, 'recipe topM is the dataset maximum');
+assert.equal(data066.SKYTREE_POINTS.length, 27000);
+assert.equal(data066.SKYTREE_NORMALS.length, 27000);
+{
+  let maxR = 0, minZ = Infinity, maxZ = -Infinity;
+  for (let i = 0; i < 9000; i++) {
+    const [x, y, z] = [data066.SKYTREE_POINTS[i * 3], data066.SKYTREE_POINTS[i * 3 + 1], data066.SKYTREE_POINTS[i * 3 + 2]];
+    maxR = Math.max(maxR, Math.hypot(x, y)); minZ = Math.min(minZ, z); maxZ = Math.max(maxZ, z);
+    const nl = Math.hypot(data066.SKYTREE_NORMALS[i * 3], data066.SKYTREE_NORMALS[i * 3 + 1], data066.SKYTREE_NORMALS[i * 3 + 2]);
+    assert.ok(Math.abs(nl - 1) < 0.02, `normal ${i} is a unit vector`);
+  }
+  assert.ok(Math.abs(minZ - 23.558) < 0.001 && Math.abs(maxZ - 634.884) < 0.001, 'dataset z range is the registered [23.558, 634.884]');
+  assert.ok(maxR <= 38.51, `footprint stays inside the tower skin (max radius ${maxR.toFixed(2)} <= 38.51 — the filter kept Solamachi out)`);
+}
+// The band law: linear from one band below the lowest point to
+// one band above the highest, then the held dark.
+const cfg066 = exp066.performance.skytreeBand;
+const gb066 = tl066.gazeBandAt;
+assert.ok(Math.abs(gb066(0, cfg066).centerM - (23.558 - 80)) < 1e-9 && gb066(0, cfg066).phase === 'climb', 't=0: centre one band below the lowest point');
+assert.ok(Math.abs(gb066(10, cfg066).centerM - (23.558 - 80 + 634.884 + 80) / 2) < 1e-9, 't=10 (mid-climb): centre at the span midpoint 329.221');
+assert.ok(Math.abs(gb066(20, cfg066).centerM - (634.884 + 80)) < 1e-9 && gb066(20, cfg066).phase === 'dark', 't=20: climb done, centre one band above the top, dark');
+assert.equal(gb066(23.9, cfg066).phase, 'dark');
+assert.ok(Math.abs(gb066(24, cfg066).centerM - gb066(0, cfg066).centerM) < 1e-9, 'the cycle wraps at 24 s');
+{
+  let prev = -Infinity;
+  for (let t = 0; t < 20; t += 0.5) { const c = gb066(t, cfg066).centerM; assert.ok(c > prev, 'the climb is strictly monotonic'); prev = c; }
+}
+// The lit set the law implies, counted on the real dataset:
+// nothing (beyond the feather's zero edge) at the extremes, a
+// substantial slice mid-climb.
+const litCount066 = (centerM) => {
+  let n = 0;
+  for (let i = 0; i < 9000; i++) if (Math.abs(data066.SKYTREE_POINTS[i * 3 + 2] - centerM) < 80) n++;
+  return n;
+};
+assert.ok(litCount066(gb066(0, cfg066).centerM) <= 1, 'at t=0 nothing is inside the feather but the lowest point at its zero edge');
+assert.ok(litCount066(gb066(22, cfg066).centerM) <= 1, 'in the dark phase nothing is inside the feather but the top point at its zero edge');
+const midLit066 = litCount066(gb066(10, cfg066).centerM);
+assert.ok(midLit066 > 2000 && midLit066 < 3000, `mid-climb slice is substantial (${midLit066} points within the feather span — the window crosses the Tembo Deck zone, the dataset's densest band)`);
+// Frame publication + the control recipes stay clean.
+assert.ok(Math.abs(tl066.stageFrame(exp066, 10).gazeBand - gb066(10, cfg066).centerM) < 1e-9, 'stageFrame publishes the law verbatim');
+assert.equal(tl066.stageFrame(exp066, 22).gazeBandPhase, 'dark');
+assert.equal(tl066.stageFrame(tl066.RECIPES.find(r => r.id === 'exp063-rim'), 3).gazeBand, undefined, 'control recipe exposes no gaze band');
+assert.equal(tl066.stageFrame(tl066.RECIPES.find(r => r.id === 'exp039-volume-ridge'), 3).gazeBand, undefined, 'control recipe exposes no gaze band');
+// Framing under the calibrated projector (projCal, K = 1.25),
+// re-anchored at the tower and extended to point height: the
+// priority points (base centre, top) hold |f_cal| <= 0.8 over
+// the WHOLE loop including shot transitions; the 400 m
+// ground-context ring stays inside the frame.
+const projCal066 = (cam, east, north, h) => {
+  const kx066 = 111320 * Math.cos(35.7100375 * Math.PI / 180);
+  const tx = (cam.lng - 139.810709) * kx066, ty = (cam.lat - 35.7100375) * 110540;
+  const px = east, py = north;
+  const th = cam.heading * Math.PI / 180, ph = cam.pitch * Math.PI / 180;
+  const f = { x: Math.sin(th) * Math.cos(ph), y: Math.cos(th) * Math.cos(ph), z: Math.sin(ph) };
+  const E = { x: tx - cam.distance * f.x, y: ty - cam.distance * f.y, z: -cam.distance * f.z };
+  let r = { x: f.y, y: -f.x, z: 0 };
+  const rl = Math.hypot(r.x, r.y); r = { x: r.x / rl, y: r.y / rl, z: 0 };
+  const u2 = { x: r.y * f.z - r.z * f.y, y: r.z * f.x - r.x * f.z, z: r.x * f.y - r.y * f.x };
+  const v = { x: px - E.x, y: py - E.y, z: h - E.z };
+  const depth = v.x * f.x + v.y * f.y + v.z * f.z;
+  if (depth <= 0) return { fx: 99, fy: 99 };
+  const tanV = Math.tan(22.5 * Math.PI / 180) / 1.25;
+  return { fx: (v.x * r.x + v.y * r.y + v.z * r.z) / (depth * 1.6 * tanV), fy: (v.x * u2.x + v.y * u2.y + v.z * u2.z) / (depth * tanV) };
+};
+{
+  let worstPriority = 0, worstRing = 0;
+  for (let t = 0; t < 24; t += 0.25) {
+    const cam = tl066.stageFrame(exp066, t).camera;
+    for (const [e, n, h] of [[0, 0, 0], [0, 0, 634.884]]) {
+      const q = projCal066(cam, e, n, h);
+      worstPriority = Math.max(worstPriority, Math.abs(q.fx), Math.abs(q.fy));
+    }
+    for (let a = 0; a < 8; a++) {
+      const q = projCal066(cam, Math.cos(a * Math.PI / 4) * 400, Math.sin(a * Math.PI / 4) * 400, 0);
+      worstRing = Math.max(worstRing, Math.abs(q.fx), Math.abs(q.fy));
+    }
+  }
+  assert.ok(worstPriority <= 0.8, `priority points hold the calibrated margin over the loop (worst ${worstPriority.toFixed(3)} <= 0.8)`);
+  assert.ok(worstRing <= 1.0, `the 400 m context ring stays in frame over the loop (worst ${worstRing.toFixed(3)} <= 1.0)`);
+  const topWide = projCal066(tl066.stageFrame(exp066, 0).camera, 0, 0, 634.884);
+  assert.ok(Math.abs(topWide.fy - 0.57) < 0.03, `wide keyframe: top at fy +0.57 (got ${topWide.fy.toFixed(3)})`);
+  const topMedium = projCal066(tl066.stageFrame(exp066, 16).camera, 0, 0, 634.884);
+  assert.ok(Math.abs(topMedium.fy - 0.76) < 0.03, `medium keyframe: top at fy +0.76 (got ${topMedium.fy.toFixed(3)})`);
+}
+// Viewer + desc wiring (source contracts).
+assert.ok(viewer.includes('registerMesh("skytreePoints"'), 'viewer registers the point desc');
+assert.ok(viewer.includes('skytreeMesh.ref.setBand(frame.gazeBand)'), 'tick hands the published centre to the desc');
+assert.ok(viewer.includes('recipe.performance?.skytreeBand ? []'), 'tileset chain skips tilesets for the band recipe');
+assert.ok(viewer.includes('SKYTREE_META.lon'), 'the desc is anchored at the dataset origin, not the camera target');
+const desc066 = read('src/skytreePointsMesh.ts');
+for (const marker of ['new Points(', 'updateEffectIdsMask', 'setupMaterialForMRT', 'gl_PointSize', 'aHeight', 'USE_SELECTIVE_EFFECT']) assert.ok(desc066.includes(marker), `desc: ${marker}`);
+assert.ok(desc066.includes('instanceof Mesh'), 'desc documents the base-class Mesh gate it overrides');
+console.log('PASS: EXP-066 skytree band (dataset verbatim — 9,000 points, geometry heights only, filter footprint; band law linear between the dataset extremes with the held dark; lit-set counts on the real data; framing holds the full tower under projCal over the whole loop; viewer + desc wiring)');

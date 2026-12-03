@@ -21,6 +21,8 @@ import { VOLUME_CELLS } from "./volumeCells";
 import { USAGE_RIDGE_META } from "./usageCells";
 import { FrontRingDesc } from "./frontRingMesh";
 import { FrontIntersectionDesc } from "./frontIntersectionMesh";
+import { SkytreePointsDesc } from "./skytreePointsMesh";
+import { SKYTREE_META } from "./skytreePoints";
 import { STOREYS_CELLS, STOREYS_RIDGE_META } from "./storeysCells";
 import { LIGHTING_CALENDAR_2026_10, LIGHTING_CALENDAR_META } from "./lightingCalendar";
 import { TOCHO_CALENDAR_2025_10, TOCHO_CALENDAR_META } from "./tochoCalendar";
@@ -431,6 +433,16 @@ async function main() {
   // published frontIntersections. Undefined unless the recipe's
   // front names two centers; EXP-028/048 never create them.
   let intersectionMeshes: any[] = [];
+  // EXP-066: skytreeMesh is the handle of the custom
+  // SkytreePointsDesc (undefined until the stage setup adds it,
+  // and forever undefined for every other recipe). The stage
+  // tick hands it frame.gazeBand — stage.ts's gazeBandAt centre
+  // height — so the drawn band and the caption's height readout
+  // share one clock by construction. skytreeCaptionShown tracks
+  // the caption text so the tick only rewrites the DOM when the
+  // composed readout actually changes.
+  let skytreeMesh: any;
+  let skytreeCaptionShown = "";
   // EXP-040: calendar state. calendarIndexNow is the current
   // day's position in the baked month (src/lightingCalendar.ts)
   // and calendarKindNow that day's kind (iki / miyabi / other),
@@ -1686,9 +1698,12 @@ async function main() {
   // opt-in again for the usage-split field, and EXP-052's
   // radiusRidge for the radius-gated field, and EXP-058's
   // calendarRidge for the calendar-driven field, and EXP-059's
-  // lensRidge for the two-centre lens field. Every other recipe
-  // iterates place.tilesets exactly as before.
-  for (const url of recipe.performance?.lensRidge ? [] : recipe.performance?.calendarRidge ? [] : recipe.performance?.radiusRidge ? [] : recipe.performance?.usageRidge ? [] : recipe.performance?.storeysMap ? [] : recipe.performance?.storeysRidge ? [] : recipe.performance?.volumeRidge ? [] : place.tilesets) {
+  // lensRidge for the two-centre lens field. EXP-066's
+  // skytreeBand is the same opt-in for the Sumida field (whose
+  // place carries no tilesets in any case — the point tower
+  // over the photo ground is the whole picture). Every other
+  // recipe iterates place.tilesets exactly as before.
+  for (const url of recipe.performance?.skytreeBand ? [] : recipe.performance?.lensRidge ? [] : recipe.performance?.calendarRidge ? [] : recipe.performance?.radiusRidge ? [] : recipe.performance?.usageRidge ? [] : recipe.performance?.storeysMap ? [] : recipe.performance?.storeysRidge ? [] : recipe.performance?.volumeRidge ? [] : place.tilesets) {
     const source = view.addSource({ type: "3d-tiles", url } as any);
     // Keep the tile object visible: per-feature show controls growth in the batch texture.
     // Metalness/roughness are uniform model properties in Navara 0.2.1.
@@ -2046,6 +2061,28 @@ async function main() {
         }
       }
     } catch (error) { console.warn("front ring unavailable", error); }
+  }
+  if (stage && recipe.performance?.skytreeBand) {
+    // EXP-066: the piece. Register the SkytreePointsDesc (the
+    // proven mechanism class extended to points — see
+    // skytreePointsMesh.ts for the one override that needed)
+    // and add it at the TOWER's own position (SKYTREE_META —
+    // the dataset's origin, not the camera target: the data has
+    // an absolute anchor), terrain-referenced at height 0, so
+    // the foot's geoid height (~0.28 m; the -36.7 m correction
+    // in SKYTREE_META) is absorbed by the terrain reference and
+    // point z stays the dataset's relative height. No tilesets
+    // are loaded for this recipe (the chain above): the point
+    // tower over the photo ground is the whole picture. The
+    // stage tick drives the climb through handle.ref.setBand().
+    try {
+      view.registerMesh("skytreePoints", SkytreePointsDesc as any);
+      skytreeMesh = view.addMesh({
+        geodetic: { lng: SKYTREE_META.lon, lat: SKYTREE_META.lat, height: 0, heightReference: "terrain" },
+        effectIds: ["ccl-bloom"],
+        skytreePoints: { bandHalfM: recipe.performance.skytreeBand.bandHalfM, featherM: recipe.performance.skytreeBand.featherM },
+      } as any);
+    } catch (error) { console.warn("skytree points unavailable", error); }
   }
   if (fixedProgress !== undefined) { progress = fixedProgress; refresh(); }
   try {
@@ -2673,6 +2710,38 @@ async function main() {
           renderProbeText();
         }
       }
+      if (frame.gazeBand !== undefined) {
+        // EXP-066: the climb — publish the band centre and hand
+        // it to the point desc's shader (one number per tick;
+        // the geometry never changes). There are no feature
+        // evaluators to refresh for this recipe (no tilesets
+        // are loaded): the point tower IS the stage picture.
+        // The caption narrates the band's height from the SAME
+        // published centre (a 10 m readout), names the held
+        // dark above the top, and always carries the dataset's
+        // provenance count. Rewritten only when the composed
+        // text changes; the probe repaints in the same tick
+        // (the EXP-039 caption discipline).
+        (stageState as any).gazeBand = frame.gazeBand;
+        (stageState as any).gazeBandPhase = frame.gazeBandPhase;
+        if (skytreeMesh) {
+          try { skytreeMesh.ref.setBand(frame.gazeBand); }
+          catch (error) { console.warn("skytree band unavailable", error); }
+        }
+        let bandText066: string;
+        if (frame.gazeBandPhase === "dark") bandText066 = "帯は頂上を過ぎた — 塔は暗く、次の登行を待つ";
+        else if (frame.gazeBand < SKYTREE_META.minZM) bandText066 = `帯は足元へ近づく — 最初の点は標高 ${Math.round(SKYTREE_META.minZM * 10) / 10} m`;
+        else if (frame.gazeBand > SKYTREE_META.maxZM) bandText066 = "帯は頂上を過ぎる";
+        else bandText066 = `帯は標高 ${Math.round(frame.gazeBand / 10) * 10} m を登る`;
+        const captionText = `${recipe.title} / ${bandText066} · 点 ${SKYTREE_META.count}（実メッシュの壁面から）`;
+        if (captionText !== skytreeCaptionShown) {
+          skytreeCaptionShown = captionText;
+          (stageState as any).caption = captionText;
+          const captionEl = document.getElementById("stage-caption");
+          if (captionEl) captionEl.textContent = captionText;
+          renderProbeText();
+        }
+      }
       if (frame.storeysExtrude !== undefined) {
         // EXP-044: the second quantity's flip — the same pattern
         // as the ridge's (one global factor handed to the mesh's
@@ -3164,6 +3233,13 @@ async function main() {
         // EXP-049: the second strike's ring hides with the first.
         try { ringMeshB.ref.setRadius(-1); }
         catch (error) { console.warn("front ring B reset unavailable", error); }
+      }
+      if (skytreeMesh) {
+        // EXP-066: the band hides until the restarted stage's
+        // tick publishes the centre again (-1000 = below the
+        // foot, the desc's pre-stage dark state).
+        try { skytreeMesh.ref.setBand(-1000); }
+        catch (error) { console.warn("skytree band reset unavailable", error); }
       }
       for (const m of intersectionMeshes) {
         // EXP-049 session 2: the intersection markers hide until

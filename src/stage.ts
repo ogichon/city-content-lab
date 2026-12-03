@@ -789,6 +789,30 @@ export function lensPhaseAt(elapsedSec: number, totalSec: number): { index: numb
   return { index, phaseElapsed: t - start };
 }
 
+// EXP-066: the gaze band's climb, as a pure clock. The band
+// rises LINEARLY through the tower's measured heights: at
+// t = 0 its centre sits exactly one band (half + feather) BELOW
+// the lowest point (23.56 m — the dataset's minimum, not the
+// ground: the foot complex carries no points, EXP-064's
+// filter), so the piece opens dark and the first points catch
+// as the band's feather reaches them; at t = climbSec the
+// centre sits one band ABOVE the highest point (634.88 m, the
+// geometry's real top) and the tower is dark again; the rest
+// of the cycle is the held dark before the wrap — the breath
+// between climbs. Linear, because the law is a climb at
+// constant rate through real heights: any easing would make
+// the band's speed a lie about the metres it passes. Pure,
+// shared between stageFrame (publication) and the tests; the
+// desc only receives the centre (skytreePointsMesh.ts's
+// setBand) and the viewer only narrates the phase.
+export function gazeBandAt(elapsedSec: number, cfg: { cycleSec: number; climbSec: number; bandHalfM: number; featherM: number; bottomM: number; topM: number }): { centerM: number; phase: "climb" | "dark" } {
+  const t = ((elapsedSec % cfg.cycleSec) + cfg.cycleSec) % cfg.cycleSec;
+  const from = cfg.bottomM - cfg.bandHalfM - cfg.featherM;
+  const to = cfg.topM + cfg.bandHalfM + cfg.featherM;
+  if (t >= cfg.climbSec) return { centerM: to, phase: "dark" };
+  return { centerM: from + (to - from) * (t / cfg.climbSec), phase: "climb" };
+}
+
 // ?stage=<recipeId> is the sole autoplay convention. Each shot is a travel
 // from the preceding target (initially effectiveCamera) to base + overrides.
 export function stageFrame(recipe: Recipe, elapsedSec: number) {
@@ -856,6 +880,19 @@ export function stageFrame(recipe: Recipe, elapsedSec: number) {
         if (performance.front.centers && performance.front.centers.length >= 2) {
           frontIntersections = frontIntersectionPoints(frontCenters, frontRadius);
         }
+      }
+      // EXP-066: the gaze band. One pure clock (gazeBandAt):
+      // the band's centre height in metres, published for the
+      // viewer's tick to hand to the point desc and for the
+      // caption's height readout. Recipes without
+      // performance.skytreeBand get undefined and the viewer
+      // never touches the band state.
+      let gazeBand: number | undefined;
+      let gazeBandPhase: "climb" | "dark" | undefined;
+      if (performance.skytreeBand) {
+        const band = gazeBandAt(elapsed, performance.skytreeBand);
+        gazeBand = band.centerM;
+        gazeBandPhase = band.phase;
       }
       // EXP-029: the vanishing audit. Pure functions of the loop ratio:
       // auditStep is the step currently in its amber flag window
@@ -1310,7 +1347,7 @@ export function stageFrame(recipe: Recipe, elapsedSec: number) {
       // extra orbit (+1.2 deg/s) and distance breathing compounded with the
       // shot interpolation and pushed the camera into the lifted slab field,
       // so they are no longer applied during performances.
-      return { camera, shotIndex: i, progress: performance.progressCurve === "tide" ? 0.5 - 0.5 * Math.cos(2 * Math.PI * (elapsed / total)) : elapsed / total, waterLevel: performance.water ? waterLevelAt(performance.water, elapsed / total) : 0, sunDate, bandHeight, frontRadius, frontPlace, frontCenters, frontIntersections, auditStep, auditGoneThrough, auditLabel, lookIndex, lookBlend, lookLabel, lookLine, dropElapsed, dropCycle, corridorPhase, corridorProgress, recordElapsed, recordCycle, floorsElapsed, floorsCycle, floorsAxis, radiusCenter, radiusElapsed, usageIndex, usageElapsed, usageCategory, ruCenter, ruElapsed, ruIndex, ruPhaseElapsed, ruCategory, skylineIndex, skylineElapsed, skylineThreshold, volumeCycle, volumeWeight, volumeLabel, volumeClassCycle, volumeClassElapsed, volumeClassLabel, ridgeExtrude, ridgePhase, storeysExtrude, storeysPhase, storeysMapStep, storeysMapStepElapsed, storeysMapMinClass, storeysMapFlashClass, storeysMapPhase, usageRidgeIndex, usageRidgeBeatElapsed, usageRidgeExtrude, usageRidgePhase, rrCenter, calendarIndex, calendarElapsed, tochoIndex, tochoElapsed, calendarRidgeIndex, calendarRidgeElapsed, lensCenters, lensPhase, lensPhaseElapsed, rimCenter, rimElapsed, playing: !finished };
+      return { camera, shotIndex: i, progress: performance.progressCurve === "tide" ? 0.5 - 0.5 * Math.cos(2 * Math.PI * (elapsed / total)) : elapsed / total, waterLevel: performance.water ? waterLevelAt(performance.water, elapsed / total) : 0, sunDate, bandHeight, frontRadius, frontPlace, frontCenters, frontIntersections, auditStep, auditGoneThrough, auditLabel, lookIndex, lookBlend, lookLabel, lookLine, dropElapsed, dropCycle, corridorPhase, corridorProgress, recordElapsed, recordCycle, floorsElapsed, floorsCycle, floorsAxis, radiusCenter, radiusElapsed, usageIndex, usageElapsed, usageCategory, ruCenter, ruElapsed, ruIndex, ruPhaseElapsed, ruCategory, skylineIndex, skylineElapsed, skylineThreshold, volumeCycle, volumeWeight, volumeLabel, volumeClassCycle, volumeClassElapsed, volumeClassLabel, ridgeExtrude, ridgePhase, storeysExtrude, storeysPhase, storeysMapStep, storeysMapStepElapsed, storeysMapMinClass, storeysMapFlashClass, storeysMapPhase, usageRidgeIndex, usageRidgeBeatElapsed, usageRidgeExtrude, usageRidgePhase, rrCenter, calendarIndex, calendarElapsed, tochoIndex, tochoElapsed, calendarRidgeIndex, calendarRidgeElapsed, lensCenters, lensPhase, lensPhaseElapsed, rimCenter, rimElapsed, gazeBand, gazeBandPhase, playing: !finished };
     }
     remaining -= shot.durationSec;
     from = to;

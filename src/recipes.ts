@@ -31,6 +31,19 @@ export const PLACES: Record<string, PlaceDef> = {
     ],
     camera: { lng: 139.6917, lat: 35.6896, distance: 560, heading: 40, pitch: -46, roll: 0 },
   },
+  // EXP-066: Sumida — the Skytree field. There is NO viewer
+  // tileset for Sumida (Chiyoda/Chuo/Shinjuku only), and this
+  // place carries none: the ground is the photo basemap and
+  // terrain alone, and the subject is the point desc's tower
+  // (src/skytreePointsMesh.ts) anchored at the tower itself.
+  // The default camera is EXP-066's wide (the recipe overrides
+  // it with the same keyframe).
+  sumida: {
+    label: "墨田（東京スカイツリー）",
+    note: "ビューア用タイルセットなし — 地面写真と地形のみ。被写体は実メッシュ由来の点群（EXP-066）",
+    tilesets: [],
+    camera: { lng: 139.810709, lat: 35.7100375, distance: 3400, heading: 335, pitch: -20, roll: 0 },
+  },
 };
 
 // Time grading presets. Ground photo is baked daylight, so grading is done
@@ -544,6 +557,23 @@ export interface Recipe {
         shots: Array<{ camera: Partial<PlaceDef["camera"]> & { lng?: number; lat?: number }; durationSec: number; ease?: "linear" | "inout" | "out" }>;
       };
     };
+    // EXP-066 opt-in (viewer.ts / stage.ts / skytreePointsMesh.ts).
+    // skytreeBand is the gaze band on the Skytree's real LED
+    // skin: a custom point desc (src/skytreePointsMesh.ts) draws
+    // the 9,000 points sampled from the tower's real LOD3 mesh
+    // (src/skytreePoints.ts) over the Sumida photo ground — no
+    // tilesets exist for the field and none are loaded — and a
+    // band of light climbs the tower's MEASURED heights over
+    // climbSec of the cycleSec loop (stage.ts's gazeBandAt):
+    // only the points whose real surface height lies within
+    // bandHalfM (feathering across featherM) of the band's
+    // centre light. bottomM / topM are the dataset's own
+    // extremes (23.558 / 634.884 — geometry-derived; the
+    // feature's bldg:measuredHeight of 355.5 m is false and is
+    // used nowhere, EXP-064 constraint 1). The rest of the
+    // cycle is the held dark above the top. Existing recipes
+    // never set this, so their behaviour is unchanged.
+    skytreeBand?: { cycleSec: number; climbSec: number; bandHalfM: number; featherM: number; bottomM: number; topM: number };
     // EXP-040 opt-in (viewer.ts / stage.ts). calendar is the real-
     // calendar clock: the loop plays ONE real month of Tokyo
     // Skytree's lighting calendar — the baked day table in
@@ -1730,6 +1760,30 @@ export const RECIPES: Recipe[] = [
   // arc's real buildings reach fy -0.93 — inside the frame,
   // along its bottom edge (EXP-063.md registers both).
   { id: "exp063-rim", experiment: "EXP-063", title: "円盤の縁 / 縁の帯に入った棟だけが、縁として灯る", place: "tokyo", time: "night", mode: "standard", cameraOverride: { lng: 139.7671, lat: 35.6812, distance: 7600, heading: 315, pitch: -45 }, performance: { loop: true, clouds: "off", rimBand: { innerM: 700, outerM: 900, flashSec: 0.45, gateRoute: { start: { lng: 139.7725, lat: 35.6762, distance: 1500, heading: 322, pitch: -50 }, shots: [{ camera: { lng: 139.74518, lat: 35.68986, distance: 1500, heading: 315, pitch: -50 }, durationSec: 8, ease: "inout" }, { camera: { lng: 139.76489, lat: 35.68945, distance: 1500, heading: 315, pitch: -50 }, durationSec: 8, ease: "inout" }, { camera: { lng: 139.7725, lat: 35.6762, distance: 1500, heading: 322, pitch: -50 }, durationSec: 8, ease: "inout" }] } }, shots: [{ camera: { lng: 139.7671, lat: 35.6812, distance: 7600, heading: 315, pitch: -45 }, durationSec: 8, ease: "inout" }, { camera: { lng: 139.7671, lat: 35.6812, distance: 7600, heading: 315, pitch: -45 }, durationSec: 8, ease: "inout" }, { camera: { lng: 139.7671, lat: 35.6812, distance: 7600, heading: 315, pitch: -45 }, durationSec: 8, ease: "inout" }] }, seed: 42, codeVersion: CODE_VERSION },
+  // EXP-066 『視線の帯』 (queue 6 draw 2, theme R3): the gaze
+  // band on the Skytree's real LED skin — the first piece on a
+  // field with no viewer tileset, and the first point desc.
+  // 9,000 points sampled area-uniformly from the tower's real
+  // LOD3 mesh (src/skytreePoints.ts — EXP-064's filter spec:
+  // the foot complex is excluded, so no point ever lights
+  // Solamachi; heights are geometry only, the attribute's
+  // 355.5 m is false and unused) stand over the Sumida photo
+  // ground, and a band of light climbs the measured heights
+  // over 20 s of the 24 s loop (stage.ts's gazeBandAt): only
+  // the points inside the band (110 m thick, 25 m feather)
+  // light, so the lit slice is the tower's true cross-section
+  // at that height, rising from the triangular lattice foot
+  // (first points at 23.6 m) through both deck rings to the
+  // 634.9 m top; the last 4 s are the held dark above the top.
+  // Framing designed under projCal (K = 1.25) for the tower's
+  // priority points (base centre, top): wide 3,400 m / pitch
+  // -20 (top fy +0.57), medium 2,600 m / -18 (top fy +0.76),
+  // wide 3,400 m / -24 (top fy +0.56) — worst |f_cal| 0.76
+  // <= 0.8 over the whole loop including shot transitions,
+  // the 400 m ground-context ring inside |f| <= 0.65 at every
+  // keyframe (EXP-066.md registers the table; the tests
+  // resample the shipped stageFrame).
+  { id: "exp066-skytree-band", experiment: "EXP-066", title: "視線の帯 / 光の帯は実測の高さを登り、帯の中の点だけが灯る", place: "sumida", time: "night", mode: "standard", cameraOverride: { lng: 139.810709, lat: 35.7100375, distance: 3400, heading: 335, pitch: -20 }, performance: { loop: true, clouds: "off", skytreeBand: { cycleSec: 24, climbSec: 20, bandHalfM: 55, featherM: 25, bottomM: 23.558, topM: 634.884 }, shots: [{ camera: { lng: 139.810709, lat: 35.7100375, distance: 3400, heading: 335, pitch: -20 }, durationSec: 8, ease: "inout" }, { camera: { lng: 139.810709, lat: 35.7100375, distance: 2600, heading: 275, pitch: -18 }, durationSec: 8, ease: "inout" }, { camera: { lng: 139.810709, lat: 35.7100375, distance: 3400, heading: 30, pitch: -24 }, durationSec: 8, ease: "out" }] }, seed: 42, codeVersion: CODE_VERSION },
 ];
 
 export function effectiveCamera(recipe: Recipe): PlaceDef["camera"] {
