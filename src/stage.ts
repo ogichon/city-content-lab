@@ -1466,3 +1466,25 @@ export type TintSpikeCondition = "amber";
 export function tintSpikeCondition(raw: string | null | undefined): TintSpikeCondition | undefined {
   return raw === "amber" ? "amber" : undefined;
 }
+
+// EXP-069 step-read (?tintstep=0.3|0.6|1.0): queue 7 draw 1,
+// prescription 3 — the practical beta floor is MEASURED before the
+// decay curve is trusted, not guessed. On the step-read recipe
+// (today exactly exp069-two-fronts-display, whose ember names
+// stepRead), the flag forces the tint branch's blend factor to the
+// named constant — beta = 0.3, 0.6 or 1.0, NO decay — so the whole
+// passed region sits at one known blend and a Chrome run can read
+// its displayed colour against the design's pre-registered model
+// values (EXP-069.md). It is the EXP-067 spike's instrument form
+// generalised from the single extreme (factor 1) to a three-step
+// ladder on the piece's own ember line. Parsing law only; the
+// branch and the probe live in viewer.ts. Any other query state
+// (or any recipe whose ember does not name stepRead) leaves every
+// returned style byte-identical to production.
+export type TintStepCondition = 0.3 | 0.6 | 1;
+export function tintStepCondition(raw: string | null | undefined): TintStepCondition | undefined {
+  if (raw === "0.3") return 0.3;
+  if (raw === "0.6") return 0.6;
+  if (raw === "1.0") return 1;
+  return undefined;
+}

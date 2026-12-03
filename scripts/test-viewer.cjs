@@ -66,9 +66,9 @@ console.log('PASS: stage path strict lookup — unknown requested id does not re
 // Execute the real timeline implementation: camera semantics, easing, loop/hold.
 const stageCode = stripTypeScriptTypes(read('src/stage.ts')).replace(/^import .*;$/m, '').replaceAll('export ', '');
 const recipeCode = stripTypeScriptTypes(recipes).replaceAll('export ', '');
-const timeline = vm.runInNewContext(recipeCode + '\n' + stageCode + '\n({stageFrame, RECIPES, PLACES, frontDistanceAt, frontIntersectionPoints, aerialPerspectiveUpdate, shadowTestCondition, shadowModelProps, SHADOW_TEST_SUN_ISO, tintSpikeCondition});');
+const timeline = vm.runInNewContext(recipeCode + '\n' + stageCode + '\n({stageFrame, RECIPES, PLACES, frontDistanceAt, frontIntersectionPoints, aerialPerspectiveUpdate, shadowTestCondition, shadowModelProps, SHADOW_TEST_SUN_ISO, tintSpikeCondition, tintStepCondition});');
 const performances = timeline.RECIPES.filter(r => r.performance);
-assert.equal(performances.length, 51);
+assert.equal(performances.length, 52);
 for (const recipe of performances.filter(r => r.performance.progressCurve !== 'tide' && !r.performance.water)) {
   // The house form is 3 shots. EXP-051 session 2 is the one
   // scoped exception: its 8 shots are beat-aligned (a travel +
@@ -1901,7 +1901,7 @@ assert.deepEqual(spikePerf, JSON.parse(JSON.stringify(exp028orig.performance)), 
 // flag — the spike, the piece, and EXP-049's two-fronts piece
 // (whose own contract block below pins its use) — and the
 // established EXP-028 piece does not.
-assert.deepEqual(JSON.parse(JSON.stringify(timeline.RECIPES.filter(r => r.performance?.frontRing).map(r => r.id))), ['exp048-spike-ring', 'exp048-front-ring', 'exp049-two-fronts', 'exp054-two-fronts', 'exp060-two-fronts-tint'], 'frontRing is set on the spike, the piece, exp049 and its exp054/exp060 re-draws alone');
+assert.deepEqual(JSON.parse(JSON.stringify(timeline.RECIPES.filter(r => r.performance?.frontRing).map(r => r.id))), ['exp048-spike-ring', 'exp048-front-ring', 'exp049-two-fronts', 'exp054-two-fronts', 'exp060-two-fronts-tint', 'exp069-two-fronts-display'], 'frontRing is set on the spike, the piece, exp049 and its exp054/exp060/exp069 re-draws alone');
 assert.equal(exp028orig.performance.frontRing, undefined, 'exp028-sound-front does not set frontRing');
 // Timeline parity: the flag is viewer-side only, so stageFrame
 // output — camera AND the front clock the ring will ride — is
@@ -2034,7 +2034,7 @@ assert.deepEqual(centers049, [{ lng: 139.7671, lat: 35.6812, label: '東京駅' 
 assert.deepEqual({ lng: centers049[0].lng, lat: centers049[0].lat }, { lng: exp049.cameraOverride.lng, lat: exp049.cameraOverride.lat }, 'center A = the recipe target');
 // front.centers is set on exp049 and its exp054/exp060 re-draws alone in
 // the whole recipe set.
-assert.deepEqual(JSON.parse(JSON.stringify(timeline.RECIPES.filter(r => r.performance?.front?.centers).map(r => r.id))), ['exp049-two-fronts', 'exp054-two-fronts', 'exp060-two-fronts-tint'], 'front.centers is set on exp049, exp054 and exp060 alone');
+assert.deepEqual(JSON.parse(JSON.stringify(timeline.RECIPES.filter(r => r.performance?.front?.centers).map(r => r.id))), ['exp049-two-fronts', 'exp054-two-fronts', 'exp060-two-fronts-tint', 'exp069-two-fronts-display'], 'front.centers is set on exp049, exp054, exp060 and exp069 alone');
 // The strike separation, restated through the shipped helper:
 // 2,014 m (EXP-049.md's measurement); the rings' intersections
 // are born at half of it, at cycle time (D/2)/343 = 2.94 s.
@@ -2849,7 +2849,7 @@ const ember054 = front054.ember;
 delete front054.ember;
 assert.deepEqual(front054, JSON.parse(JSON.stringify(exp049.performance.front)), 'exp054 front (law, clock, centers, readout bands) is exp049 verbatim apart from the ember');
 assert.deepEqual(ember054, { hex: 0xffa64d, intensity: 0.22 }, 'ember = amber 0xffa64d x 0.22 (luma ~0.18 pre-exposure, under the 0.55 bloom threshold; session 1 shipped x 0.45 / ~0.36 and CHECK 1 found it too strong — EXP-054.md)');
-assert.deepEqual(JSON.parse(JSON.stringify(timeline.RECIPES.filter(r => r.performance?.front?.ember).map(r => r.id))), ['exp054-two-fronts', 'exp060-two-fronts-tint'], 'front.ember is set on exp054 (legacy emissive form) and exp060 (tint x decay form) alone');
+assert.deepEqual(JSON.parse(JSON.stringify(timeline.RECIPES.filter(r => r.performance?.front?.ember).map(r => r.id))), ['exp054-two-fronts', 'exp060-two-fronts-tint', 'exp069-two-fronts-display'], 'front.ember is set on exp054 (legacy emissive form), exp060 (tint x decay form) and exp069 (display-designed tint form) alone');
 // The re-drawn framing: the override target stays on strike A
 // (the viewer anchors ring A and the markers at the recipe
 // target); shots 1-3 are M-centred (Uchikanda, the strike
@@ -3189,6 +3189,132 @@ assert.ok(viewer.includes('` · tintspike ${'), 'probe line carries the tintspik
 assert.ok(viewer.indexOf('if (ember.tint !== undefined)') < viewer.indexOf('const spikeBaseLin'), 'spike branch sits inside the tint branch');
 assert.ok(viewer.indexOf('const spikeBaseLin') < viewer.indexOf('const tau = (behind'), 'spike branch precedes the production tint computation and returns early');
 console.log('PASS: EXP-067 tintspike diagnostic (condition parsing, tint-form gate, beta = 1.0 forced blend through the production setRGBLinear write, returned-object probe: count + toHex/toArray samples on the probe line and stage state)');
+
+// EXP-069 contract: 『二つの前線』3度目の試行 (queue 7 draw 1;
+// EXP-069.md) — the law's fourth drawing and the piece's third
+// attempt, admitted by EXP-067's verdict (the colour-write path
+// is alive; the written colour is attenuated by the lighting
+// chain). Law, centers, clock, rings, markers and the calibrated
+// framing are exp054/exp060's VERBATIM; the only substantive
+// change is the ember's DISPLAY design. EXP-067 measured one
+// conversion point (written #ffa64d at beta = 1.0 displays as
+// dull ochre, about #8f6b3d-#9a7444); the design runs backwards
+// from a TARGET DISPLAYED colour — (186, 132, 66) about #ba8442,
+// displayed relative luminance 0.273 — through the lab's display
+// chain (effective light gain g = 0.143 calibrated on that
+// point; exposure 2.125 -> AgX -> sRGB): the required written
+// linear colour is (1.902, 0.643, 0.001), which decomposes on
+// the blend line from the base 0x141c2c as ember hex 0xff9e21
+// at beta = 1.909 (least squares; the recipe rounds to 1.9).
+// The decay stays EXP-060's T = 2.0 s. The stepRead opt-in arms
+// the ?tintstep= ladder (prescription 3: the practical beta
+// floor is measured, not guessed). Rendering is NOT established
+// by this test; the verdict belongs to the Chrome run
+// (EXP-069.md's CHECK criteria).
+const exp069 = performances.find(r => r.id === 'exp069-two-fronts-display');
+assert.ok(exp069, 'exp069-two-fronts-display performance exists');
+assert.equal(exp069.experiment, 'EXP-069', 'piece belongs to EXP-069');
+assert.ok(exp069.title.includes('二つの前線'), 'title names the piece');
+assert.ok(exp069.title.includes('東京駅と秋葉原'), 'caption names both strike places');
+assert.ok(exp069.title.includes('届いた方の前線で光り'), 'caption states the law');
+assert.ok(exp069.title.includes('前線の過ぎた街は熱を帯びて冷めていく'), 'caption keeps EXP-060\'s honest ember wording (warming and cooling)');
+assert.ok(!exp069.title.includes('微かに残る'), 'the EXP-054 flat-afterglow wording stays gone');
+for (const field of ['place', 'time', 'mode', 'seed']) assert.deepEqual(exp069[field], exp054[field], `exp069 keeps ${field}`);
+assert.deepEqual(JSON.parse(JSON.stringify(exp069.performance.frontRing)), JSON.parse(JSON.stringify(exp054.performance.frontRing)), 'exp069 rings use the EXP-054 band treatment verbatim');
+assert.deepEqual(JSON.parse(JSON.stringify(exp069.cameraOverride)), JSON.parse(JSON.stringify(exp054.cameraOverride)), 'exp069 cameraOverride is exp054 verbatim (3,400 m / 345 / -45 on strike A)');
+assert.deepEqual(JSON.parse(JSON.stringify(exp069.performance.shots)), JSON.parse(JSON.stringify(exp054.performance.shots)), 'exp069 shots are exp054 verbatim (M-centred arc, 8 / 5.2 / 10.8)');
+const front069 = JSON.parse(JSON.stringify(exp069.performance.front));
+const ember069 = front069.ember;
+delete front069.ember;
+assert.deepEqual(front069, front054noEmber, 'exp069 front (law, clock, centers, readout bands) is exp054 verbatim apart from the ember');
+assert.deepEqual(ember069, { hex: 0xff9e21, tint: 1.9, decaySec: 2.0, stepRead: true }, 'ember = 0xff9e21 at beta 1.9, decay T 2.0 s, stepRead armed (display-derived values — EXP-069.md)');
+assert.equal(ember069.intensity, undefined, 'no legacy intensity on the tint form');
+assert.deepEqual(JSON.parse(JSON.stringify(timeline.RECIPES.filter(r => r.performance?.front?.ember?.stepRead).map(r => r.id))), ['exp069-two-fronts-display'], 'stepRead is named on exp069 alone');
+// The design arithmetic, restated on plain arrays with the true
+// linear values (base 0x141c2c -> (0.00700, 0.01161, 0.02519);
+// ember 0xff9e21 -> (1.00000, 0.34191, 0.01521) — the SDK's
+// setHex decode, the same conversion EXP-067's probe read back
+// for #ffa64d as (1.000, 0.381, 0.074)): the written colour at
+// each step beta and at the production entry point. These are
+// the pre-registered values the step probe's readback (toHex /
+// toArray of the returned object) is checked against in Chrome:
+// beta 0.3 -> #965e29, 0.6 -> #cc7e26, 1.0 -> #ff9e21.
+const baseLin069 = [0.00700, 0.01161, 0.02519];
+const emberLin069 = [1.00000, 0.34191, 0.01521];
+const blend069 = k => baseLin069.map((b, i) => b + (emberLin069[i] - b) * k);
+for (const [k, want] of [[0.3, [0.3049, 0.1107, 0.0222]], [0.6, [0.6028, 0.2098, 0.0192]], [1.0, [1.0000, 0.3419, 0.0152]], [1.9, [1.8937, 0.6392, 0.0062]]]) {
+  blend069(k).forEach((v, i) => assert.ok(Math.abs(v - want[i]) < 0.001, `written colour at blend ${k}, channel ${i}: got ${v.toFixed(4)}, want ${want[i]}`));
+}
+assert.ok(blend069(1.9).every(v => v >= 0), 'production written colour at tau=0 has no negative channel (the batch path never sees a negative write)');
+const blendAt069 = tau => ember069.tint * Math.exp(-tau / ember069.decaySec);
+assert.ok(Math.abs(blendAt069(0) - 1.9) < 1e-12, 'blend at tau=0 is beta itself (1.9)');
+assert.ok(Math.abs(blendAt069(2.0) - 1.9 / Math.E) < 1e-9, 'blend at tau=T is beta/e');
+assert.ok(blendAt069(8) < 0.04, 'by tau=8 s the wake is back at the base (blend < 0.04) — the centre cools before the next strike');
+// Shot boundaries land where exp054's durations put them.
+assert.equal(timeline.stageFrame(exp069, 7.9).shotIndex, 0, 'shot 1 until 8 s');
+assert.equal(timeline.stageFrame(exp069, 8.1).shotIndex, 1, 'shot 2 from 8 s');
+assert.equal(timeline.stageFrame(exp069, 13.1).shotIndex, 1, 'shot 2 until 13.2 s');
+assert.equal(timeline.stageFrame(exp069, 13.3).shotIndex, 2, 'shot 3 from 13.2 s');
+// Front clock, centers and intersections parity with exp049/054.
+for (const t of [0, 0.9, 3, 5.2, 8.75, 11.9, 12, 14.94, 17.15, 20.75, 23.9]) {
+  const a = timeline.stageFrame(exp048piece, t);
+  const b = timeline.stageFrame(exp069, t);
+  assert.equal(b.frontRadius, a.frontRadius, `exp069 frontRadius identical at ${t}s`);
+  assert.equal(b.progress, a.progress, `exp069 progress identical at ${t}s`);
+  assert.deepEqual(JSON.parse(JSON.stringify(b.frontCenters)), centers049, `exp069 publishes both centers at ${t}s`);
+  assert.deepEqual(JSON.parse(JSON.stringify(b.frontIntersections)), JSON.parse(JSON.stringify(timeline.stageFrame(exp049, t).frontIntersections)), `exp069 intersections = exp049's at ${t}s`);
+}
+// The calibrated window, carried over unchanged (0.724 <= 0.8),
+// with exp054's registered crossings and birth.
+const worst069cal = windowWorstCal(exp069);
+assert.ok(worst069cal <= 0.8, `exp069 priority window inside margin 0.8 under projCal (got ${worst069cal.toFixed(3)})`);
+assert.ok(worst069cal > 0.68 && worst069cal < 0.76, `exp069 window worst is exp054's registered 0.724 (got ${worst069cal.toFixed(3)})`);
+const cross1z = interAt(exp069, 1765 / 343);
+assert.ok(Math.abs(cross1z[0].fx - 0.708) < 0.03 && Math.abs(cross1z[0].fy - 0.073) < 0.03, `exp069 cycle-1 crossing ESE at (+0.71, +0.07) (got ${cross1z[0].fx.toFixed(3)} / ${cross1z[0].fy.toFixed(3)})`);
+assert.ok(Math.abs(cross1z[1].fx + 0.641) < 0.03 && Math.abs(cross1z[1].fy - 0.234) < 0.03, `exp069 cycle-1 crossing WNW at (-0.64, +0.23) (got ${cross1z[1].fx.toFixed(3)} / ${cross1z[1].fy.toFixed(3)})`);
+const cross2z = interAt(exp069, 12 + 1765 / 343);
+assert.ok(Math.abs(cross2z[0].fx - 0.694) < 0.03 && Math.abs(cross2z[0].fy + 0.059) < 0.03, `exp069 cycle-2 crossing ESE at (+0.69, -0.06) (got ${cross2z[0].fx.toFixed(3)} / ${cross2z[0].fy.toFixed(3)})`);
+assert.ok(Math.abs(cross2z[1].fx + 0.668) < 0.03 && Math.abs(cross2z[1].fy - 0.062) < 0.03, `exp069 cycle-2 crossing WNW at (-0.67, +0.06) (got ${cross2z[1].fx.toFixed(3)} / ${cross2z[1].fy.toFixed(3)})`);
+const birth2z = projAt(exp069, 12 + 1007 / 343, 139.7702, 35.6899);
+assert.ok(Math.abs(birth2z.fx) < 0.02 && Math.abs(birth2z.fy) < 0.02, `exp069 cycle-2 birth at M is frame centre (got ${birth2z.fx.toFixed(3)} / ${birth2z.fy.toFixed(3)})`);
+// Step-read wiring: the parsing law accepts exactly the three
+// step strings; the branch is gated on stepRead, forces the
+// factor to the flag's constant through the identical hand-lerp
+// + setRGBLinear write, reads the returned object back, and is
+// published post-refresh on the probe line and stage state.
+assert.equal(timeline.tintStepCondition('0.3'), 0.3);
+assert.equal(timeline.tintStepCondition('0.6'), 0.6);
+assert.equal(timeline.tintStepCondition('1.0'), 1);
+assert.equal(timeline.tintStepCondition('1'), undefined, 'only the exact string "1.0" arms the top step');
+assert.equal(timeline.tintStepCondition('0.30'), undefined, 'no loose numeric parsing');
+assert.equal(timeline.tintStepCondition('amber'), undefined, 'tintspike values do not arm the step-read');
+assert.equal(timeline.tintStepCondition(null), undefined);
+assert.equal(timeline.tintStepCondition(undefined), undefined);
+assert.equal(timeline.tintStepCondition(''), undefined);
+assert.ok(viewer.includes('tintStepCondition(params.get("tintstep"))'), 'viewer parses the tintstep query flag');
+assert.ok(viewer.includes('front?.ember?.stepRead !== undefined ? tintStepCondition'), 'tintstep gated on stepRead ember recipes (exp069-two-fronts-display only, today)');
+assert.ok(viewer.includes('const stepBaseLin = new Color().setHex(0x141c2c).toArray()'), 'step blend reads the same base as production, as linear values');
+assert.ok(viewer.includes('const stepAmberLin = new Color().setHex(ember.hex).toArray()'), 'step blend reads the recipe ember as linear values');
+assert.ok(viewer.includes('(stepAmberLin[0] - stepBaseLin[0]) * tintStep'), 'step forces the red blend factor to the flag beta (no decay)');
+assert.ok(viewer.includes('(stepAmberLin[1] - stepBaseLin[1]) * tintStep'), 'step forces the green blend factor to the flag beta');
+assert.ok(viewer.includes('(stepAmberLin[2] - stepBaseLin[2]) * tintStep'), 'step forces the blue blend factor to the flag beta');
+assert.ok(viewer.includes('const stepped = new Color().setRGBLinear('), 'stepped colour is stored via setRGBLinear — the identical write to production');
+assert.ok(viewer.includes('hex: stepped.toHex(), rgb: [...stepped.toArray()]'), 'step probe reads the returned object back via toHex / toArray');
+assert.ok(viewer.includes('tintStepEvalCount++'), 'every tint-branch evaluation under the flag is counted');
+assert.ok(viewer.includes('(stageState as any).tintStep = tintStep'), 'probe publishes the parsed beta from init');
+assert.ok(viewer.includes('(stageState as any).tintStepEvals = tintStepEvalCount'), 'tick publishes the post-refresh evaluation count');
+assert.ok(viewer.includes('(stageState as any).tintStepSamples = tintStepSamples'), 'tick publishes the returned-object samples');
+assert.ok(viewer.includes('(stageState as any).tintStepLast = tintStepLast'), 'tick publishes the most recent return');
+assert.ok(viewer.includes('` · tintstep ${'), 'probe line carries the tintstep segment');
+// Production isolation: the step branch is an early return inside
+// the tint branch, BEFORE the spike branch and the production
+// tau computation — an unflagged run falls through to the
+// production lines exactly as before (pinned verbatim by the
+// EXP-060 block above).
+assert.ok(viewer.indexOf('if (ember.tint !== undefined)') < viewer.indexOf('const stepBaseLin'), 'step branch sits inside the tint branch');
+assert.ok(viewer.indexOf('const stepBaseLin') < viewer.indexOf('const spikeBaseLin'), 'step branch precedes the spike branch (the step wins if both flags are set)');
+assert.ok(viewer.indexOf('const stepBaseLin') < viewer.indexOf('const tau = (behind'), 'step branch precedes the production tint computation and returns early');
+console.log('PASS: EXP-069 two fronts display design (exp054/060 clone fidelity apart from the ember: window worst 0.724 <= 0.8 under projCal, crossings and births at registered positions, boundaries 8/13.2 s, clock parity; ember = 0xff9e21 x beta 1.9 x exp(-tau/2.0 s) derived from the target displayed #ba8442 through the EXP-067-calibrated chain; tintstep ladder 0.3/0.6/1.0 with returned-object probe, unflagged payload byte-identical)');
 
 // EXP-055 contract: the Shinjuku storeys map is EXP-050's form
 // transferred to a second field — the same opt-in flag

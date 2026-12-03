@@ -190,7 +190,7 @@ export interface Recipe {
     // are simultaneous, so both fronts share the one published
     // frontRadius). Absent, the single center is the recipe target
     // and behaviour is EXP-028's exactly. See EXP-049.md.
-    front?: { speed: number; flashSec: number; cycleSec: number; places?: Array<{ at: number; label: string }>; centers?: Array<{ lng: number; lat: number; label: string }>; ember?: { hex: number; intensity?: number; tint?: number; decaySec?: number } };
+    front?: { speed: number; flashSec: number; cycleSec: number; places?: Array<{ at: number; label: string }>; centers?: Array<{ lng: number; lat: number; label: string }>; ember?: { hex: number; intensity?: number; tint?: number; decaySec?: number; stepRead?: boolean } };
     // EXP-054 opt-in (viewer.ts front style): ember is the passed
     // state — a building the front has already passed this cycle
     // (frontRadius - dist > speed * flashSec) holds a faint steady
@@ -210,6 +210,13 @@ export interface Recipe {
     // behind the front (a wake, not a filled disc). The legacy
     // intensity form stays for exp054's retained take verbatim.
     // See EXP-060.md.
+    // EXP-069 opt-in: when a tint-form ember names stepRead, the
+    // ?tintstep=0.3|0.6|1.0 diagnostic (stage.ts's
+    // tintStepCondition; viewer.ts's tint branch) may force the
+    // blend factor to a constant beta with no decay, so the
+    // practical beta floor is measured in real Chrome before the
+    // decay design is judged. Unflagged runs never enter the step
+    // branch. See EXP-069.md.
     // EXP-048 opt-in (viewer.ts / frontRingMesh.ts). frontRing
     // draws EXP-028's front itself as a ring: a custom MeshDesc
     // annulus (src/frontRingMesh.ts) centred on the recipe target,
@@ -924,6 +931,36 @@ export const RECIPES: Recipe[] = [
   // wake, not a filled disc. exp049 and exp054 stay live as
   // retained takes. See EXP-060.md.
   { id: "exp060-two-fronts-tint", experiment: "EXP-060", title: "二つの前線、みたび / 落雷は東京駅と秋葉原 — 届いた方の前線で光り、前線の過ぎた街は熱を帯びて冷めていく", place: "tokyo", time: "night", mode: "standard", cameraOverride: { lng: 139.7671, lat: 35.6812, distance: 3400, heading: 345, pitch: -45 }, performance: { loop: true, clouds: "off", front: { speed: 343, flashSec: 0.45, cycleSec: 12, centers: [{ lng: 139.7671, lat: 35.6812, label: "東京駅" }, { lng: 139.7733, lat: 35.6987, label: "秋葉原" }], places: [{ at: 0, label: "東京駅・秋葉原" }, { at: 650, label: "丸の内・神田" }, { at: 1007, label: "内神田で二つの輪が触れる" }, { at: 1765, label: "交点が隅田川を渡る" }, { at: 2500, label: "交点は両国・富士見へ" }, { at: 3200, label: "前線は街の端へ" }], ember: { hex: 0xffa64d, tint: 0.12, decaySec: 2.0 } }, frontRing: { bandWidth: 60, height: 15, bandScale: 0.04 }, shots: [{ camera: { lng: 139.7702, lat: 35.6899, distance: 4000, heading: 20, pitch: -45 }, durationSec: 8, ease: "inout" }, { camera: { lng: 139.7702, lat: 35.6899, distance: 4000, heading: 355, pitch: -45 }, durationSec: 5.2, ease: "inout" }, { camera: { lng: 139.7702, lat: 35.6899, distance: 4000, heading: 50, pitch: -45 }, durationSec: 10.8, ease: "inout" }] }, seed: 42, codeVersion: CODE_VERSION },
+  // EXP-069: the two-fronts law drawn a fourth time — the third
+  // attempt at the PIECE (queue 7, draw 1), under EXP-067's
+  // binding prescription. Law, centers, clock, rings, markers
+  // and the CALIBRATED framing are exp054/exp060's verbatim
+  // (priority window |f_cal| <= 0.724, shot boundaries 8 s /
+  // 13.2 s). The ONLY substantive change is the ember's DISPLAY
+  // design: EXP-067 proved the colour-write path alive and
+  // measured the chain's attenuation (written pure amber
+  // #ffa64d at beta = 1.0 displays as dull ochre, about
+  // #8f6b3d-#9a7444), so the tint is now designed backwards from
+  // a TARGET DISPLAYED colour. Target: the passed city just
+  // behind the front displays as a clear warm ember, about
+  // (186, 132, 66) #ba8442, displayed relative luminance 0.273.
+  // Inverting the lab's display chain (effective light gain
+  // g = 0.143 calibrated on EXP-067's measured point; exposure
+  // 2.125 -> AgX -> sRGB) gives the required written linear
+  // colour (1.902, 0.643, 0.001); decomposed on the blend line
+  // from the base 0x141c2c, that is ember hex 0xff9e21 at
+  // tint beta = 1.9 (least-squares beta 1.909, residual
+  // <= 0.005 per channel). Decay stays EXP-060's T = 2.0 s —
+  // the displayed cooling now spans about 4-6 s of visible
+  // warmth and the centre is back at base well before the next
+  // strike. The blend base stays 0x141c2c by the prescription's
+  // second form: the base is the city's body colour in every
+  // state of this style, so what is verified in displayed terms
+  // is the whole base->ember PATH (EXP-069.md's table), not the
+  // base alone. stepRead arms the ?tintstep= ladder that
+  // measures the practical beta floor. exp049 / exp054 /
+  // exp060 stay live as retained takes. See EXP-069.md.
+  { id: "exp069-two-fronts-display", experiment: "EXP-069", title: "二つの前線、よたび / 落雷は東京駅と秋葉原 — 届いた方の前線で光り、前線の過ぎた街は熱を帯びて冷めていく", place: "tokyo", time: "night", mode: "standard", cameraOverride: { lng: 139.7671, lat: 35.6812, distance: 3400, heading: 345, pitch: -45 }, performance: { loop: true, clouds: "off", front: { speed: 343, flashSec: 0.45, cycleSec: 12, centers: [{ lng: 139.7671, lat: 35.6812, label: "東京駅" }, { lng: 139.7733, lat: 35.6987, label: "秋葉原" }], places: [{ at: 0, label: "東京駅・秋葉原" }, { at: 650, label: "丸の内・神田" }, { at: 1007, label: "内神田で二つの輪が触れる" }, { at: 1765, label: "交点が隅田川を渡る" }, { at: 2500, label: "交点は両国・富士見へ" }, { at: 3200, label: "前線は街の端へ" }], ember: { hex: 0xff9e21, tint: 1.9, decaySec: 2.0, stepRead: true } }, frontRing: { bandWidth: 60, height: 15, bandScale: 0.04 }, shots: [{ camera: { lng: 139.7702, lat: 35.6899, distance: 4000, heading: 20, pitch: -45 }, durationSec: 8, ease: "inout" }, { camera: { lng: 139.7702, lat: 35.6899, distance: 4000, heading: 355, pitch: -45 }, durationSec: 5.2, ease: "inout" }, { camera: { lng: 139.7702, lat: 35.6899, distance: 4000, heading: 50, pitch: -45 }, durationSec: 10.8, ease: "inout" }] }, seed: 42, codeVersion: CODE_VERSION },
   // EXP-029: the cadence line's fourth piece, theme-bank T4 (see
   // EXP-029.md). One rule: only buildings whose record is missing
   // disappear. Night over Chuo (Ginza -> Tsukiji), where the attribute

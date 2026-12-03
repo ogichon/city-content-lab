@@ -1,4 +1,4 @@
-import { stageFrame, landingTimeSec, storeysTimeSec, sightLineFromCamera, corridorClass, recordClassOf, withinRadius, withinBand, skylineStateAt, volumeOf, brightnessForLog, volumeClassOf, volumeClassMoved, calendarLit, tochoLit, frontDistanceAt, storeysClassOf, calendarRidgeFactorsAt, aerialPerspectiveUpdate, shadowTestCondition, shadowModelProps, SHADOW_TEST_SUN_ISO, tintSpikeCondition } from "./stage";
+import { stageFrame, landingTimeSec, storeysTimeSec, sightLineFromCamera, corridorClass, recordClassOf, withinRadius, withinBand, skylineStateAt, volumeOf, brightnessForLog, volumeClassOf, volumeClassMoved, calendarLit, tochoLit, frontDistanceAt, storeysClassOf, calendarRidgeFactorsAt, aerialPerspectiveUpdate, shadowTestCondition, shadowModelProps, SHADOW_TEST_SUN_ISO, tintSpikeCondition, tintStepCondition } from "./stage";
 import ThreeView, { Color } from "@navaramap/three";
 import { DefaultPlugin, type DefaultDescriptions } from "@navaramap/three-default-plugin";
 import { getRecipe, getRecipeOrNull, RECIPES, PLACES, TIMES, MATERIALS, seededRank, effectiveCamera } from "./recipes";
@@ -80,6 +80,15 @@ async function main() {
   let tintSpikeEvalCount = 0;
   const tintSpikeSamples: Array<{ key: string; hex: number; rgb: number[]; opacity: number }> = [];
   let tintSpikeLast: { key: string; hex: number; rgb: number[]; opacity: number } | null = null;
+  // EXP-069 step-read state: the same discipline as the spike
+  // state above — under ?tintstep=<beta> the tint branch counts
+  // its evaluations and reads the returned object back, so the
+  // probe publishes what was actually written at each forced
+  // beta. Only ever populated on the step branch (the tintStep
+  // const below); production paths never touch it.
+  let tintStepEvalCount = 0;
+  const tintStepSamples: Array<{ key: string; hex: number; rgb: number[]; opacity: number }> = [];
+  let tintStepLast: { key: string; hex: number; rgb: number[]; opacity: number } | null = null;
   // EXP-029: audit state. auditStepNow is the step in its amber flag
   // window (0 = none), auditGoneThrough how many steps have applied.
   // auditClassSets counts DISTINCT features per audit class (index =
@@ -549,6 +558,20 @@ async function main() {
   // inside the tint branch and nothing else. The parsing law lives
   // in stage.ts (tintSpikeCondition).
   const tintSpike = recipe.performance?.front?.ember?.tint !== undefined ? tintSpikeCondition(params.get("tintspike")) : undefined;
+  // EXP-069 step-read (?tintstep=0.3|0.6|1.0): active only on
+  // recipes whose front ember names stepRead — today exactly
+  // exp069-two-fronts-display. With the flag on, the front style's
+  // tint branch forces its blend factor to the named constant
+  // (beta = 0.3 / 0.6 / 1.0, no decay) and every return is probed,
+  // so a Chrome run reads the passed region's displayed colour at
+  // three known blends and the practical beta floor is measured
+  // (queue 7 prescription 3; EXP-069.md). Any other query state —
+  // and every other recipe — leaves every returned style
+  // byte-identical to production. The parsing law lives in
+  // stage.ts (tintStepCondition). If both flags are ever set, the
+  // step branch runs (it is checked first inside the tint branch);
+  // the spike stays exp060's instrument.
+  const tintStep = recipe.performance?.front?.ember?.stepRead !== undefined ? tintStepCondition(params.get("tintstep")) : undefined;
   const stage = params.has("stage") && !!recipe.performance?.shots.length;
   let stageStarted = false;
   let stageReady = false;
@@ -647,6 +670,16 @@ async function main() {
     (stageState as any).tintSpike = tintSpike;
     (stageState as any).tintSpikeEvals = 0;
     console.log(`tintspike: condition ${tintSpike} on ${recipe.id} — passed state forced to beta = 1.0 pure amber (recipe hex, no decay); every tint-branch return is probed`);
+  }
+  if (tintStep !== undefined) {
+    // Same publication discipline as the spike above: the parsed
+    // beta is on the stage state from the start; the tick adds the
+    // evaluation count and the returned-object samples after each
+    // refresh(). Nothing outside the tint branch's returned
+    // object is touched.
+    (stageState as any).tintStep = tintStep;
+    (stageState as any).tintStepEvals = 0;
+    console.log(`tintstep: beta ${tintStep} on ${recipe.id} — passed state forced to beta = ${tintStep} (recipe ember line, no decay); every tint-branch return is probed`);
   }
   const scene = plugin.addDefaultPhotorealScene();
   if (recipe.performance?.sunFix) {
@@ -853,6 +886,37 @@ async function main() {
       const ember = recipe.performance.front.ember;
       if (ember && behind > recipe.performance.front.speed * recipe.performance.front.flashSec) {
         if (ember.tint !== undefined) {
+          if (tintStep !== undefined) {
+            // EXP-069 step-read branch (flagged runs only — the
+            // production computation below is untouched and is the
+            // only path an unflagged run executes): the production
+            // blend with its factor forced to the flag's constant
+            // beta (0.3 / 0.6 / 1.0) and NO decay, through the
+            // identical hand-lerp + setRGBLinear write, so the
+            // whole passed region sits at one known blend. The
+            // return is read back from the very object handed to
+            // the evaluator (toArray / toHex) and counted, exactly
+            // the EXP-067 probe discipline: the pre-registered
+            // written values for the three steps (EXP-069.md) are
+            // checked against the object, and the screen read at
+            // each step fixes the practical beta floor.
+            const stepBaseLin = new Color().setHex(0x141c2c).toArray();
+            const stepAmberLin = new Color().setHex(ember.hex).toArray();
+            const stepped = new Color().setRGBLinear(
+              stepBaseLin[0] + (stepAmberLin[0] - stepBaseLin[0]) * tintStep,
+              stepBaseLin[1] + (stepAmberLin[1] - stepBaseLin[1]) * tintStep,
+              stepBaseLin[2] + (stepAmberLin[2] - stepBaseLin[2]) * tintStep,
+            );
+            const stepResult = { color: stepped, emissive: new Color().setHex(0x000000), emissiveIntensity: 0, metalness: 0, roughness: 1, opacity: 1, show: true };
+            tintStepEvalCount++;
+            const stepGmlId = p?.["gml:id"];
+            const stepKey = typeof stepGmlId === "string" && stepGmlId ? `g:${stepGmlId}` : finite(p?._x) && finite(p?._y) ? `c:${p._x},${p._y}` : "unknown";
+            const stepSample = { key: stepKey, hex: stepped.toHex(), rgb: [...stepped.toArray()], opacity: stepResult.opacity };
+            if (tintStepSamples.length < 4) tintStepSamples.push(stepSample);
+            tintStepLast = stepSample;
+            if (tintStepEvalCount === 1) console.log(`tintstep: first tint-branch return ${JSON.stringify(stepSample)}`);
+            return stepResult;
+          }
           if (tintSpike) {
             // EXP-067 spike branch (flagged runs only — the
             // production computation below is untouched and is the
@@ -2243,7 +2307,7 @@ async function main() {
   let probeSecs = 0;
   const renderProbeText = () => {
     const el = document.getElementById("stage-probe");
-    if (el) el.textContent = `probe ${probeSecs}s f${probeState.frames} ${stageStarted ? "run" : "wait"} · ${probeState.text}${(stageState as any).waterLevel !== undefined ? ` · w${((stageState as any).waterLevel as number).toFixed(1)}` : ""}${(stageState as any).bandHeight !== undefined ? ` · band${Math.round((stageState as any).bandHeight as number)}m` : ""}${(stageState as any).frontRadius !== undefined ? ` · front${Math.round((stageState as any).frontRadius as number)}m${(stageState as any).frontPlace ? ` ${(stageState as any).frontPlace}` : ""}` : ""}${(stageState as any).auditLabel !== undefined ? ` · audit ${(stageState as any).auditLabel} · 消去 用途${(stageState as any).auditVanishedCounts?.[1] ?? 0} 高さ${(stageState as any).auditVanishedCounts?.[3] ?? 0} 詳細${(stageState as any).auditVanishedCounts?.[4] ?? 0}` : ""}${(stageState as any).lookLabel !== undefined ? ` · look ${(stageState as any).lookLabel}` : ""}${(stageState as any).dropElapsed !== undefined ? ` · drop ${((stageState as any).dropElapsed as number).toFixed(1)}s landed ${(stageState as any).dropLanded ?? 0}` : ""}${(stageState as any).corridorPhase !== undefined ? ` · corridor p${(stageState as any).corridorPhase} blockers ${(stageState as any).corridorBlockers ?? 0} hidden ${(stageState as any).corridorHidden ?? 0}` : ""}${(stageState as any).recordElapsed !== undefined ? ` · record ${((stageState as any).recordElapsed as number).toFixed(1)}s 完全${(stageState as any).recordCounts?.[0] ?? 0} 部分${(stageState as any).recordCounts?.[1] ?? 0} 詳細なし${(stageState as any).recordCounts?.[2] ?? 0}` : ""}${(stageState as any).floorsElapsed !== undefined ? ` · floors ${(stageState as any).floorsAxis ?? ""} ${((stageState as any).floorsElapsed as number).toFixed(1)}s lit ${(stageState as any).floorsLit ?? 0}` : ""}${(stageState as any).radiusElapsed !== undefined ? ` · radius ${((stageState as any).radiusElapsed as number).toFixed(1)}s lit ${(stageState as any).radiusLit ?? 0}` : ""}${(stageState as any).usageCategory !== undefined ? ` · usage ${(stageState as any).usageCategory} ${((stageState as any).usageElapsed as number).toFixed(1)}s lit ${(stageState as any).usageLit ?? 0}` : ""}${(stageState as any).ruCategory !== undefined ? ` · ru ${(stageState as any).ruCategory} ${((stageState as any).ruPhaseElapsed as number).toFixed(1)}s lit ${(stageState as any).ruLit ?? 0}` : ""}${(stageState as any).rimElapsed !== undefined ? ` · rim ${((stageState as any).rimElapsed as number).toFixed(1)}s lit ${(stageState as any).rimLit ?? 0}` : ""}${(stageState as any).skylineThreshold !== undefined ? ` · skyline ${Math.round((stageState as any).skylineThreshold as number)}m lit ${(stageState as any).skylineLit ?? 0}` : ""}${(stageState as any).volumeLabel !== undefined ? ` · volume ${(stageState as any).volumeLabel} w${((stageState as any).volumeWeight as number).toFixed(2)} pop ${(stageState as any).volumePop ?? 0}` : ""}${(stageState as any).volumeClassLabel !== undefined ? ` · vclass ${(stageState as any).volumeClassLabel} pop ${(stageState as any).vclassPop ?? 0}` : ""}${(stageState as any).calendarKind !== undefined ? ` · calendar ${(stageState as any).calendarDate} ${(stageState as any).calendarKind} lit ${(stageState as any).calendarLit ?? 0}` : ""}${(stageState as any).tochoKind !== undefined ? ` · tocho ${(stageState as any).tochoDate} ${(stageState as any).tochoKind} lit ${(stageState as any).tochoLit ?? 0}` : ""}${(stageState as any).calendarRidgeKind !== undefined ? ` · calridge ${(stageState as any).calendarRidgeDate} ${(stageState as any).calendarRidgeKind} f${((stageState as any).calendarRidgeFactors ?? []).map((f: number) => f.toFixed(1)).join("/")}` : ""}${(stageState as any).shadowDiag ? ` · shadowdiag viewers ${(stageState as any).shadowViewerCount ?? "?"} enabled ${(stageState as any).shadowViewersEnabled ? "on" : "off"}` : ""}${(stageState as any).apInscatter !== undefined ? ` · apinscatter ${(stageState as any).apInscatter}` : ""}${(stageState as any).shadowTest ? ` · shadowtest ${(stageState as any).shadowTest}${(stageState as any).shadowTest === "depthfix" ? ` patched ${(stageState as any).shadowPatched ?? 0}` : ""}` : ""}${(stageState as any).tintSpike ? ` · tintspike ${(stageState as any).tintSpike} n${(stageState as any).tintSpikeEvals ?? 0} last ${(stageState as any).tintSpikeLast ? `#${((stageState as any).tintSpikeLast.hex as number).toString(16).padStart(6, "0")} rgb ${((stageState as any).tintSpikeLast.rgb as number[]).map((v: number) => v.toFixed(3)).join("/")}` : "-"}` : ""}`;
+    if (el) el.textContent = `probe ${probeSecs}s f${probeState.frames} ${stageStarted ? "run" : "wait"} · ${probeState.text}${(stageState as any).waterLevel !== undefined ? ` · w${((stageState as any).waterLevel as number).toFixed(1)}` : ""}${(stageState as any).bandHeight !== undefined ? ` · band${Math.round((stageState as any).bandHeight as number)}m` : ""}${(stageState as any).frontRadius !== undefined ? ` · front${Math.round((stageState as any).frontRadius as number)}m${(stageState as any).frontPlace ? ` ${(stageState as any).frontPlace}` : ""}` : ""}${(stageState as any).auditLabel !== undefined ? ` · audit ${(stageState as any).auditLabel} · 消去 用途${(stageState as any).auditVanishedCounts?.[1] ?? 0} 高さ${(stageState as any).auditVanishedCounts?.[3] ?? 0} 詳細${(stageState as any).auditVanishedCounts?.[4] ?? 0}` : ""}${(stageState as any).lookLabel !== undefined ? ` · look ${(stageState as any).lookLabel}` : ""}${(stageState as any).dropElapsed !== undefined ? ` · drop ${((stageState as any).dropElapsed as number).toFixed(1)}s landed ${(stageState as any).dropLanded ?? 0}` : ""}${(stageState as any).corridorPhase !== undefined ? ` · corridor p${(stageState as any).corridorPhase} blockers ${(stageState as any).corridorBlockers ?? 0} hidden ${(stageState as any).corridorHidden ?? 0}` : ""}${(stageState as any).recordElapsed !== undefined ? ` · record ${((stageState as any).recordElapsed as number).toFixed(1)}s 完全${(stageState as any).recordCounts?.[0] ?? 0} 部分${(stageState as any).recordCounts?.[1] ?? 0} 詳細なし${(stageState as any).recordCounts?.[2] ?? 0}` : ""}${(stageState as any).floorsElapsed !== undefined ? ` · floors ${(stageState as any).floorsAxis ?? ""} ${((stageState as any).floorsElapsed as number).toFixed(1)}s lit ${(stageState as any).floorsLit ?? 0}` : ""}${(stageState as any).radiusElapsed !== undefined ? ` · radius ${((stageState as any).radiusElapsed as number).toFixed(1)}s lit ${(stageState as any).radiusLit ?? 0}` : ""}${(stageState as any).usageCategory !== undefined ? ` · usage ${(stageState as any).usageCategory} ${((stageState as any).usageElapsed as number).toFixed(1)}s lit ${(stageState as any).usageLit ?? 0}` : ""}${(stageState as any).ruCategory !== undefined ? ` · ru ${(stageState as any).ruCategory} ${((stageState as any).ruPhaseElapsed as number).toFixed(1)}s lit ${(stageState as any).ruLit ?? 0}` : ""}${(stageState as any).rimElapsed !== undefined ? ` · rim ${((stageState as any).rimElapsed as number).toFixed(1)}s lit ${(stageState as any).rimLit ?? 0}` : ""}${(stageState as any).skylineThreshold !== undefined ? ` · skyline ${Math.round((stageState as any).skylineThreshold as number)}m lit ${(stageState as any).skylineLit ?? 0}` : ""}${(stageState as any).volumeLabel !== undefined ? ` · volume ${(stageState as any).volumeLabel} w${((stageState as any).volumeWeight as number).toFixed(2)} pop ${(stageState as any).volumePop ?? 0}` : ""}${(stageState as any).volumeClassLabel !== undefined ? ` · vclass ${(stageState as any).volumeClassLabel} pop ${(stageState as any).vclassPop ?? 0}` : ""}${(stageState as any).calendarKind !== undefined ? ` · calendar ${(stageState as any).calendarDate} ${(stageState as any).calendarKind} lit ${(stageState as any).calendarLit ?? 0}` : ""}${(stageState as any).tochoKind !== undefined ? ` · tocho ${(stageState as any).tochoDate} ${(stageState as any).tochoKind} lit ${(stageState as any).tochoLit ?? 0}` : ""}${(stageState as any).calendarRidgeKind !== undefined ? ` · calridge ${(stageState as any).calendarRidgeDate} ${(stageState as any).calendarRidgeKind} f${((stageState as any).calendarRidgeFactors ?? []).map((f: number) => f.toFixed(1)).join("/")}` : ""}${(stageState as any).shadowDiag ? ` · shadowdiag viewers ${(stageState as any).shadowViewerCount ?? "?"} enabled ${(stageState as any).shadowViewersEnabled ? "on" : "off"}` : ""}${(stageState as any).apInscatter !== undefined ? ` · apinscatter ${(stageState as any).apInscatter}` : ""}${(stageState as any).shadowTest ? ` · shadowtest ${(stageState as any).shadowTest}${(stageState as any).shadowTest === "depthfix" ? ` patched ${(stageState as any).shadowPatched ?? 0}` : ""}` : ""}${(stageState as any).tintSpike ? ` · tintspike ${(stageState as any).tintSpike} n${(stageState as any).tintSpikeEvals ?? 0} last ${(stageState as any).tintSpikeLast ? `#${((stageState as any).tintSpikeLast.hex as number).toString(16).padStart(6, "0")} rgb ${((stageState as any).tintSpikeLast.rgb as number[]).map((v: number) => v.toFixed(3)).join("/")}` : "-"}` : ""}${(stageState as any).tintStep !== undefined ? ` · tintstep ${(stageState as any).tintStep} n${(stageState as any).tintStepEvals ?? 0} last ${(stageState as any).tintStepLast ? `#${((stageState as any).tintStepLast.hex as number).toString(16).padStart(6, "0")} rgb ${((stageState as any).tintStepLast.rgb as number[]).map((v: number) => v.toFixed(3)).join("/")}` : "-"}` : ""}`;
   };
   if (stage) {
     try { (view as any).on("postRender", probeHandler); } catch (error) { probeState.text = `on-err ${(error as any)?.name ?? "unknown"}`; }
@@ -2374,6 +2438,14 @@ async function main() {
           (stageState as any).tintSpikeEvals = tintSpikeEvalCount;
           (stageState as any).tintSpikeSamples = tintSpikeSamples;
           (stageState as any).tintSpikeLast = tintSpikeLast;
+        }
+        if (tintStep !== undefined) {
+          // EXP-069: same post-refresh publication as the spike —
+          // the count and samples are what THIS frame's style
+          // evaluations actually returned at the forced beta.
+          (stageState as any).tintStepEvals = tintStepEvalCount;
+          (stageState as any).tintStepSamples = tintStepSamples;
+          (stageState as any).tintStepLast = tintStepLast;
         }
       }
       if (frame.dropElapsed !== undefined) {
