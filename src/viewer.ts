@@ -7,6 +7,8 @@ import { VolumeRidgeDesc } from "./volumeRidgeMesh";
 import { VOLUME_RIDGE_META } from "./volumeCells";
 import { StoreysRidgeDesc } from "./storeysRidgeMesh";
 import { StoreysMapDesc } from "./storeysMapMesh";
+import { ShinjukuStoreysMapDesc } from "./shinjukuStoreysMapMesh";
+import { SHINJUKU_STOREYS_CELLS, SHINJUKU_STOREYS_META } from "./shinjukuStoreysCells";
 import { UsageRidgeDesc } from "./usageRidgeMesh";
 import { RadiusRidgeDesc } from "./radiusRidgeMesh";
 import { USAGE_RIDGE_META } from "./usageCells";
@@ -296,6 +298,13 @@ async function main() {
   let storeysMapMesh: any;
   let storeysMapCaptionShown = "";
   let storeysMapTable: Array<{ minStoreys: number; cumCells: number; cumStoreys: number }> = [];
+  // EXP-055: the caption's counts follow the recipe's field —
+  // STOREYS_RIDGE_META for EXP-050's Tokyo Station field (the
+  // default, so EXP-050's caption is byte-identical),
+  // SHINJUKU_STOREYS_META when storeysMap.field is "shinjuku"
+  // (set at stage setup, in the registration branch below).
+  // Both metas carry the same field names by construction.
+  let storeysMapMeta: typeof STOREYS_RIDGE_META | typeof SHINJUKU_STOREYS_META = STOREYS_RIDGE_META;
   // EXP-051: usage-ridge state — the same pattern as the
   // ridge's, for the usage-split field. usageRidgeMesh is the
   // UsageRidgeDesc handle (undefined for every other recipe);
@@ -1534,20 +1543,31 @@ async function main() {
     // (the recipe is the single source: the caption table below
     // is computed from the same values). The stage tick drives
     // the assembly through handle.ref.setReveal().
+    // EXP-055: the field extension — when the recipe's
+    // storeysMap.field is "shinjuku", the SAME registration
+    // carries ShinjukuStoreysMapDesc (EXP-050's desc with only
+    // the cell source overridden) and the caption table + the
+    // caption's counts come from the Shinjuku aggregation. The
+    // mesh name, the config key and the tick are untouched, so
+    // EXP-050's path below is byte-identical in behaviour.
     try {
-      view.registerMesh("storeysMap", StoreysMapDesc as any);
+      const smCfg = recipe.performance.storeysMap;
+      const smShinjuku = smCfg.field === "shinjuku";
+      const smCells = smShinjuku ? SHINJUKU_STOREYS_CELLS : STOREYS_CELLS;
+      storeysMapMeta = smShinjuku ? SHINJUKU_STOREYS_META : STOREYS_RIDGE_META;
+      if (smShinjuku) view.registerMesh("storeysMap", ShinjukuStoreysMapDesc as any);
+      else view.registerMesh("storeysMap", StoreysMapDesc as any);
       storeysMapMesh = view.addMesh({
         geodetic: { lng: camera.lng, lat: camera.lat, height: 0, heightReference: "terrain" },
         effectIds: ["ccl-bloom"],
         storeysMap: { thresholds: recipe.performance.storeysMap.thresholds, shades: recipe.performance.storeysMap.shades, flashSec: recipe.performance.storeysMap.flashSec },
       } as any);
-      const smCfg = recipe.performance.storeysMap;
       storeysMapTable = [];
       for (let step = 1; step <= smCfg.classCount; step++) {
         const entering = smCfg.classCount - step;
         let cumCells = 0;
         let cumStoreys = 0;
-        for (const cell of STOREYS_CELLS) {
+        for (const cell of smCells) {
           if (cell.dark === 1) continue;
           if (storeysClassOf(cell.s, smCfg.thresholds) >= entering) { cumCells++; cumStoreys += cell.s; }
         }
@@ -2292,7 +2312,7 @@ async function main() {
           : row050 && frame.storeysMapMinClass === 0 ? `${recipe.performance!.storeysMap!.thresholds[0]}階未満のクラス — ここまで ${row050.cumCells}セル · ${row050.cumStoreys}階`
           : row050 ? `${row050.minStoreys}階以上のクラス — ここまで ${row050.cumCells}セル · ${row050.cumStoreys}階`
           : "";
-        const captionText = `${recipe.title} / ${phaseText050} · 集約 ${STOREYS_RIDGE_META.aggregatedBuildings}棟 · 階数の記録がない ${STOREYS_RIDGE_META.excludedNoStoreys}棟は数えない · 合計 ${STOREYS_RIDGE_META.totalStoreys}階 · 記録の薄い ${STOREYS_RIDGE_META.cellsFlatDark}セルは暗いまま`;
+        const captionText = `${recipe.title} / ${phaseText050} · 集約 ${storeysMapMeta.aggregatedBuildings}棟 · 階数の記録がない ${storeysMapMeta.excludedNoStoreys}棟は数えない · 合計 ${storeysMapMeta.totalStoreys}階 · 記録の薄い ${storeysMapMeta.cellsFlatDark}セルは暗いまま`;
         if (captionText !== storeysMapCaptionShown) {
           storeysMapCaptionShown = captionText;
           (stageState as any).caption = captionText;

@@ -421,7 +421,16 @@ export interface Recipe {
     // (stage.ts's storeysMapAt). Coverage-dark cells stay dark
     // in every phase. Existing recipes never set this, so their
     // behaviour is unchanged.
-    storeysMap?: { classCount: number; thresholds: number[]; shades: number[]; startSec: number; stepSec: number; flashSec: number };
+    // EXP-055 extension: field selects the aggregation the map
+    // draws — absent (EXP-050) is the Tokyo Station field
+    // (src/storeysCells.ts, StoreysMapDesc); "shinjuku" is the
+    // Tocho field (src/shinjukuStoreysCells.ts,
+    // ShinjukuStoreysMapDesc — the same desc, the cell source
+    // overridden). The clock, shaders and caption are shared;
+    // only the cells, the caption's counts and the desc class
+    // follow the field. EXP-050's recipe never sets it, so its
+    // behaviour is unchanged.
+    storeysMap?: { classCount: number; thresholds: number[]; shades: number[]; startSec: number; stepSec: number; flashSec: number; field?: "shinjuku" };
     // EXP-051 opt-in (viewer.ts / stage.ts / usageRidgeMesh.ts).
     // usageRidge is the usage ridge: EXP-039's prism field with
     // each cell's volume split by usage category (src/
@@ -1303,6 +1312,38 @@ export const RECIPES: Recipe[] = [
   // IS the wide shot so the loop seam is static. Design,
   // measurement and CHECK criteria: EXP-050.md.
   { id: "exp050-storeys-map", experiment: "EXP-050", title: "階の地図 / 色は階数の合計のクラスだけが決める", place: "tokyo", time: "night", mode: "standard", cameraOverride: { lng: 139.7671, lat: 35.6812, distance: 7600, heading: 315, pitch: -45 }, performance: { loop: true, clouds: "off", voidGround: true, storeysMap: { classCount: 5, thresholds: [119, 228, 319, 363], shades: [0.282, 0.435, 0.598, 0.773, 0.959], startSec: 2, stepSec: 3.6, flashSec: 0.45 }, shots: [{ camera: { lng: 139.7671, lat: 35.6812, distance: 7600, heading: 315, pitch: -45 }, durationSec: 8, ease: "inout" }, { camera: { lng: 139.7757, lat: 35.68504, distance: 1800, heading: 315, pitch: -50 }, durationSec: 8, ease: "out" }, { camera: { lng: 139.7671, lat: 35.6812, distance: 7600, heading: 315, pitch: -45 }, durationSec: 8, ease: "out" }] }, seed: 42, codeVersion: CODE_VERSION },
+  // EXP-055 『新宿の階の地図』 (queue-4 P2): EXP-050's flat
+  // class map transferred to the Shinjuku field — the same
+  // rule (a tile's colour is decided only by the class of its
+  // real storeys sum; no prism ever rises), the same clock,
+  // the same porcelain shades, a different city. The transfer
+  // was gated on measured difference (queue-4 P2, all bars
+  // passed): storeys coverage 0.9031, Spearman rho(storeys,
+  // volume) = 0.392, top-20 overlap 0. The field is the 399
+  // H3 resolution-10 cells within 2,000 m of the Tocho anchor
+  // (src/shinjukuStoreysCells.ts; 13,417 buildings, 48,991
+  // recorded storeys, 380 standing / 19 coverage-dark cells).
+  // Thresholds are THIS field's own [50 / 80 / 95 / 99]
+  // percentiles (124 / 204 / 271 / 319; class counts
+  // 188 / 114 / 59 / 15 / 4). The inversion is the claim,
+  // mirrored: the storeys peak (Hyakunincho 2-chome, 345
+  // storeys) is the top class in the north-east, while the
+  // volume peak (Nishi-Shinjuku 2-chome, 220.9 m of volume
+  // height, only 105 storeys) sits in the BOTTOM class beside
+  // the anchor — of the 19 top-two-class cells, 18 are east
+  // of the anchor meridian. Framing is north-up (heading 0)
+  // so the east-west inversion reads directly: the wide
+  // (anchor target, 5,600 m / 0 / -45, cameraOverride = the
+  // wide so the seam is static) holds the whole field at
+  // worst |f_cal| = 0.722 under the calibrated projector
+  // (projCal, K = 1.25 — EXP-054); the medium is centred on
+  // the class>=3 cells' measured centroid (139.70204 /
+  // 35.69529) at 2,000 m / 0 / -50 — 16 of the 19 top-two-
+  // class cells in frame, all four top-class cells, the peak
+  // at (-0.22, +0.68) with its ring inside 0.74. Grammar is
+  // wide -> medium -> wide. Design, gate and CHECK criteria:
+  // EXP-055.md.
+  { id: "exp055-shinjuku-storeys", experiment: "EXP-055", title: "新宿の階の地図 / 色は階数の合計のクラスだけが決める", place: "tocho", time: "night", mode: "standard", cameraOverride: { lng: 139.6917, lat: 35.6896, distance: 5600, heading: 0, pitch: -45 }, performance: { loop: true, clouds: "off", voidGround: true, storeysMap: { classCount: 5, thresholds: [124, 204, 271, 319], shades: [0.282, 0.435, 0.598, 0.773, 0.959], startSec: 2, stepSec: 3.6, flashSec: 0.45, field: "shinjuku" }, shots: [{ camera: { lng: 139.6917, lat: 35.6896, distance: 5600, heading: 0, pitch: -45 }, durationSec: 8, ease: "inout" }, { camera: { lng: 139.70204, lat: 35.69529, distance: 2000, heading: 0, pitch: -50 }, durationSec: 8, ease: "out" }, { camera: { lng: 139.6917, lat: 35.6896, distance: 5600, heading: 0, pitch: -45 }, durationSec: 8, ease: "out" }] }, seed: 42, codeVersion: CODE_VERSION },
   // EXP-051 『用途の稜線』: EXP-036 x EXP-039 — the hexagonal
   // ridge morphs through usages. Same ground, different cities:
   // each 6 s beat, every cell's prism height is that cell's
