@@ -66,7 +66,7 @@ console.log('PASS: stage path strict lookup — unknown requested id does not re
 // Execute the real timeline implementation: camera semantics, easing, loop/hold.
 const stageCode = stripTypeScriptTypes(read('src/stage.ts')).replace(/^import .*;$/m, '').replaceAll('export ', '');
 const recipeCode = stripTypeScriptTypes(recipes).replaceAll('export ', '');
-const timeline = vm.runInNewContext(recipeCode + '\n' + stageCode + '\n({stageFrame, RECIPES, PLACES, frontDistanceAt, frontIntersectionPoints, aerialPerspectiveUpdate, shadowTestCondition, shadowModelProps, SHADOW_TEST_SUN_ISO});');
+const timeline = vm.runInNewContext(recipeCode + '\n' + stageCode + '\n({stageFrame, RECIPES, PLACES, frontDistanceAt, frontIntersectionPoints, aerialPerspectiveUpdate, shadowTestCondition, shadowModelProps, SHADOW_TEST_SUN_ISO, tintSpikeCondition});');
 const performances = timeline.RECIPES.filter(r => r.performance);
 assert.equal(performances.length, 51);
 for (const recipe of performances.filter(r => r.performance.progressCurve !== 'tide' && !r.performance.water)) {
@@ -3124,6 +3124,71 @@ for (const entry of colorCallsFound) {
 // have to be among the finds, or the walker itself is broken.
 for (const name of ['setHex', 'toArray', 'setRGBLinear']) assert.ok([...colorCallsFound].some(e => e === `viewer.ts:${name}`), `Color API guard scan found no .${name}() call in viewer.ts — the scan is broken, not the code`);
 console.log(`PASS: SDK Color API guard (every Color method call in src/ is on the @navaramap/three documented surface: ${[...colorCallsFound].sort().join(', ')})`);
+
+// EXP-067 spike contract: ?tintspike=amber (queue 6 draw 3 —
+// EXP-060's binding re-draw prescription, executed as an
+// instrument, not a piece). The spike exists to answer one
+// question the EXP-060 sessions could not: whether the SDK's
+// per-feature colour WRITE path is alive — in CHECK 2 the tint
+// branch ran and returned the designed colour, yet the passed
+// region rendered as pure black silhouettes. The instrument:
+// (1) the parsing law (stage.ts) accepts exactly "amber";
+// (2) the flag is gated on tint-form ember recipes (today exactly
+// exp060-two-fronts-tint — the same recipes whose front style has
+// a tint branch to spike);
+// (3) the spike branch forces the production blend's factor to
+// exactly 1 (beta = 1.0, no decay) through the identical
+// hand-lerp + setRGBLinear write, and reads the RETURNED object
+// back (toHex / toArray on the very Color handed to the
+// evaluator) into a counted sample the probe publishes.
+// The unflagged path is untouched BY CONSTRUCTION and by pin: the
+// EXP-060 block above still pins the production computation
+// verbatim (const k = ember.tint * f and the three channel lines),
+// and the spike branch is an early return inside the tint branch
+// that an unflagged run never enters. Rendering is NOT
+// established by this test; the verdict belongs to the Chrome
+// run (EXP-067.md's interpretation table).
+assert.equal(timeline.tintSpikeCondition('amber'), 'amber');
+assert.equal(timeline.tintSpikeCondition(null), undefined);
+assert.equal(timeline.tintSpikeCondition(undefined), undefined);
+assert.equal(timeline.tintSpikeCondition(''), undefined);
+assert.equal(timeline.tintSpikeCondition('off'), undefined);
+assert.equal(timeline.tintSpikeCondition('AMBER'), undefined, 'condition is case-sensitive — only the exact value arms the spike');
+assert.equal(timeline.tintSpikeCondition('dwtrue'), undefined, 'shadowtest values do not arm the tint spike');
+// The spike arithmetic, restated on plain arrays (the formula's
+// own property, not the SDK's): the production blend at factor
+// exactly 1 returns the amber array for ANY base — which is what
+// makes the spiked write the unambiguous extreme: if the returned
+// object reads back as anything else, the callback itself is not
+// producing the write.
+for (const [baseArr, amberArr] of [[[0.0072, 0.0097, 0.0284], [1, 0.3813, 0.0743]], [[0, 0, 0], [0.25, 0.5, 0.75]], [[0.9, 0.1, 0.4], [0, 0, 0]]]) {
+  const blended = baseArr.map((b, i) => b + (amberArr[i] - b) * 1);
+  blended.forEach((v, i) => assert.ok(Math.abs(v - amberArr[i]) < 1e-12, `blend at factor 1 returns the amber array (channel ${i}: got ${v}, want ${amberArr[i]})`));
+}
+assert.ok(viewer.includes('tintSpikeCondition(params.get("tintspike"))'), 'viewer parses the tintspike query flag');
+assert.ok(viewer.includes('recipe.performance?.front?.ember?.tint !== undefined ? tintSpikeCondition'), 'tintspike gated on tint-form ember recipes (exp060-two-fronts-tint only, today)');
+assert.ok(viewer.includes('const spikeBaseLin = new Color().setHex(0x141c2c).toArray()'), 'spike blend reads the same base as production, as linear values');
+assert.ok(viewer.includes('const spikeAmberLin = new Color().setHex(ember.hex).toArray()'), 'spike blend reads the recipe amber as linear values');
+assert.ok(viewer.includes('(spikeAmberLin[0] - spikeBaseLin[0]) * 1'), 'spike forces the red blend factor to exactly 1 (beta = 1.0, no decay)');
+assert.ok(viewer.includes('(spikeAmberLin[1] - spikeBaseLin[1]) * 1'), 'spike forces the green blend factor to exactly 1');
+assert.ok(viewer.includes('(spikeAmberLin[2] - spikeBaseLin[2]) * 1'), 'spike forces the blue blend factor to exactly 1');
+assert.ok(viewer.includes('const spiked = new Color().setRGBLinear('), 'spiked colour is stored via setRGBLinear — the identical write to production');
+assert.ok(viewer.includes('hex: spiked.toHex(), rgb: [...spiked.toArray()]'), 'probe reads the returned object back via toHex / toArray (the object itself, not the intention)');
+assert.ok(viewer.includes('tintSpikeEvalCount++'), 'every tint-branch evaluation under the flag is counted');
+assert.ok(viewer.includes('(stageState as any).tintSpike = tintSpike'), 'probe publishes the parsed condition from init');
+assert.ok(viewer.includes('(stageState as any).tintSpikeEvals = tintSpikeEvalCount'), 'tick publishes the post-refresh evaluation count');
+assert.ok(viewer.includes('(stageState as any).tintSpikeSamples = tintSpikeSamples'), 'tick publishes the returned-object samples');
+assert.ok(viewer.includes('(stageState as any).tintSpikeLast = tintSpikeLast'), 'tick publishes the most recent return');
+assert.ok(viewer.includes('` · tintspike ${'), 'probe line carries the tintspike segment');
+// Production isolation: the spike branch is an early return that
+// only the flag enters — the production blend lines it precedes
+// are pinned verbatim by the EXP-060 block above; here, pin the
+// branch's source position: inside the tint branch, BEFORE the
+// production tau computation, so an unflagged run falls through
+// to the production lines exactly as before.
+assert.ok(viewer.indexOf('if (ember.tint !== undefined)') < viewer.indexOf('const spikeBaseLin'), 'spike branch sits inside the tint branch');
+assert.ok(viewer.indexOf('const spikeBaseLin') < viewer.indexOf('const tau = (behind'), 'spike branch precedes the production tint computation and returns early');
+console.log('PASS: EXP-067 tintspike diagnostic (condition parsing, tint-form gate, beta = 1.0 forced blend through the production setRGBLinear write, returned-object probe: count + toHex/toArray samples on the probe line and stage state)');
 
 // EXP-055 contract: the Shinjuku storeys map is EXP-050's form
 // transferred to a second field — the same opt-in flag
