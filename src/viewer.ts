@@ -2216,7 +2216,7 @@ async function main() {
       skytreeMesh = view.addMesh({
         geodetic: { lng: SKYTREE_META.lon, lat: SKYTREE_META.lat, height: 0, heightReference: "terrain" },
         effectIds: ["ccl-bloom"],
-        skytreePoints: { bandHalfM: recipe.performance.skytreeBand.bandHalfM, featherM: recipe.performance.skytreeBand.featherM },
+        skytreePoints: { bandHalfM: recipe.performance.skytreeBand.bandHalfM, featherM: recipe.performance.skytreeBand.featherM, peak: recipe.performance.skytreeBand.peak, sizeM: recipe.performance.skytreeBand.sizeM, floor: recipe.performance.skytreeBand.floor },
       } as any);
     } catch (error) { console.warn("skytree points unavailable", error); }
   }
@@ -2883,12 +2883,21 @@ async function main() {
         (stageState as any).gazeBand = frame.gazeBand;
         (stageState as any).gazeBandPhase = frame.gazeBandPhase;
         (stageState as any).gazeBandDeck = frame.gazeBandDeck;
+        // EXP-070: with the tracking camera armed, the frame
+        // camera's target elevation IS the tracked height —
+        // publish it so the CHECK can read the camera law's
+        // output next to the band centre it follows.
+        if (recipe.performance?.skytreeBand?.trackCamera) (stageState as any).gazeTargetM = (frame.camera as any).height;
         if (skytreeMesh) {
           try { skytreeMesh.ref.setBand(frame.gazeBand); }
           catch (error) { console.warn("skytree band unavailable", error); }
         }
         let bandText066: string;
-        if (frame.gazeBandPhase === "dark") bandText066 = "帯は頂上を過ぎた — 塔は暗く、次の登行を待つ";
+        // EXP-070: a recipe with a residue floor never goes
+        // fully dark — the held dark keeps the tower's ghost,
+        // and the caption must not claim otherwise. EXP-066
+        // (no floor) keeps its original wording verbatim.
+        if (frame.gazeBandPhase === "dark") bandText066 = recipe.performance?.skytreeBand?.floor ? "帯は頂上を過ぎた — 塔は残光のゴーストとして残り、次の登行を待つ" : "帯は頂上を過ぎた — 塔は暗く、次の登行を待つ";
         else if (frame.gazeBandPhase === "dwell") {
           const deckName066 = frame.gazeBandDeck === 350 ? "天望デッキ" : frame.gazeBandDeck === 450 ? "天望回廊" : "展望デッキ";
           bandText066 = `帯は${deckName066}（標高 ${frame.gazeBandDeck} m）に留まる — 視線はデッキの高さで止まる`;

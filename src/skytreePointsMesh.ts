@@ -103,6 +103,23 @@ type SkytreePointsOptions = {
   bandHalfM?: number;
   /** Band feather, metres beyond the half-thickness to zero. */
   featherM?: number;
+  /** Peak intensity at a sprite's core (default PEAK). EXP-070
+   *  lowers it to 0.9 — its bloom-suppression spec. */
+  peak?: number;
+  /** Sprite diameter in world metres (default POINT_SIZE_M).
+   *  EXP-070 lowers it to 3.0 m — at its 230 m tracking
+   *  distance the sprites then barely overlap, so additive
+   *  stacking no longer inflates the band's core. */
+  sizeM?: number;
+  /** Whole-tower residue floor (default 0 = EXP-066's total
+   *  darkness outside the band). EXP-070 sets 0.03: every
+   *  point keeps at least this fraction of light (times the
+   *  same facing fade), so the lit slice stays connected to
+   *  a ghost of the body and the held dark keeps the ghost.
+   *  0.03 sits far below the ccl-bloom threshold 0.55, so the
+   *  residue never blooms — the threshold separates it from
+   *  the band without any mask-side special case. */
+  floor?: number;
 };
 type Description = { skytreePoints?: SkytreePointsOptions };
 export type SkytreePointsConfig = MeshConfigWithSelectiveEffect & Description;
@@ -139,6 +156,7 @@ const vertexShader = /* glsl */ `
   uniform float uBandCenter; // the band's centre height, metres; off-tower = dark
   uniform float uBandHalf;
   uniform float uFeather;
+  uniform float uFloor; // whole-tower residue floor (0 = EXP-066's total dark)
   uniform float uSizeM;
   uniform float uProjFactor;
   varying float vIntensity;
@@ -157,7 +175,12 @@ const vertexShader = /* glsl */ `
     vec3 V = normalize(-mv.xyz);
     float facing = dot(normalize(vNormalV), V);
     float faceFade = mix(${FAR_SIDE.toFixed(2)}, 1.0, smoothstep(-0.15, 0.35, facing));
-    vIntensity = inBand * faceFade;
+    // The residue floor (EXP-070): max(band, floor) x the
+    // SAME facing fade — the ghost is the camera-side skin
+    // only (the far side's floor x 0.07 falls under the
+    // fragment discard, so the ghost never doubles into a
+    // cloud). At floor 0 this is EXP-066's law unchanged.
+    vIntensity = max(inBand, uFloor) * faceFade;
     gl_PointSize = clamp(uSizeM * uProjFactor / max(1.0, -mv.z), 1.0, 64.0);
     gl_Position = projectionMatrix * mv;
   }
@@ -260,10 +283,11 @@ export class SkytreePointsDesc extends MeshDescWithSelectiveEffect<SkytreePoints
         uBandCenter: this.bandCenter,
         uBandHalf: { value: bandHalfM },
         uFeather: { value: featherM },
-        uSizeM: { value: POINT_SIZE_M },
+        uFloor: { value: this.config.skytreePoints?.floor ?? 0 },
+        uSizeM: { value: this.config.skytreePoints?.sizeM ?? POINT_SIZE_M },
         uProjFactor: this.projFactor,
         uTint: { value: new Vector3(0.843, 0.902, 1.0) }, // 0xd7e6ff, one cool LED white
-        uPeak: { value: PEAK },
+        uPeak: { value: this.config.skytreePoints?.peak ?? PEAK },
       },
       transparent: true,
       blending: AdditiveBlending,

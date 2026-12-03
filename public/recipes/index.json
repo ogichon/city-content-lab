@@ -3986,6 +3986,90 @@
       },
       "seed": 42,
       "codeVersion": "0.1.0"
+    },
+    {
+      "id": "exp070-skytree-band-track",
+      "experiment": "EXP-070",
+      "title": "視線の帯・追従 / 光の帯は実測の高さを登り、カメラは帯と共に登る",
+      "place": "sumida",
+      "time": "night",
+      "mode": "standard",
+      "cameraOverride": {
+        "lng": 139.810709,
+        "lat": 35.7100375,
+        "distance": 2450,
+        "heading": 335,
+        "pitch": -6
+      },
+      "performance": {
+        "loop": true,
+        "clouds": "off",
+        "skytreeBand": {
+          "cycleSec": 24,
+          "climbSec": 19.6,
+          "bandHalfM": 55,
+          "featherM": 25,
+          "bottomM": 23.558,
+          "topM": 634.884,
+          "decksM": [
+            350,
+            450
+          ],
+          "dwellSec": 1.2,
+          "peak": 0.9,
+          "sizeM": 3.0,
+          "floor": 0.03,
+          "trackCamera": {
+            "horizM": 230,
+            "pitchDeg": 12,
+            "minCamAltM": 10,
+            "heading": 335,
+            "blendSec": 1.2,
+            "context": {
+              "distance": 2450,
+              "heading": 335,
+              "pitch": -6
+            }
+          }
+        },
+        "shots": [
+          {
+            "camera": {
+              "lng": 139.810709,
+              "lat": 35.7100375,
+              "distance": 2450,
+              "heading": 335,
+              "pitch": -6
+            },
+            "durationSec": 8,
+            "ease": "inout"
+          },
+          {
+            "camera": {
+              "lng": 139.810709,
+              "lat": 35.7100375,
+              "distance": 2450,
+              "heading": 335,
+              "pitch": -6
+            },
+            "durationSec": 8,
+            "ease": "inout"
+          },
+          {
+            "camera": {
+              "lng": 139.810709,
+              "lat": 35.7100375,
+              "distance": 2450,
+              "heading": 335,
+              "pitch": -6
+            },
+            "durationSec": 8,
+            "ease": "inout"
+          }
+        ]
+      },
+      "seed": 42,
+      "codeVersion": "0.1.0"
     }
   ]
 }

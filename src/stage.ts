@@ -844,6 +844,115 @@ export function gazeBandAt(elapsedSec: number, cfg: { cycleSec: number; climbSec
   return { centerM: to, phase: "dark" };
 }
 
+// EXP-070: the band-tracking camera — the re-draw's ONE new
+// element (queue 7 draw 2, under EXP-066's binding
+// prescription 1). EXP-066 proved the band law and the point
+// desc, then lost on presentation scale alone: in any
+// whole-tower framing the lit slice stayed 15-30 px wide
+// (the tower's width/height ratio is ~1/10), and session 2's
+// "come closer + lower the angle" enlarged the foreground
+// ground instead of the tower. The offline prep
+// (~/workspace/.tmp/exp070/README.md, verified against the
+// dataset and projCal before any code) fixed the law this
+// function implements verbatim:
+//
+//   - the HORIZONTAL distance is a constant horizM (230 m)
+//     at every height — the vertical slice is what fixes the
+//     distance, not the width: the 150 m slice (band core
+//     110 m + feather) fills 98.4% of the calibrated frame
+//     height, and the cross-section width follows as the
+//     remainder (480 px at the foot, 363 px at the Tembo
+//     Deck's flare, 230 px at 500 m, 98 px on the antenna
+//     rod — EXP-066's 15-30 px failure becomes 12-16x at the
+//     heights where the cross-section's SHAPE is the read).
+//   - the look-at is the band centre ON THE TOWER AXIS (the
+//     SDK camera's target elevation — the camera object's
+//     `height`), so the slice stays centred by construction;
+//     outside the tower's span the centre is clamped to
+//     [bottomM, topM]: during the overshoot at both ends the
+//     lit slice sits at the foot / the top, and the camera
+//     rests there with it.
+//   - the camera altitude is targetH - horizM x tan(pitchDeg)
+//     (pitchDeg = +12 deg, looking UP), clamped below at
+//     minCamAltM (10 m): for targetH >= ~59 m the pitch is
+//     exactly +12 deg (the horizon sits at NDC -0.641, the
+//     ground share ~18% of the frame height — prescription
+//     4 met by the pitch law itself, no ground mechanism);
+//     across the foot zone (targetH < ~59 m) the clamp
+//     relaxes the pitch toward ~3.4 deg and the ground share
+//     rises to ~40% at the very foot — the prep's recorded
+//     honest limit 1 (the triangular-lattice foot lives in
+//     that zone, and the ground there is the body's anchor).
+//   - the heading is FIXED through the climb (EXP-066's
+//     three headings are retired to the context view): a
+//     rotating tracking camera would compound the band's
+//     relative motion, and the absolute-height cues are the
+//     residue ghost, the ground streaming below the +12 deg
+//     look-up, and the loop-boundary context view.
+//   - the whole-tower context view (EXP-066 session 2's
+//     principal keyframe: 2,450 m / 335 / -6, target height
+//     0) is held ONLY across the held dark at the loop
+//     boundary — blended in over blendSec as the dark phase
+//     opens, held, then blended back out over blendSec from
+//     the wrap, so the seam is continuous and the body's
+//     place is re-established once per loop. During dwells
+//     the band centre is constant, so the camera is still:
+//     the gaze rests when the band rests.
+//
+// The distance the SDK consumes is the 3D ray length
+// (hypot(horizM, rise)), so the horizontal distance the
+// prep's table is computed in stays exactly horizM. Pure,
+// shared between stageFrame (publication) and the tests;
+// the prep's table is the tests' pre-registered expectation.
+export function skytreeTrackCameraAt(
+  base: PlaceDef["camera"],
+  cfg: { cycleSec: number; climbSec: number; bandHalfM: number; featherM: number; bottomM: number; topM: number; decksM: number[]; dwellSec: number; trackCamera: { horizM: number; pitchDeg: number; minCamAltM: number; heading: number; blendSec: number; context: { distance: number; heading: number; pitch: number } } },
+  elapsedSec: number,
+): PlaceDef["camera"] & { height: number } {
+  const track = cfg.trackCamera;
+  const t = ((elapsedSec % cfg.cycleSec) + cfg.cycleSec) % cfg.cycleSec;
+  const band = gazeBandAt(elapsedSec, cfg);
+  const targetH = Math.min(cfg.topM, Math.max(cfg.bottomM, band.centerM));
+  const dropFull = track.horizM * Math.tan((track.pitchDeg * Math.PI) / 180);
+  const camAlt = Math.max(track.minCamAltM, targetH - dropFull);
+  const rise = targetH - camAlt;
+  const tracking: PlaceDef["camera"] & { height: number } = {
+    ...base,
+    distance: Math.hypot(track.horizM, rise),
+    heading: track.heading,
+    pitch: (Math.atan2(rise, track.horizM) * 180) / Math.PI,
+    height: targetH,
+  };
+  const context: PlaceDef["camera"] & { height: number } = {
+    ...base,
+    distance: track.context.distance,
+    heading: track.context.heading,
+    pitch: track.context.pitch,
+    height: 0,
+  };
+  // The dark phase opens when the moving time and the
+  // in-range deck dwells are spent (gazeBandAt's own segment
+  // accounting: decks outside the overshoot span never
+  // dwell). Blend weight: 0 = tracking, 1 = context.
+  const from = cfg.bottomM - cfg.bandHalfM - cfg.featherM;
+  const to = cfg.topM + cfg.bandHalfM + cfg.featherM;
+  const decksInRange = cfg.decksM.filter((d) => d > from && d < to).length;
+  const darkStart = cfg.climbSec + decksInRange * cfg.dwellSec;
+  let w = 0;
+  if (band.phase === "dark") w = smoothstep((t - darkStart) / track.blendSec);
+  else if (t < track.blendSec) w = 1 - smoothstep(t / track.blendSec);
+  if (w <= 0) return tracking;
+  if (w >= 1) return context;
+  const headingDelta = ((context.heading - tracking.heading) % 360 + 540) % 360 - 180;
+  return {
+    ...base,
+    distance: tracking.distance + (context.distance - tracking.distance) * w,
+    heading: ((tracking.heading + headingDelta * w) % 360 + 360) % 360,
+    pitch: tracking.pitch + (context.pitch - tracking.pitch) * w,
+    height: tracking.height + (context.height - tracking.height) * w,
+  };
+}
+
 // ?stage=<recipeId> is the sole autoplay convention. Each shot is a travel
 // from the preceding target (initially effectiveCamera) to base + overrides.
 export function stageFrame(recipe: Recipe, elapsedSec: number) {
@@ -862,7 +971,7 @@ export function stageFrame(recipe: Recipe, elapsedSec: number) {
     const shot = performance.shots[i];
     const to = { ...base, ...shot.camera };
     if (remaining <= shot.durationSec || i === performance.shots.length - 1) {
-      const camera = interpolateCamera(from, to, shot, remaining);
+      let camera = interpolateCamera(from, to, shot, remaining);
       // EXP-026: one clock drives the sun. A sunSweep performance
       // interpolates the atmosphere date linearly across the whole
       // timeline (the loop wrap restarts the sweep, the same way humo's
@@ -926,6 +1035,17 @@ export function stageFrame(recipe: Recipe, elapsedSec: number) {
         gazeBand = band.centerM;
         gazeBandPhase = band.phase;
         gazeBandDeck = band.deckM;
+        // EXP-070: the band-tracking camera. When the recipe
+        // arms trackCamera, the published camera comes from
+        // the tracking law (skytreeTrackCameraAt — the band
+        // centre is its only input besides the clock), not
+        // from the shot interpolation above: the recipe's
+        // shots only tile the loop. Recipes without
+        // trackCamera (EXP-066) keep their shot cameras
+        // untouched.
+        if (performance.skytreeBand.trackCamera) {
+          camera = skytreeTrackCameraAt(base, { ...performance.skytreeBand, trackCamera: performance.skytreeBand.trackCamera }, elapsed);
+        }
       }
       // EXP-029: the vanishing audit. Pure functions of the loop ratio:
       // auditStep is the step currently in its amber flag window
