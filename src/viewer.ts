@@ -23,6 +23,8 @@ import { FrontRingDesc } from "./frontRingMesh";
 import { FrontIntersectionDesc } from "./frontIntersectionMesh";
 import { SkytreePointsDesc } from "./skytreePointsMesh";
 import { SKYTREE_META } from "./skytreePoints";
+import { BreathMeshDesc } from "./breathMesh";
+import { BREATH_META } from "./breathCells";
 import { STOREYS_CELLS, STOREYS_RIDGE_META } from "./storeysCells";
 import { LIGHTING_CALENDAR_2026_10, LIGHTING_CALENDAR_META } from "./lightingCalendar";
 import { TOCHO_CALENDAR_2025_10, TOCHO_CALENDAR_META } from "./tochoCalendar";
@@ -335,6 +337,16 @@ async function main() {
   // aggregation script printed), never from a runtime estimate.
   let ridgeMesh: any;
   let ridgeCaptionShown = "";
+  // EXP-074: breath state — the same pattern as the ridge's.
+  // breathMesh is the BreathMeshDesc handle (undefined for
+  // every other recipe); the tick publishes frame.breathFactor
+  // (stage.ts's breathAt: 0 = day state, 1 = late-night state)
+  // to it and to stageState, and the caption names the phase
+  // with the census's own emblem numbers (BREATH_META — the
+  // same numbers the build script asserted against the gate
+  // record), never a runtime estimate.
+  let breathMesh: any;
+  let breathCaptionShown = "";
   // EXP-044: storeys-terrain state — the same pattern as the
   // ridge's, for the mechanism's second quantity. storeysMesh is
   // the StoreysRidgeDesc handle (undefined for every other
@@ -1940,6 +1952,26 @@ async function main() {
       } as any);
     } catch (error) { console.warn("volume ridge unavailable", error); }
   }
+  if (stage && recipe.performance?.breathMesh) {
+    // EXP-074: the piece. Register the BreathMeshDesc (EXP-039's
+    // desc subclassed on the hooks: the same merged prism field,
+    // its own two-height shaders, fed by src/breathCells.ts)
+    // and add it at the recipe target, terrain-referenced,
+    // riding the same ccl-bloom effect. The tilesets ARE loaded
+    // for this recipe (breathMesh is absent from the tileset
+    // skip list above): the pillars stand in the real fabric.
+    // The recipe's class thresholds/shades go to the desc as
+    // config (the recipe is the single source). The stage tick
+    // drives the breath through handle.ref.setBreath().
+    try {
+      view.registerMesh("breathMesh", BreathMeshDesc as any);
+      breathMesh = view.addMesh({
+        geodetic: { lng: camera.lng, lat: camera.lat, height: 0, heightReference: "terrain" },
+        effectIds: ["ccl-bloom"],
+        breathMesh: { thresholds: recipe.performance.breathMesh.thresholds, shades: recipe.performance.breathMesh.shades },
+      } as any);
+    } catch (error) { console.warn("breath mesh unavailable", error); }
+  }
   if (stage && recipe.performance?.storeysRidge) {
     // EXP-044: the second quantity. Register the StoreysRidgeDesc
     // (EXP-039's desc subclassed on the single ridgeCells() hook —
@@ -2307,7 +2339,7 @@ async function main() {
   let probeSecs = 0;
   const renderProbeText = () => {
     const el = document.getElementById("stage-probe");
-    if (el) el.textContent = `probe ${probeSecs}s f${probeState.frames} ${stageStarted ? "run" : "wait"} · ${probeState.text}${(stageState as any).waterLevel !== undefined ? ` · w${((stageState as any).waterLevel as number).toFixed(1)}` : ""}${(stageState as any).bandHeight !== undefined ? ` · band${Math.round((stageState as any).bandHeight as number)}m` : ""}${(stageState as any).frontRadius !== undefined ? ` · front${Math.round((stageState as any).frontRadius as number)}m${(stageState as any).frontPlace ? ` ${(stageState as any).frontPlace}` : ""}` : ""}${(stageState as any).auditLabel !== undefined ? ` · audit ${(stageState as any).auditLabel} · 消去 用途${(stageState as any).auditVanishedCounts?.[1] ?? 0} 高さ${(stageState as any).auditVanishedCounts?.[3] ?? 0} 詳細${(stageState as any).auditVanishedCounts?.[4] ?? 0}` : ""}${(stageState as any).lookLabel !== undefined ? ` · look ${(stageState as any).lookLabel}` : ""}${(stageState as any).dropElapsed !== undefined ? ` · drop ${((stageState as any).dropElapsed as number).toFixed(1)}s landed ${(stageState as any).dropLanded ?? 0}` : ""}${(stageState as any).corridorPhase !== undefined ? ` · corridor p${(stageState as any).corridorPhase} blockers ${(stageState as any).corridorBlockers ?? 0} hidden ${(stageState as any).corridorHidden ?? 0}` : ""}${(stageState as any).recordElapsed !== undefined ? ` · record ${((stageState as any).recordElapsed as number).toFixed(1)}s 完全${(stageState as any).recordCounts?.[0] ?? 0} 部分${(stageState as any).recordCounts?.[1] ?? 0} 詳細なし${(stageState as any).recordCounts?.[2] ?? 0}` : ""}${(stageState as any).floorsElapsed !== undefined ? ` · floors ${(stageState as any).floorsAxis ?? ""} ${((stageState as any).floorsElapsed as number).toFixed(1)}s lit ${(stageState as any).floorsLit ?? 0}` : ""}${(stageState as any).radiusElapsed !== undefined ? ` · radius ${((stageState as any).radiusElapsed as number).toFixed(1)}s lit ${(stageState as any).radiusLit ?? 0}` : ""}${(stageState as any).usageCategory !== undefined ? ` · usage ${(stageState as any).usageCategory} ${((stageState as any).usageElapsed as number).toFixed(1)}s lit ${(stageState as any).usageLit ?? 0}` : ""}${(stageState as any).ruCategory !== undefined ? ` · ru ${(stageState as any).ruCategory} ${((stageState as any).ruPhaseElapsed as number).toFixed(1)}s lit ${(stageState as any).ruLit ?? 0}` : ""}${(stageState as any).rimElapsed !== undefined ? ` · rim ${((stageState as any).rimElapsed as number).toFixed(1)}s lit ${(stageState as any).rimLit ?? 0}` : ""}${(stageState as any).skylineThreshold !== undefined ? ` · skyline ${Math.round((stageState as any).skylineThreshold as number)}m lit ${(stageState as any).skylineLit ?? 0}` : ""}${(stageState as any).volumeLabel !== undefined ? ` · volume ${(stageState as any).volumeLabel} w${((stageState as any).volumeWeight as number).toFixed(2)} pop ${(stageState as any).volumePop ?? 0}` : ""}${(stageState as any).volumeClassLabel !== undefined ? ` · vclass ${(stageState as any).volumeClassLabel} pop ${(stageState as any).vclassPop ?? 0}` : ""}${(stageState as any).calendarKind !== undefined ? ` · calendar ${(stageState as any).calendarDate} ${(stageState as any).calendarKind} lit ${(stageState as any).calendarLit ?? 0}` : ""}${(stageState as any).tochoKind !== undefined ? ` · tocho ${(stageState as any).tochoDate} ${(stageState as any).tochoKind} lit ${(stageState as any).tochoLit ?? 0}` : ""}${(stageState as any).calendarRidgeKind !== undefined ? ` · calridge ${(stageState as any).calendarRidgeDate} ${(stageState as any).calendarRidgeKind} f${((stageState as any).calendarRidgeFactors ?? []).map((f: number) => f.toFixed(1)).join("/")}` : ""}${(stageState as any).shadowDiag ? ` · shadowdiag viewers ${(stageState as any).shadowViewerCount ?? "?"} enabled ${(stageState as any).shadowViewersEnabled ? "on" : "off"}` : ""}${(stageState as any).apInscatter !== undefined ? ` · apinscatter ${(stageState as any).apInscatter}` : ""}${(stageState as any).shadowTest ? ` · shadowtest ${(stageState as any).shadowTest}${(stageState as any).shadowTest === "depthfix" ? ` patched ${(stageState as any).shadowPatched ?? 0}` : ""}` : ""}${(stageState as any).tintSpike ? ` · tintspike ${(stageState as any).tintSpike} n${(stageState as any).tintSpikeEvals ?? 0} last ${(stageState as any).tintSpikeLast ? `#${((stageState as any).tintSpikeLast.hex as number).toString(16).padStart(6, "0")} rgb ${((stageState as any).tintSpikeLast.rgb as number[]).map((v: number) => v.toFixed(3)).join("/")}` : "-"}` : ""}${(stageState as any).tintStep !== undefined ? ` · tintstep ${(stageState as any).tintStep} n${(stageState as any).tintStepEvals ?? 0} last ${(stageState as any).tintStepLast ? `#${((stageState as any).tintStepLast.hex as number).toString(16).padStart(6, "0")} rgb ${((stageState as any).tintStepLast.rgb as number[]).map((v: number) => v.toFixed(3)).join("/")}` : "-"}` : ""}`;
+    if (el) el.textContent = `probe ${probeSecs}s f${probeState.frames} ${stageStarted ? "run" : "wait"} · ${probeState.text}${(stageState as any).waterLevel !== undefined ? ` · w${((stageState as any).waterLevel as number).toFixed(1)}` : ""}${(stageState as any).bandHeight !== undefined ? ` · band${Math.round((stageState as any).bandHeight as number)}m` : ""}${(stageState as any).frontRadius !== undefined ? ` · front${Math.round((stageState as any).frontRadius as number)}m${(stageState as any).frontPlace ? ` ${(stageState as any).frontPlace}` : ""}` : ""}${(stageState as any).auditLabel !== undefined ? ` · audit ${(stageState as any).auditLabel} · 消去 用途${(stageState as any).auditVanishedCounts?.[1] ?? 0} 高さ${(stageState as any).auditVanishedCounts?.[3] ?? 0} 詳細${(stageState as any).auditVanishedCounts?.[4] ?? 0}` : ""}${(stageState as any).lookLabel !== undefined ? ` · look ${(stageState as any).lookLabel}` : ""}${(stageState as any).dropElapsed !== undefined ? ` · drop ${((stageState as any).dropElapsed as number).toFixed(1)}s landed ${(stageState as any).dropLanded ?? 0}` : ""}${(stageState as any).corridorPhase !== undefined ? ` · corridor p${(stageState as any).corridorPhase} blockers ${(stageState as any).corridorBlockers ?? 0} hidden ${(stageState as any).corridorHidden ?? 0}` : ""}${(stageState as any).recordElapsed !== undefined ? ` · record ${((stageState as any).recordElapsed as number).toFixed(1)}s 完全${(stageState as any).recordCounts?.[0] ?? 0} 部分${(stageState as any).recordCounts?.[1] ?? 0} 詳細なし${(stageState as any).recordCounts?.[2] ?? 0}` : ""}${(stageState as any).floorsElapsed !== undefined ? ` · floors ${(stageState as any).floorsAxis ?? ""} ${((stageState as any).floorsElapsed as number).toFixed(1)}s lit ${(stageState as any).floorsLit ?? 0}` : ""}${(stageState as any).radiusElapsed !== undefined ? ` · radius ${((stageState as any).radiusElapsed as number).toFixed(1)}s lit ${(stageState as any).radiusLit ?? 0}` : ""}${(stageState as any).usageCategory !== undefined ? ` · usage ${(stageState as any).usageCategory} ${((stageState as any).usageElapsed as number).toFixed(1)}s lit ${(stageState as any).usageLit ?? 0}` : ""}${(stageState as any).ruCategory !== undefined ? ` · ru ${(stageState as any).ruCategory} ${((stageState as any).ruPhaseElapsed as number).toFixed(1)}s lit ${(stageState as any).ruLit ?? 0}` : ""}${(stageState as any).rimElapsed !== undefined ? ` · rim ${((stageState as any).rimElapsed as number).toFixed(1)}s lit ${(stageState as any).rimLit ?? 0}` : ""}${(stageState as any).skylineThreshold !== undefined ? ` · skyline ${Math.round((stageState as any).skylineThreshold as number)}m lit ${(stageState as any).skylineLit ?? 0}` : ""}${(stageState as any).volumeLabel !== undefined ? ` · volume ${(stageState as any).volumeLabel} w${((stageState as any).volumeWeight as number).toFixed(2)} pop ${(stageState as any).volumePop ?? 0}` : ""}${(stageState as any).volumeClassLabel !== undefined ? ` · vclass ${(stageState as any).volumeClassLabel} pop ${(stageState as any).vclassPop ?? 0}` : ""}${(stageState as any).calendarKind !== undefined ? ` · calendar ${(stageState as any).calendarDate} ${(stageState as any).calendarKind} lit ${(stageState as any).calendarLit ?? 0}` : ""}${(stageState as any).tochoKind !== undefined ? ` · tocho ${(stageState as any).tochoDate} ${(stageState as any).tochoKind} lit ${(stageState as any).tochoLit ?? 0}` : ""}${(stageState as any).calendarRidgeKind !== undefined ? ` · calridge ${(stageState as any).calendarRidgeDate} ${(stageState as any).calendarRidgeKind} f${((stageState as any).calendarRidgeFactors ?? []).map((f: number) => f.toFixed(1)).join("/")}` : ""}${(stageState as any).shadowDiag ? ` · shadowdiag viewers ${(stageState as any).shadowViewerCount ?? "?"} enabled ${(stageState as any).shadowViewersEnabled ? "on" : "off"}` : ""}${(stageState as any).apInscatter !== undefined ? ` · apinscatter ${(stageState as any).apInscatter}` : ""}${(stageState as any).shadowTest ? ` · shadowtest ${(stageState as any).shadowTest}${(stageState as any).shadowTest === "depthfix" ? ` patched ${(stageState as any).shadowPatched ?? 0}` : ""}` : ""}${(stageState as any).tintSpike ? ` · tintspike ${(stageState as any).tintSpike} n${(stageState as any).tintSpikeEvals ?? 0} last ${(stageState as any).tintSpikeLast ? `#${((stageState as any).tintSpikeLast.hex as number).toString(16).padStart(6, "0")} rgb ${((stageState as any).tintSpikeLast.rgb as number[]).map((v: number) => v.toFixed(3)).join("/")}` : "-"}` : ""}${(stageState as any).tintStep !== undefined ? ` · tintstep ${(stageState as any).tintStep} n${(stageState as any).tintStepEvals ?? 0} last ${(stageState as any).tintStepLast ? `#${((stageState as any).tintStepLast.hex as number).toString(16).padStart(6, "0")} rgb ${((stageState as any).tintStepLast.rgb as number[]).map((v: number) => v.toFixed(3)).join("/")}` : "-"}` : ""}${(stageState as any).breathPhase !== undefined ? ` · breath ${(stageState as any).breathPhase} ${(((stageState as any).breathFactor as number) ?? 0).toFixed(2)}` : ""}`;
   };
   if (stage) {
     try { (view as any).on("postRender", probeHandler); } catch (error) { probeState.text = `on-err ${(error as any)?.name ?? "unknown"}`; }
@@ -2860,6 +2892,44 @@ async function main() {
         const captionText = `${recipe.title} / ${phaseText039} · 集約 ${VOLUME_RIDGE_META.aggregatedBuildings}棟 · 体積の記録がない ${VOLUME_RIDGE_META.excludedNoVolume}棟は数えない`;
         if (captionText !== ridgeCaptionShown) {
           ridgeCaptionShown = captionText;
+          (stageState as any).caption = captionText;
+          const captionEl = document.getElementById("stage-caption");
+          if (captionEl) captionEl.textContent = captionText;
+          renderProbeText();
+        }
+      }
+      if (frame.breathFactor !== undefined) {
+        // EXP-074: the breath — publish the global day->night
+        // factor and hand it to the breath mesh's shader (one
+        // factor for every pillar; each pillar interpolates
+        // between its OWN two real heights in the vertex
+        // shader, so the field's sinking is the census's
+        // uneven sinking). The tilesets ARE loaded for this
+        // recipe: the pillars stand in the real fabric, and
+        // there are no feature evaluators to refresh — the
+        // mesh's clock is the only moving part besides the
+        // camera. The caption names the phase and, at the two
+        // held states, the census's emblem numbers (BREATH_META
+        // — asserted against the EXP-071 gate record by the
+        // build script): the night caption carries the piece's
+        // honesty — every mesh in this field empties at night;
+        // no mesh in range gains. Rewritten only when the
+        // composed text changes; the probe repaints in the same
+        // tick (the EXP-039 caption discipline).
+        (stageState as any).breathFactor = frame.breathFactor;
+        (stageState as any).breathPhase = frame.breathPhase;
+        if (breathMesh) {
+          try { breathMesh.ref.setBreath(frame.breathFactor); }
+          catch (error) { console.warn("breath factor unavailable", error); }
+        }
+        const em = BREATH_META.emblems;
+        const phaseText074 = frame.breathPhase === "day" ? `昼の滞在 — 全${BREATH_META.meshCount}メッシュが満ちる · 東京駅 ${em.tokyoStation.day}人 · 大手町 ${em.otemachi.day}人 · 月島 ${em.tsukishima.day}人`
+          : frame.breathPhase === "sink" ? "沈降 — 中心ほど深く空になっていく"
+          : frame.breathPhase === "night" ? `深夜の滞在 — 東京駅 ${em.tokyoStation.night}人（昼の1/${em.tokyoStation.ratio}）· 大手町 ${em.otemachi.night}人（1/${em.otemachi.ratio}）· 月島 ${em.tsukishima.night}人（1/${em.tsukishima.ratio}）· 夜に増えるメッシュはこの範囲にない`
+          : "隆起 — 満ち方は中心ほど急である";
+        const captionText = `${recipe.title} / ${phaseText074} · 2021年12月・平日の滞在人口（国土交通省「全国の人流オープンデータ」）`;
+        if (captionText !== breathCaptionShown) {
+          breathCaptionShown = captionText;
           (stageState as any).caption = captionText;
           const captionEl = document.getElementById("stage-caption");
           if (captionEl) captionEl.textContent = captionText;

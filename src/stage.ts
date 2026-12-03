@@ -460,6 +460,37 @@ export function ridgeExtrudeAt(elapsedSec: number, totalSec: number, riseAtSec: 
   return { extrude: 0, phase: "flat" };
 }
 
+// EXP-074: the breath clock. One cycle between the two REAL
+// states of the MLIT/Agoop census (the day band and the
+// late-night band of 2021-12 weekdays): the field holds the day
+// state for dayHoldSec, sinks over sinkSec (smoothstepped) to
+// the night state, holds it for nightHoldSec, and rises back
+// over riseSec to the day state, so the wrap is exact (breath
+// is 0 on both sides of the seam). breath is the single global
+// interpolation factor the viewer hands to the breath mesh's
+// shader (0 = every pillar at its day height, 1 = every pillar
+// at its night height — the interpolation is per-pillar in the
+// vertex shader, between the pillar's own two real heights, so
+// no pillar ever stands at a height no state measured). phase
+// names the segment for the caption, phaseElapsed the seconds
+// since it began. The four segment lengths sum to cycleSec
+// (the recipe's, pinned in the tests). Pure, shared between
+// stageFrame and the tests.
+export function breathAt(elapsedSec: number, cfg: { cycleSec: number; dayHoldSec: number; sinkSec: number; nightHoldSec: number; riseSec: number }): { breath: number; phase: "day" | "sink" | "night" | "rise"; phaseElapsed: number } {
+  const t = ((elapsedSec % cfg.cycleSec) + cfg.cycleSec) % cfg.cycleSec;
+  const sinkStart = cfg.dayHoldSec;
+  const nightStart = sinkStart + cfg.sinkSec;
+  const riseStart = nightStart + cfg.nightHoldSec;
+  // Segment boundaries belong to the NEW segment (the
+  // usageRidgeAt discipline, 1e-9 epsilons): the factor is
+  // continuous across every boundary (smoothstep endpoints
+  // 0 and 1), so the shift is invisible.
+  if (t + 1e-9 < sinkStart) return { breath: 0, phase: "day", phaseElapsed: t };
+  if (t + 1e-9 < nightStart) return { breath: smoothstep((t - sinkStart) / cfg.sinkSec), phase: "sink", phaseElapsed: t - sinkStart };
+  if (t + 1e-9 < riseStart) return { breath: 1, phase: "night", phaseElapsed: t - nightStart };
+  return { breath: 1 - smoothstep((t - riseStart) / cfg.riseSec), phase: "rise", phaseElapsed: t - riseStart };
+}
+
 // EXP-051: the usage-ridge clock. The loop is usageCount beats
 // of beatSec; each beat shows ONE usage of the ridge and runs
 // the flip clock's shape inside itself: the flat map (extrude
@@ -1447,6 +1478,25 @@ export function stageFrame(recipe: Recipe, elapsedSec: number) {
         calendarRidgeIndex = day.index;
         calendarRidgeElapsed = day.dayElapsed;
       }
+      // EXP-074: the breath. breathAt (above) is the single
+      // pure clock: breathFactor is the one global day->night
+      // interpolation factor the viewer hands to the breath
+      // mesh's shader, breathPhase names the segment for the
+      // caption and breathPhaseElapsed the seconds since it
+      // began. The recipe's cycleSec equals the loop total
+      // (the shots tile the same 24 s), so the breath and the
+      // camera share one timeline. Recipes without
+      // performance.breathMesh get undefined and the viewer
+      // never touches the breath state.
+      let breathFactor: number | undefined;
+      let breathPhase: string | undefined;
+      let breathPhaseElapsed: number | undefined;
+      if (performance.breathMesh) {
+        const b = breathAt(elapsed, performance.breathMesh);
+        breathFactor = b.breath;
+        breathPhase = b.phase;
+        breathPhaseElapsed = b.phaseElapsed;
+      }
       // EXP-059: the lens ridge. There is no clock of its own
       // beyond the two routes: lensCenters is the pair of
       // walkers' ground points (lensGateCentersAt — each
@@ -1500,7 +1550,7 @@ export function stageFrame(recipe: Recipe, elapsedSec: number) {
       // extra orbit (+1.2 deg/s) and distance breathing compounded with the
       // shot interpolation and pushed the camera into the lifted slab field,
       // so they are no longer applied during performances.
-      return { camera, shotIndex: i, progress: performance.progressCurve === "tide" ? 0.5 - 0.5 * Math.cos(2 * Math.PI * (elapsed / total)) : elapsed / total, waterLevel: performance.water ? waterLevelAt(performance.water, elapsed / total) : 0, sunDate, bandHeight, frontRadius, frontPlace, frontCenters, frontIntersections, auditStep, auditGoneThrough, auditLabel, lookIndex, lookBlend, lookLabel, lookLine, dropElapsed, dropCycle, corridorPhase, corridorProgress, recordElapsed, recordCycle, floorsElapsed, floorsCycle, floorsAxis, radiusCenter, radiusElapsed, usageIndex, usageElapsed, usageCategory, ruCenter, ruElapsed, ruIndex, ruPhaseElapsed, ruCategory, skylineIndex, skylineElapsed, skylineThreshold, volumeCycle, volumeWeight, volumeLabel, volumeClassCycle, volumeClassElapsed, volumeClassLabel, ridgeExtrude, ridgePhase, storeysExtrude, storeysPhase, storeysMapStep, storeysMapStepElapsed, storeysMapMinClass, storeysMapFlashClass, storeysMapPhase, usageRidgeIndex, usageRidgeBeatElapsed, usageRidgeExtrude, usageRidgePhase, rrCenter, calendarIndex, calendarElapsed, tochoIndex, tochoElapsed, calendarRidgeIndex, calendarRidgeElapsed, lensCenters, lensPhase, lensPhaseElapsed, rimCenter, rimElapsed, gazeBand, gazeBandPhase, gazeBandDeck, playing: !finished };
+      return { camera, shotIndex: i, progress: performance.progressCurve === "tide" ? 0.5 - 0.5 * Math.cos(2 * Math.PI * (elapsed / total)) : elapsed / total, waterLevel: performance.water ? waterLevelAt(performance.water, elapsed / total) : 0, sunDate, bandHeight, frontRadius, frontPlace, frontCenters, frontIntersections, auditStep, auditGoneThrough, auditLabel, lookIndex, lookBlend, lookLabel, lookLine, dropElapsed, dropCycle, corridorPhase, corridorProgress, recordElapsed, recordCycle, floorsElapsed, floorsCycle, floorsAxis, radiusCenter, radiusElapsed, usageIndex, usageElapsed, usageCategory, ruCenter, ruElapsed, ruIndex, ruPhaseElapsed, ruCategory, skylineIndex, skylineElapsed, skylineThreshold, volumeCycle, volumeWeight, volumeLabel, volumeClassCycle, volumeClassElapsed, volumeClassLabel, ridgeExtrude, ridgePhase, storeysExtrude, storeysPhase, storeysMapStep, storeysMapStepElapsed, storeysMapMinClass, storeysMapFlashClass, storeysMapPhase, usageRidgeIndex, usageRidgeBeatElapsed, usageRidgeExtrude, usageRidgePhase, rrCenter, calendarIndex, calendarElapsed, tochoIndex, tochoElapsed, calendarRidgeIndex, calendarRidgeElapsed, lensCenters, lensPhase, lensPhaseElapsed, rimCenter, rimElapsed, gazeBand, gazeBandPhase, gazeBandDeck, breathFactor, breathPhase, breathPhaseElapsed, playing: !finished };
     }
     remaining -= shot.durationSec;
     from = to;
