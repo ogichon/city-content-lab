@@ -11,6 +11,8 @@ import { ShinjukuStoreysMapDesc } from "./shinjukuStoreysMapMesh";
 import { SHINJUKU_STOREYS_CELLS, SHINJUKU_STOREYS_META } from "./shinjukuStoreysCells";
 import { TallestMapDesc } from "./tallestMapMesh";
 import { TALLEST_CELLS, TALLEST_META } from "./tallestCells";
+import { ShinjukuTallestMapDesc } from "./shinjukuTallestMapMesh";
+import { SHINJUKU_TALLEST_CELLS, SHINJUKU_TALLEST_META } from "./shinjukuTallestCells";
 import { UsageRidgeDesc } from "./usageRidgeMesh";
 import { RadiusRidgeDesc } from "./radiusRidgeMesh";
 import { LensRidgeDesc } from "./lensRidgeMesh";
@@ -319,7 +321,13 @@ async function main() {
   // byte-unchanged); tallestMapTable is the per-step readout
   // computed once at setup from TALLEST_CELLS: the entering
   // class's minimum height and the cumulative cells on the map.
-  let tallestMapMeta: typeof TALLEST_META | undefined;
+  // EXP-062: the same state carries the Shinjuku tallest field
+  // when storeysMap.field is "shinjuku-tallest" (the meta and
+  // the table then come from SHINJUKU_TALLEST_*); its meta
+  // additionally names the field's tallest building, which the
+  // caption's peak texts use (EXP-056's meta has no name, so
+  // its texts compose byte-identically).
+  let tallestMapMeta: typeof TALLEST_META | typeof SHINJUKU_TALLEST_META | undefined;
   let tallestMapTable: Array<{ minHeight: number; cumCells: number }> = [];
   // EXP-051: usage-ridge state — the same pattern as the
   // ridge's, for the usage-split field. usageRidgeMesh is the
@@ -1632,13 +1640,21 @@ async function main() {
     // own state because a max publishes counts and a named
     // maximum, never a sum). The else path below is EXP-050/
     // 055's, unchanged.
+    // EXP-062: the field-and-quantity extension — when field
+    // is "shinjuku-tallest", the SAME registration carries
+    // ShinjukuTallestMapDesc and the caption table + counts
+    // come from the Shinjuku max-height aggregation
+    // (SHINJUKU_TALLEST_CELLS / SHINJUKU_TALLEST_META), held in
+    // the same tallest state. The other paths are unchanged.
     try {
       const smCfg = recipe.performance.storeysMap;
       const smTallest = smCfg.field === "tallest";
+      const smShinjukuTallest = smCfg.field === "shinjuku-tallest";
       const smShinjuku = smCfg.field === "shinjuku";
       const smCells = smShinjuku ? SHINJUKU_STOREYS_CELLS : STOREYS_CELLS;
       storeysMapMeta = smShinjuku ? SHINJUKU_STOREYS_META : STOREYS_RIDGE_META;
-      if (smTallest) view.registerMesh("storeysMap", TallestMapDesc as any);
+      if (smShinjukuTallest) view.registerMesh("storeysMap", ShinjukuTallestMapDesc as any);
+      else if (smTallest) view.registerMesh("storeysMap", TallestMapDesc as any);
       else if (smShinjuku) view.registerMesh("storeysMap", ShinjukuStoreysMapDesc as any);
       else view.registerMesh("storeysMap", StoreysMapDesc as any);
       storeysMapMesh = view.addMesh({
@@ -1646,7 +1662,19 @@ async function main() {
         effectIds: ["ccl-bloom"],
         storeysMap: { thresholds: recipe.performance.storeysMap.thresholds, shades: recipe.performance.storeysMap.shades, flashSec: recipe.performance.storeysMap.flashSec },
       } as any);
-      if (smTallest) {
+      if (smShinjukuTallest) {
+        tallestMapMeta = SHINJUKU_TALLEST_META;
+        tallestMapTable = [];
+        for (let step = 1; step <= smCfg.classCount; step++) {
+          const entering = smCfg.classCount - step;
+          let cumCells = 0;
+          for (const cell of SHINJUKU_TALLEST_CELLS) {
+            if (cell.dark === 1) continue;
+            if (storeysClassOf(cell.m, smCfg.thresholds) >= entering) cumCells++;
+          }
+          tallestMapTable.push({ minHeight: entering === 0 ? 0 : smCfg.thresholds[entering - 1], cumCells });
+        }
+      } else if (smTallest) {
         tallestMapMeta = TALLEST_META;
         tallestMapTable = [];
         for (let step = 1; step <= smCfg.classCount; step++) {
@@ -2477,14 +2505,27 @@ async function main() {
           // height at all (dark in every phase). The bottom
           // class is named by its below-threshold bound, as in
           // EXP-050's session 2.
+          // EXP-062: two field-dependent compositions, both
+          // byte-identical for EXP-056. When the aggregation
+          // names its tallest building (the Shinjuku field's
+          // maximum is the Tocho itself, named in its census
+          // record), the peak texts carry the name before the
+          // measured height; EXP-056's meta has no name, so its
+          // texts keep the bare height. And when the field has
+          // NO no-record cell (EXP-062: every cell carries a
+          // height record), the standing line says so instead
+          // of counting zero dark cells.
+          const peakName062 = (tallestMapMeta as { tallestBuildingName?: string }).tallestBuildingName;
+          const peakText062 = peakName062 ? `${peakName062} ${tallestMapMeta.maxHeightM}m` : `${tallestMapMeta.maxHeightM}m`;
+          const darkText062 = tallestMapMeta.cellsFlatDark > 0 ? `高さの記録のない ${tallestMapMeta.cellsFlatDark}セルは暗いまま` : "高さの記録のないセルはない";
           const row056 = frame.storeysMapStep > 0 ? tallestMapTable[frame.storeysMapStep - 1] : undefined;
           const phaseText056 = frame.storeysMapPhase === "empty" ? "組み上げ前 — 地図はまだ暗い"
-            : frame.storeysMapPhase === "hold" && row056 ? `完成 — 全${recipe.performance!.storeysMap!.classCount}クラス · 色づくセル ${row056.cumCells} · 最も高い棟 ${tallestMapMeta.maxHeightM}m`
-            : row056 && frame.storeysMapStep === 1 ? `${row056.minHeight}m以上のクラス — ここまで ${row056.cumCells}セル · 最も高い棟は ${tallestMapMeta.maxHeightM}m`
+            : frame.storeysMapPhase === "hold" && row056 ? `完成 — 全${recipe.performance!.storeysMap!.classCount}クラス · 色づくセル ${row056.cumCells} · 最も高い棟 ${peakText062}`
+            : row056 && frame.storeysMapStep === 1 ? `${row056.minHeight}m以上のクラス — ここまで ${row056.cumCells}セル · 最も高い棟は ${peakText062}`
             : row056 && frame.storeysMapMinClass === 0 ? `${recipe.performance!.storeysMap!.thresholds[0]}m未満のクラス — ここまで ${row056.cumCells}セル`
             : row056 ? `${row056.minHeight}m以上のクラス — ここまで ${row056.cumCells}セル`
             : "";
-          const captionText056 = `${recipe.title} / ${phaseText056} · 集約 ${tallestMapMeta.aggregatedBuildings}棟 · 高さの記録がない ${tallestMapMeta.excludedNoHeight}棟は数えない · 高さの記録のない ${tallestMapMeta.cellsFlatDark}セルは暗いまま`;
+          const captionText056 = `${recipe.title} / ${phaseText056} · 集約 ${tallestMapMeta.aggregatedBuildings}棟 · 高さの記録がない ${tallestMapMeta.excludedNoHeight}棟は数えない · ${darkText062}`;
           if (captionText056 !== storeysMapCaptionShown) {
             storeysMapCaptionShown = captionText056;
             (stageState as any).caption = captionText056;
