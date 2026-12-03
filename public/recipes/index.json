@@ -397,7 +397,7 @@
     {
       "id": "exp026-shadow-only",
       "experiment": "EXP-026",
-      "title": "影だけの街（試作）/ 建物は描かない、影だけを描く",
+      "title": "影だけの街/ 建物は描かない、影だけを描く",
       "place": "tokyo",
       "time": "shadowpm",
       "mode": "standard",
