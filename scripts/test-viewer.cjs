@@ -3304,9 +3304,10 @@ for (const r of tl058.RECIPES) {
 // Framing (EXP-058.md): the ridge form's grammar — wide ->
 // medium -> wide, 8 s each. The medium is EXP-039's verbatim
 // (the Otemachi midpoint); the wide keeps EXP-039's target /
-// heading / pitch pulled back to 10,000 m under the
-// calibrated discipline. cameraOverride IS the wide.
-assert.deepEqual(JSON.parse(JSON.stringify(exp058.cameraOverride)), { lng: 139.7671, lat: 35.6812, distance: 10000, heading: 315, pitch: -45 }, 'cameraOverride = the wide on the Tokyo anchor at 10,000 m');
+// heading, re-solved in session 2 to pitch -33 at 8,600 m
+// (oblique, so the prisms' sides read at the wide — CHECK 1's
+// deciding item). cameraOverride IS the wide.
+assert.deepEqual(JSON.parse(JSON.stringify(exp058.cameraOverride)), { lng: 139.7671, lat: 35.6812, distance: 8600, heading: 315, pitch: -33 }, 'cameraOverride = the session-2 oblique wide on the Tokyo anchor (8,600 m / -33 deg)');
 assert.deepEqual(JSON.parse(JSON.stringify(exp058.performance.shots[0].camera)), JSON.parse(JSON.stringify(exp058.cameraOverride)), 'wide shot = cameraOverride');
 assert.deepEqual(JSON.parse(JSON.stringify(exp058.performance.shots[2].camera)), JSON.parse(JSON.stringify(exp058.cameraOverride)), 'return shot = the wide');
 assert.deepEqual(JSON.parse(JSON.stringify(exp058.performance.shots[1].camera)), { lng: 139.76742, lat: 35.68416, distance: 1700, heading: 315, pitch: -48 }, 'medium = EXP-039\'s verbatim (the Otemachi midpoint)');
@@ -3387,19 +3388,41 @@ for (const c of cellsMod.VOLUME_CELLS) {
   }
 }
 assert.ok(worst058 <= 0.80, `wide holds every cell centre + ring vertex inside the calibrated margin (got ${worst058.toFixed(3)})`);
-assert.ok(worst058 > 0.74 && worst058 < 0.80, `wide worst is the registered 0.786 (the south-east rim vertex, got ${worst058.toFixed(3)})`);
+assert.ok(worst058 > 0.74 && worst058 < 0.80, `wide worst is the registered 0.781 (the south-east rim vertex, session-2 framing, got ${worst058.toFixed(3)})`);
 const peak058 = cellsMod.VOLUME_CELLS.reduce((a, b) => (b.h > a.h ? b : a));
 assert.equal(peak058.h, 219.6, 'the field peak is the Otemachi cell');
+// A z-aware twin of projCal (the EXP-059 block's device) for
+// the prism top: session 2's legibility claim is the peak's
+// projected relief at the wide, so base AND top are pinned.
+const projCal058z = (cam, lng, lat, z) => {
+  const kx = 111320 * Math.cos(35.6812 * Math.PI / 180);
+  const tx = (cam.lng - 139.7671) * kx, ty = (cam.lat - 35.6812) * 110540;
+  const px = (lng - 139.7671) * kx, py = (lat - 35.6812) * 110540;
+  const th = cam.heading * Math.PI / 180, ph = cam.pitch * Math.PI / 180;
+  const f = { x: Math.sin(th) * Math.cos(ph), y: Math.cos(th) * Math.cos(ph), z: Math.sin(ph) };
+  const E = { x: tx - cam.distance * f.x, y: ty - cam.distance * f.y, z: -cam.distance * f.z };
+  let r = { x: f.y, y: -f.x, z: 0 };
+  const rl = Math.hypot(r.x, r.y); r = { x: r.x / rl, y: r.y / rl, z: 0 };
+  const u2 = { x: r.y * f.z - r.z * f.y, y: r.z * f.x - r.x * f.z, z: r.x * f.y - r.y * f.x };
+  const v = { x: px - E.x, y: py - E.y, z: z - E.z };
+  const depth = v.x * f.x + v.y * f.y + v.z * f.z;
+  if (depth <= 0) return { fx: 99, fy: 99 };
+  const tanV = Math.tan(22.5 * Math.PI / 180) / 1.25;
+  return { fx: (v.x * r.x + v.y * r.y + v.z * r.z) / (depth * 1.6 * tanV), fy: (v.x * u2.x + v.y * u2.y + v.z * u2.z) / (depth * tanV) };
+};
 {
   const [lng, lat] = toLngLat058(peak058.c);
   const q = projCal(wide058, lng, lat);
-  assert.ok(Math.abs(q.fx - 0.09) < 0.03 && Math.abs(q.fy - 0.09) < 0.03, `peak cell base at (+0.09, +0.09) in the wide (got ${q.fx.toFixed(3)} / ${q.fy.toFixed(3)})`);
+  assert.ok(Math.abs(q.fx - 0.11) < 0.03 && Math.abs(q.fy - 0.08) < 0.03, `peak cell base at (+0.11, +0.08) in the wide (got ${q.fx.toFixed(3)} / ${q.fy.toFixed(3)})`);
+  const qt = projCal058z(wide058, lng, lat, peak058.h);
+  assert.ok(Math.abs(qt.fx - 0.11) < 0.03 && Math.abs(qt.fy - 0.14) < 0.03, `peak cell top at (+0.11, +0.14) in the wide (got ${qt.fx.toFixed(3)} / ${qt.fy.toFixed(3)})`);
+  assert.ok(qt.fy - q.fy > 0.055, `the peak's projected relief at the wide is 0.064 of the half-frame (session 1: 0.048 — the session-2 obliqueness gain, got ${(qt.fy - q.fy).toFixed(3)})`);
   const qm = projCal(med058, lng, lat);
   assert.ok(Math.abs(qm.fx - 0.26) < 0.03 && Math.abs(qm.fy - 0.26) < 0.03, `peak cell base at (+0.26, +0.26) in the medium (got ${qm.fx.toFixed(3)} / ${qm.fy.toFixed(3)})`);
 }
 {
   const q = projCal(wide058, 139.7528, 35.6850);
-  assert.ok(Math.abs(q.fx - -0.11) < 0.03 && Math.abs(q.fy - 0.24) < 0.03, `the palace void centre sits west/upper-left in the wide (got ${q.fx.toFixed(3)} / ${q.fy.toFixed(3)})`);
+  assert.ok(Math.abs(q.fx - -0.12) < 0.03 && Math.abs(q.fy - 0.21) < 0.03, `the palace void centre sits west/upper-left in the wide (got ${q.fx.toFixed(3)} / ${q.fy.toFixed(3)})`);
 }
 const medCounts058 = [0, 0, 0, 0, 0];
 let medDark058 = 0;
@@ -3429,7 +3452,7 @@ assert.ok(viewer.includes('calendarRidgeFactorsAt(prev058?.kind'), 'tick resolve
 assert.ok(viewer.includes('全5クラスが立つ'), 'iki caption states what stands');
 assert.ok(viewer.includes('最上級だけが立つ'), 'miyabi caption states the re-cut');
 assert.ok(viewer.includes('稜線は消える'), 'dark-day caption says the ridge is gone and names the real lighting');
-console.log('PASS: EXP-058 calendar ridge (pre-check pinned from the baked module: as-specified ratio 1.246x FAIL, re-cut top-class-alone 6.51x — 25 cells / 33,484,662 m3 vs iki 1,023 cells / 217,870,794 m3; class counts 40/39/422/497/25; eight top-class dark cells pinned down by the coverage rule; day clock shared with EXP-040/045 and published only for exp058; factors law pinned — previous-day targets at the boundary, smoothstep re-composition over 0.35 s, the crown unmoving between iki and miyabi; framing under projCal: wide worst 0.786 <= 0.8 at 10,000 m, peak and palace void registered, medium = EXP-039 verbatim with contents pinned)');
+console.log('PASS: EXP-058 calendar ridge (pre-check pinned from the baked module: as-specified ratio 1.246x FAIL, re-cut top-class-alone 6.51x — 25 cells / 33,484,662 m3 vs iki 1,023 cells / 217,870,794 m3; class counts 40/39/422/497/25; eight top-class dark cells pinned down by the coverage rule; day clock shared with EXP-040/045 and published only for exp058; factors law pinned — previous-day targets at the boundary, smoothstep re-composition over 0.35 s, the crown unmoving between iki and miyabi; framing under projCal: wide worst 0.781 <= 0.8 at 8,600 m / pitch -33 (session 2 oblique wide; peak relief 0.064 of the half-frame, up from 0.048), peak and palace void registered, medium = EXP-039 verbatim with contents pinned)');
 
 // EXP-059 contract: 『重なる円盤』 — the radius gate's
 // intersection (queue 4 P5). Opt-in performance.lensRidge:
