@@ -3365,6 +3365,157 @@
       },
       "seed": 42,
       "codeVersion": "0.1.0"
+    },
+    {
+      "id": "exp059-lens",
+      "experiment": "EXP-059",
+      "title": "重なる円盤 / 柱は2つの歩く点の周り800mが重なる所だけ立つ",
+      "place": "tokyo",
+      "time": "night",
+      "mode": "standard",
+      "cameraOverride": {
+        "lng": 139.7671,
+        "lat": 35.6812,
+        "distance": 7600,
+        "heading": 315,
+        "pitch": -45
+      },
+      "performance": {
+        "loop": true,
+        "clouds": "off",
+        "voidGround": true,
+        "lensRidge": {
+          "radiusM": 800,
+          "bandM": 100,
+          "gateRoutes": [
+            {
+              "start": {
+                "lng": 139.76489,
+                "lat": 35.68945,
+                "distance": 1500,
+                "heading": 315,
+                "pitch": -50
+              },
+              "shots": [
+                {
+                  "camera": {
+                    "lng": 139.7725,
+                    "lat": 35.6762,
+                    "distance": 1500,
+                    "heading": 322,
+                    "pitch": -50
+                  },
+                  "durationSec": 8,
+                  "ease": "inout"
+                },
+                {
+                  "camera": {
+                    "lng": 139.74518,
+                    "lat": 35.68986,
+                    "distance": 1500,
+                    "heading": 315,
+                    "pitch": -50
+                  },
+                  "durationSec": 8,
+                  "ease": "inout"
+                },
+                {
+                  "camera": {
+                    "lng": 139.76489,
+                    "lat": 35.68945,
+                    "distance": 1500,
+                    "heading": 315,
+                    "pitch": -50
+                  },
+                  "durationSec": 8,
+                  "ease": "inout"
+                }
+              ]
+            },
+            {
+              "start": {
+                "lng": 139.76489,
+                "lat": 35.68945,
+                "distance": 1500,
+                "heading": 315,
+                "pitch": -50
+              },
+              "shots": [
+                {
+                  "camera": {
+                    "lng": 139.74518,
+                    "lat": 35.68986,
+                    "distance": 1500,
+                    "heading": 315,
+                    "pitch": -50
+                  },
+                  "durationSec": 8,
+                  "ease": "inout"
+                },
+                {
+                  "camera": {
+                    "lng": 139.7725,
+                    "lat": 35.6762,
+                    "distance": 1500,
+                    "heading": 322,
+                    "pitch": -50
+                  },
+                  "durationSec": 8,
+                  "ease": "inout"
+                },
+                {
+                  "camera": {
+                    "lng": 139.76489,
+                    "lat": 35.68945,
+                    "distance": 1500,
+                    "heading": 315,
+                    "pitch": -50
+                  },
+                  "durationSec": 8,
+                  "ease": "inout"
+                }
+              ]
+            }
+          ]
+        },
+        "shots": [
+          {
+            "camera": {
+              "lng": 139.7671,
+              "lat": 35.6812,
+              "distance": 7600,
+              "heading": 315,
+              "pitch": -45
+            },
+            "durationSec": 8,
+            "ease": "inout"
+          },
+          {
+            "camera": {
+              "lng": 139.7671,
+              "lat": 35.6812,
+              "distance": 7600,
+              "heading": 315,
+              "pitch": -45
+            },
+            "durationSec": 8,
+            "ease": "inout"
+          },
+          {
+            "camera": {
+              "lng": 139.7671,
+              "lat": 35.6812,
+              "distance": 7600,
+              "heading": 315,
+              "pitch": -45
+            },
+            "durationSec": 8,
+            "ease": "inout"
+          }
+        ]
+      },
+      "seed": 42,
+      "codeVersion": "0.1.0"
     }
   ]
 }

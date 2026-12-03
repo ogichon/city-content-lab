@@ -68,7 +68,7 @@ const stageCode = stripTypeScriptTypes(read('src/stage.ts')).replace(/^import .*
 const recipeCode = stripTypeScriptTypes(recipes).replaceAll('export ', '');
 const timeline = vm.runInNewContext(recipeCode + '\n' + stageCode + '\n({stageFrame, RECIPES, PLACES, frontDistanceAt, frontIntersectionPoints});');
 const performances = timeline.RECIPES.filter(r => r.performance);
-assert.equal(performances.length, 46);
+assert.equal(performances.length, 47);
 for (const recipe of performances.filter(r => r.performance.progressCurve !== 'tide' && !r.performance.water)) {
   // The house form is 3 shots. EXP-051 session 2 is the one
   // scoped exception: its 8 shots are beat-aligned (a travel +
@@ -769,12 +769,14 @@ assert.equal(exp037.performance.voidGround, true, 'exp037 opts into the void gro
 // the same field's third quantity — EXP-056.md), and
 // EXP-058's calendar ridge shares it again (the same void,
 // the same field under the calendar's standing rule —
-// EXP-058.md), so the pin
-// now names exactly the nine void recipes. skyline
+// EXP-058.md), and
+// EXP-059's lens ridge shares it once more (the same void, the
+// volume field inside two walkers' overlap — EXP-059.md), so the pin
+// now names exactly the ten void recipes. skyline
 // remains exp037's alone, and no other recipe's ground or
 // behaviour can change (the regression pin for the spike).
 for (const r of tl037.RECIPES) {
-  if (r.id === 'exp037-skyline' || r.id === 'exp039-volume-ridge' || r.id === 'exp044-storeys-terrain' || r.id === 'exp050-storeys-map' || r.id === 'exp051-usage-ridge' || r.id === 'exp052-radius-ridge' || r.id === 'exp055-shinjuku-storeys' || r.id === 'exp056-tallest-map' || r.id === 'exp058-calendar-ridge') continue;
+  if (r.id === 'exp037-skyline' || r.id === 'exp039-volume-ridge' || r.id === 'exp044-storeys-terrain' || r.id === 'exp050-storeys-map' || r.id === 'exp051-usage-ridge' || r.id === 'exp052-radius-ridge' || r.id === 'exp055-shinjuku-storeys' || r.id === 'exp056-tallest-map' || r.id === 'exp058-calendar-ridge' || r.id === 'exp059-lens') continue;
   assert.equal(r.performance?.voidGround, undefined, `${r.id} must not set voidGround`);
   assert.equal(r.performance?.skyline, undefined, `${r.id} must not set skyline`);
 }
@@ -3428,3 +3430,252 @@ assert.ok(viewer.includes('全5クラスが立つ'), 'iki caption states what st
 assert.ok(viewer.includes('最上級だけが立つ'), 'miyabi caption states the re-cut');
 assert.ok(viewer.includes('稜線は消える'), 'dark-day caption says the ridge is gone and names the real lighting');
 console.log('PASS: EXP-058 calendar ridge (pre-check pinned from the baked module: as-specified ratio 1.246x FAIL, re-cut top-class-alone 6.51x — 25 cells / 33,484,662 m3 vs iki 1,023 cells / 217,870,794 m3; class counts 40/39/422/497/25; eight top-class dark cells pinned down by the coverage rule; day clock shared with EXP-040/045 and published only for exp058; factors law pinned — previous-day targets at the boundary, smoothstep re-composition over 0.35 s, the crown unmoving between iki and miyabi; framing under projCal: wide worst 0.786 <= 0.8 at 10,000 m, peak and palace void registered, medium = EXP-039 verbatim with contents pinned)');
+
+// EXP-059 contract: 『重なる円盤』 — the radius gate's
+// intersection (queue 4 P5). Opt-in performance.lensRidge:
+// EXP-039's prism field stands only inside the overlap of
+// TWO 800 m discs, one per walker, each walker travelling
+// its own gate route (stage.ts's lensGateCentersAt —
+// gateCameraAt + cameraGroundPoint per route, EXP-052's
+// decoupling doubled). The gate factor is the MINIMUM of
+// the two walkers' factors (stage.ts's lensGateFactorAt;
+// the desc's vertex shader evaluates the same law per cell
+// from two centre uniforms). The pairing is P1b, the
+// route-measurement gate's passing design
+// (~/workspace/.tmp/exp059/gate.py): both walkers phased at
+// C (Marunouchi) — W1 C -> A -> B -> C, W2 the
+// counter-rotation C -> B -> A -> C. The expectations below
+// REPRODUCE the gate through the shipped stageFrame + the
+// baked cells + the shipped lens law: 83 full cells at the
+// opening coincidence with the field's 219.6 m peak at
+// factor exactly 1, a maximum of 85 full cells at
+// t = 11.98 s (peak 137.8 m), two empty stretches of
+// 6.84 s. The phase clock (stage.ts's lensPhaseAt) is
+// pinned against the same recomputed profile. Framing is
+// EXP-052 session 2's parked wide verbatim; the meeting
+// positions are registered under the calibrated projector
+// (projCal, K = 1.25, the EXP-054 block's projector).
+const tl059 = vm.runInNewContext(recipeCode + '\n' + stageCode + '\n({stageFrame, lensGateFactorAt, lensGateCentersAt, lensPhaseAt, radiusGateFactor, RECIPES, PLACES});');
+const exp059 = performances.find(r => r.id === 'exp059-lens');
+assert.ok(exp059, 'exp059-lens performance exists');
+assert.equal(exp059.experiment, 'EXP-059', 'piece belongs to EXP-059');
+assert.ok(exp059.title.includes('重なる円盤'), 'title names the piece');
+assert.ok(exp059.title.includes('重なる所だけ立つ'), 'title states the intersection rule');
+const keyA059 = { lng: 139.7725, lat: 35.6762, distance: 1500, heading: 322, pitch: -50 };
+const keyB059 = { lng: 139.74518, lat: 35.68986, distance: 1500, heading: 315, pitch: -50 };
+const keyC059 = { lng: 139.76489, lat: 35.68945, distance: 1500, heading: 315, pitch: -50 };
+assert.deepEqual(JSON.parse(JSON.stringify(exp059.performance.lensRidge)), { radiusM: 800, bandM: 100, gateRoutes: [{ start: keyC059, shots: [{ camera: keyA059, durationSec: 8, ease: 'inout' }, { camera: keyB059, durationSec: 8, ease: 'inout' }, { camera: keyC059, durationSec: 8, ease: 'inout' }] }, { start: keyC059, shots: [{ camera: keyB059, durationSec: 8, ease: 'inout' }, { camera: keyA059, durationSec: 8, ease: 'inout' }, { camera: keyC059, durationSec: 8, ease: 'inout' }] }] }, 'lens config = the gate P1b pairing (both walkers phased at C; W1 C->A->B->C, W2 C->B->A->C; EXP-052 keyframes verbatim)');
+assert.equal(exp059.performance.voidGround, true, 'exp059 stands in the void');
+assert.equal(exp059.performance.clouds, 'off', 'exp059 draws no volumetric clouds');
+assert.equal(exp059.time, 'night', 'exp059 uses the night grade');
+assert.equal(exp059.performance.radiusRidge, undefined, 'exp059 is not the single-gate radius ridge (that is EXP-052)');
+assert.equal(exp059.performance.volumeRidge, undefined, 'exp059 is not the volume ridge');
+assert.equal(exp059.performance.calendarRidge, undefined, 'exp059 is not the calendar ridge');
+for (const r of tl059.RECIPES) {
+  if (r.id === 'exp059-lens') continue;
+  assert.equal(r.performance?.lensRidge, undefined, `${r.id} must not set lensRidge`);
+}
+// Framing: EXP-052 session 2's parked wide VERBATIM —
+// cameraOverride and every shot the same keyframe (EXP-039's
+// wide), so the picture never moves and the seam is static;
+// both gate routes tile the same 24 s.
+const wide059 = { lng: 139.7671, lat: 35.6812, distance: 7600, heading: 315, pitch: -45 };
+assert.deepEqual(JSON.parse(JSON.stringify(exp059.cameraOverride)), wide059, 'cameraOverride = EXP-039/052 wide keyframe');
+assert.deepEqual(JSON.parse(JSON.stringify(exp059.cameraOverride)), JSON.parse(JSON.stringify(exp052.cameraOverride)), 'the wide is EXP-052 cameraOverride verbatim');
+assert.deepEqual(JSON.parse(JSON.stringify(exp059.performance.shots.map(s => s.camera))), [wide059, wide059, wide059], 'every shot is the wide keyframe (the camera is parked)');
+assert.deepEqual(JSON.parse(JSON.stringify(exp059.performance.shots.map(s => s.durationSec))), [8, 8, 8], 'three 8 s shots');
+for (const route of exp059.performance.lensRidge.gateRoutes) {
+  assert.equal(route.shots.reduce((s, x) => s + x.durationSec, 0), 24, 'each gate route tiles the 24 s loop');
+}
+for (const t of [0, 4, 8, 12, 16, 20, 23.9]) {
+  assert.deepEqual(JSON.parse(JSON.stringify(tl059.stageFrame(exp059, t).camera)), { ...wide059, roll: 0 }, `t=${t}: the visible camera never leaves the wide`);
+}
+// The lens law: the minimum of the two single-gate factors,
+// pinned across the band edges of both gates.
+const lf059 = tl059.lensGateFactorAt;
+assert.equal(lf059(0, 0, 800, 100), 1, 'lens: both centres on the cell — full height');
+assert.equal(lf059(700, 700, 800, 100), 1, 'lens: full at both rims (R - band)');
+assert.equal(lf059(700, 900, 800, 100), 0, 'lens: outside either disc — flat');
+assert.equal(lf059(900, 700, 800, 100), 0, 'lens: outside either disc — flat (symmetric)');
+assert.equal(lf059(800, 0, 800, 100), 0.5, 'lens: half at one rim, full at the other — the min rules');
+assert.ok(Math.abs(lf059(750, 850, 800, 100) - 0.15625) < 1e-12, 'lens: the weaker gate decides inside the band');
+assert.equal(lf059(Number.NaN, 0, 800, 100), 0, 'lens: a non-finite distance is never inside');
+for (const [d1, d2] of [[0, 500], [650, 750], [800, 800], [1000, 300], [720, 880]]) {
+  assert.equal(lf059(d1, d2, 800, 100), Math.min(tl059.radiusGateFactor(d1, 800, 100), tl059.radiusGateFactor(d2, 800, 100)), `lens factor is the min of the two gate factors at ${d1}/${d2}`);
+}
+// Publication: lensCenters / lensPhase only for exp059 (and
+// NO rrCenter — the single-gate publication stays EXP-052's
+// alone). The centres land on the gate's ground points: both
+// walkers coincide at C at the seam; at t=8 W1 is at A and
+// W2 at B; at t=16 they have swapped (the counter-rotation).
+for (const r of tl059.RECIPES) {
+  if (!r.performance) continue;
+  const f = tl059.stageFrame(r, 3.7);
+  if (r.id === 'exp059-lens') {
+    assert.ok(f.lensCenters !== undefined && f.lensPhase !== undefined, 'exp059 publishes lensCenters + lensPhase');
+    assert.equal(f.rrCenter, undefined, 'exp059 does not publish rrCenter');
+  } else {
+    assert.equal(f.lensCenters, undefined, `${r.id} must not publish lensCenters`);
+    assert.equal(f.lensPhase, undefined, `${r.id} must not publish lensPhase`);
+  }
+}
+const near059 = (p, lng, lat, tol) => Math.abs(p.lng - lng) < tol && Math.abs(p.lat - lat) < tol;
+const centers059 = t => tl059.stageFrame(exp059, t).lensCenters;
+assert.ok(near059(centers059(0)[0], 139.77243, 35.68328, 1e-4) && near059(centers059(0)[1], 139.77243, 35.68328, 1e-4), 't=0: both walkers coincide at the C ground point (Marunouchi)');
+assert.ok(near059(centers059(8)[0], 139.77906, 35.66933, 1e-4), 't=8: walker 1 is at the A ground point (Tsukiji)');
+assert.ok(near059(centers059(8)[1], 139.75272, 35.68369, 1e-4), 't=8: walker 2 is at the B ground point (the palace)');
+assert.ok(near059(centers059(16)[0], 139.75272, 35.68369, 1e-4), 't=16: walker 1 is at B');
+assert.ok(near059(centers059(16)[1], 139.77906, 35.66933, 1e-4), 't=16: walker 2 is at A (the swap — the counter-rotation is real)');
+assert.ok(near059(centers059(24)[0], 139.77243, 35.68328, 1e-4) && near059(centers059(24)[1], 139.77243, 35.68328, 1e-4), 't=24: the coincidence closes at the seam');
+// The lens profile, recomputed through the shipped
+// stageFrame + the baked cells + the shipped lens law at
+// the gate's own sampling (dt = 0.02) — the gate's numbers
+// reproduced, not re-estimated: the opening coincidence
+// holds 83 full cells including the field's peak at factor
+// exactly 1; the maximum is 85 cells at t = 11.98 with the
+// 137.8 m lens peak; the lens is empty on [3.90, 10.72]
+// and [13.28, 20.10] (two stretches of 6.84 s).
+const meta059 = cellsMod.VOLUME_RIDGE_META;
+const kx059 = 111320 * Math.cos(meta059.anchor.lat * Math.PI / 180);
+const toLocal059 = p => ({ x: -(p.lng - meta059.anchor.lng) * kx059, z: (p.lat - meta059.anchor.lat) * 110540 });
+const lensAt059 = t => {
+  const cs = centers059(t).map(toLocal059);
+  let full = 0, peak = 0, peakCell = null;
+  for (const c of cellsMod.VOLUME_CELLS) {
+    if (c.dark) continue;
+    const g = lf059(Math.hypot(c.c[0] - cs[0].x, c.c[1] - cs[0].z), Math.hypot(c.c[0] - cs[1].x, c.c[1] - cs[1].z), 800, 100);
+    if (g >= 1) { full++; if (c.h > peak) { peak = c.h; peakCell = c; } }
+  }
+  return { full, peak, peakCell };
+};
+const open059 = lensAt059(0);
+assert.equal(open059.full, 83, 't=0 (the C coincidence): 83 full-height lens cells');
+assert.ok(Math.abs(open059.peak - 219.6) < 0.05, `t=0: the lens peak is the field peak 219.6 m (got ${open059.peak.toFixed(1)})`);
+const peakCell059 = cellsMod.VOLUME_CELLS.reduce((a, c) => (c.h > a.h ? c : a));
+assert.equal(open059.peakCell, peakCell059, 't=0: the tallest lens cell IS the field peak cell (Otemachi)');
+{
+  const cs = centers059(0).map(toLocal059);
+  const dPeak = [Math.hypot(peakCell059.c[0] - cs[0].x, peakCell059.c[1] - cs[0].z), Math.hypot(peakCell059.c[0] - cs[1].x, peakCell059.c[1] - cs[1].z)];
+  assert.equal(lf059(dPeak[0], dPeak[1], 800, 100), 1, 't=0: the peak stands at lens factor exactly 1.0');
+}
+const curve059 = [];
+for (let i = 0; i < 1200; i++) curve059.push([i * 0.02, lensAt059(i * 0.02).full]);
+const maxFull059 = Math.max(...curve059.map(([, n]) => n));
+const maxAt059 = curve059.find(([, n]) => n === maxFull059)[0];
+assert.equal(maxFull059, 85, 'the lens maximum is 85 full cells');
+assert.ok(Math.abs(maxAt059 - 11.98) < 0.03, `the maximum is at t = 11.98 s (got ${maxAt059.toFixed(2)})`);
+assert.ok(Math.abs(lensAt059(11.98).peak - 137.8) < 0.05, 'at the maximum the tallest lens cell is 137.8 m');
+const runs059 = pred => { const out = []; let s = null, e = null; for (const [t, n] of curve059) { if (pred(n)) { if (s === null) s = t; e = t; } else if (s !== null) { out.push([s, e]); s = null; } } if (s !== null) out.push([s, e]); return out; };
+const emptyRuns059 = runs059(n => n === 0);
+assert.equal(emptyRuns059.length, 2, 'the lens dies exactly twice per loop');
+assert.ok(Math.abs(emptyRuns059[0][0] - 3.9) < 0.03 && Math.abs(emptyRuns059[0][1] - 10.72) < 0.03, `first death [3.90, 10.72] (got [${emptyRuns059[0][0].toFixed(2)}, ${emptyRuns059[0][1].toFixed(2)}])`);
+assert.ok(Math.abs(emptyRuns059[1][0] - 13.28) < 0.03 && Math.abs(emptyRuns059[1][1] - 20.1) < 0.03, `second death [13.28, 20.10] (got [${emptyRuns059[1][0].toFixed(2)}, ${emptyRuns059[1][1].toFixed(2)}])`);
+const longestEmpty059 = Math.max(...emptyRuns059.map(([a, b]) => b - a + 0.02));
+const totalEmpty059 = emptyRuns059.reduce((s, [a, b]) => s + (b - a + 0.02), 0);
+assert.ok(longestEmpty059 >= 6.8 && longestEmpty059 <= 6.9, `longest empty stretch 6.84 s (got ${longestEmpty059.toFixed(2)})`);
+assert.ok(totalEmpty059 >= 13.6 && totalEmpty059 <= 13.75, `total empty 13.68 s of the 24 s loop (got ${totalEmpty059.toFixed(2)})`);
+assert.equal(lensAt059(8).full, 0, 't=8: the lens is empty (walkers at opposite ends of the route)');
+assert.equal(lensAt059(16).full, 0, 't=16: the lens is empty (the swapped ends)');
+// The phase clock agrees with the recomputed profile: the
+// phases turn at the measured zero-crossings, and at the
+// sampled moments the phase's claim (overlap / empty)
+// matches the shipped lens count.
+const phase059 = t => tl059.stageFrame(exp059, t).lensPhase;
+assert.equal(phase059(0), 0, 'phase 0 opens the loop (the C coincidence)');
+assert.equal(phase059(3.89), 0, 'phase 0 holds to the first death edge');
+assert.equal(phase059(3.9), 1, 'phase 1 from the measured death (3.90 s)');
+assert.equal(phase059(10.73), 1, 'phase 1 holds through the empty stretch');
+assert.equal(phase059(10.74), 2, 'phase 2 from the measured rebirth (10.74 s)');
+assert.equal(phase059(13.27), 2, 'phase 2 holds to the second death');
+assert.equal(phase059(13.28), 3, 'phase 3 from the second death (13.28 s)');
+assert.equal(phase059(20.11), 3, 'phase 3 holds through the second empty stretch');
+assert.equal(phase059(20.12), 4, 'phase 4 from the measured return (20.12 s)');
+assert.equal(phase059(23.99), 4, 'phase 4 holds to the seam');
+assert.equal(phase059(24), 0, 'the seam wraps to phase 0 (the same C meeting)');
+for (const [t, expectEmpty] of [[0, false], [2, false], [5, true], [7, true], [11.98, false], [12.5, false], [16, true], [18, true], [22, false]]) {
+  const isEmpty = lensAt059(t).full === 0;
+  assert.equal(isEmpty, expectEmpty, `t=${t}: lens ${expectEmpty ? 'empty' : 'alive'} in the recomputed profile`);
+  assert.equal([1, 3].includes(phase059(t)), expectEmpty, `t=${t}: the published phase agrees (${expectEmpty ? 'empty' : 'overlap'})`);
+}
+// Framing under the calibrated projector (projCal from the
+// EXP-054 block, K = 1.25, ground points; a local z-aware
+// variant for the prism tops): both meetings are central —
+// every registered meeting point sits at |f_cal| <= 0.2,
+// far inside the 0.8 design margin. The whole field's
+// extent at this wide is the registered caveat: worst
+// |f_cal| = 1.126 at the SE rim (the same value EXP-056
+// registered for this field at 7,600 m — the calibrated
+// envelope is conservative at wide range, and EXP-052's
+// real-Chrome CHECK 2 read the whole field at this wide;
+// the lens events are nowhere near the rim).
+const projCal059 = (cam, e, n, z) => {
+  const tx = (cam.lng - 139.7671) * kx059, ty = (cam.lat - 35.6812) * 110540;
+  const th = cam.heading * Math.PI / 180, ph = cam.pitch * Math.PI / 180;
+  const f = { x: Math.sin(th) * Math.cos(ph), y: Math.cos(th) * Math.cos(ph), z: Math.sin(ph) };
+  const E = { x: tx - cam.distance * f.x, y: ty - cam.distance * f.y, z: -cam.distance * f.z };
+  let r = { x: f.y, y: -f.x, z: 0 };
+  const rl = Math.hypot(r.x, r.y); r = { x: r.x / rl, y: r.y / rl, z: 0 };
+  const u2 = { x: r.y * f.z - r.z * f.y, y: r.z * f.x - r.x * f.z, z: r.x * f.y - r.y * f.x };
+  const v = { x: e - E.x, y: n - E.y, z: z - E.z };
+  const depth = v.x * f.x + v.y * f.y + v.z * f.z;
+  if (depth <= 0) return null;
+  const tanV = Math.tan(22.5 * Math.PI / 180) / 1.25;
+  return { fx: (v.x * r.x + v.y * r.y + v.z * r.z) / (depth * 1.6 * tanV), fy: (v.x * u2.x + v.y * u2.y + v.z * u2.z) / (depth * tanV) };
+};
+const cam059 = tl059.stageFrame(exp059, 0).camera;
+const nearF059 = (q, fx, fy, tol, label) => { assert.ok(q !== null && Math.abs(q.fx - fx) < tol && Math.abs(q.fy - fy) < tol, `${label} at (${fx.toFixed(2)}, ${fy.toFixed(2)}) (got ${q ? q.fx.toFixed(3) + ', ' + q.fy.toFixed(3) : 'null'})`); };
+const centroid059 = t => {
+  const cs = centers059(t).map(toLocal059);
+  let n = 0, se = 0, sn = 0;
+  for (const c of cellsMod.VOLUME_CELLS) {
+    if (c.dark) continue;
+    if (lf059(Math.hypot(c.c[0] - cs[0].x, c.c[1] - cs[0].z), Math.hypot(c.c[0] - cs[1].x, c.c[1] - cs[1].z), 800, 100) >= 1) { n++; se += -c.c[0]; sn += c.c[1]; }
+  }
+  return { e: se / n, n: sn / n, count: n };
+};
+const cen0 = centroid059(0);
+nearF059(projCal059(cam059, cen0.e, cen0.n, 0), 0.141, -0.073, 0.02, 'opening lens centroid');
+nearF059(projCal059(cam059, -peakCell059.c[0], peakCell059.c[1], 0), 0.120, 0.114, 0.02, 'opening peak base');
+nearF059(projCal059(cam059, -peakCell059.c[0], peakCell059.c[1], peakCell059.h), 0.123, 0.177, 0.02, 'opening peak top');
+const mid059 = lensAt059(11.98);
+const cen12 = centroid059(11.98);
+nearF059(projCal059(cam059, cen12.e, cen12.n, 0), -0.127, -0.110, 0.02, 'crossing lens centroid');
+nearF059(projCal059(cam059, -mid059.peakCell.c[0], mid059.peakCell.c[1], 0), -0.058, 0.066, 0.02, 'crossing peak base');
+nearF059(projCal059(cam059, -mid059.peakCell.c[0], mid059.peakCell.c[1], mid059.peakCell.h), -0.058, 0.105, 0.02, 'crossing peak top');
+for (const q of [projCal059(cam059, cen0.e, cen0.n, 0), projCal059(cam059, cen12.e, cen12.n, 0), projCal059(cam059, -peakCell059.c[0], peakCell059.c[1], peakCell059.h), projCal059(cam059, -mid059.peakCell.c[0], mid059.peakCell.c[1], mid059.peakCell.h)]) {
+  assert.ok(Math.max(Math.abs(q.fx), Math.abs(q.fy)) <= 0.2, 'every registered meeting point sits at |f_cal| <= 0.2 (central, far inside the 0.8 margin)');
+}
+let worst059 = 0;
+for (const c of cellsMod.VOLUME_CELLS) {
+  for (const [x, z] of [...c.ring, c.c]) {
+    const q = projCal059(cam059, -x, z, 0);
+    if (q) worst059 = Math.max(worst059, Math.abs(q.fx), Math.abs(q.fy));
+  }
+}
+assert.ok(Math.abs(worst059 - 1.126) < 0.01, `whole-field worst |f_cal| at the wide is the registered 1.126 SE-rim caveat (got ${worst059.toFixed(3)})`);
+// Desc + viewer wiring: the two-centre subclass, the min
+// law and the dark pin's precedence in the shader source,
+// the outside dimming (the departure from EXP-052), the
+// opt-in registration placed at the anchor, no tilesets,
+// the two-centre drive, the narrated caption. The base
+// descs are untouched: EXP-052's shader has no second
+// centre, EXP-039's none of either.
+const lensMeshSrc = read('src/lensRidgeMesh.ts');
+assert.ok(lensMeshSrc.includes('extends RadiusRidgeDesc'), 'lens desc parameterises EXP-052\'s desc');
+assert.ok(lensMeshSrc.includes('uniform vec2 uGateCenter2;'), 'the second walker is a shader uniform');
+assert.ok(lensMeshSrc.includes('float gate = min(g1, g2);'), 'the shader takes the minimum of the two gate factors');
+assert.ok(lensMeshSrc.includes('aData.z > 0.5 ? uTileHeight : full'), 'the shader keeps the dark pin');
+assert.ok(lensMeshSrc.indexOf('aData.z > 0.5 ? uTileHeight : full') < lensMeshSrc.indexOf('uExtrude * gate'), 'dark precedence: the pin is applied before the gate multiplies');
+assert.ok(lensMeshSrc.includes('OUTSIDE_DIM = 0.07'), 'the outside dimming floor is the recorded 0.07');
+assert.ok(lensMeshSrc.includes('mix(${OUTSIDE_DIM}, 1.0, vGate)'), 'the fragment shader dims the outside by the cell\'s own lens factor');
+assert.ok(lensMeshSrc.includes('setGateCenters(x1: number, z1: number, x2: number, z2: number)'), 'the desc exposes the two-centre driver');
+assert.ok(radiusMeshSrc.includes('uGateCenter2') === false, 'EXP-052\'s desc is untouched by the second centre');
+assert.ok(viewer.includes('recipe.performance?.lensRidge ? [] : recipe.performance?.calendarRidge ? []'), 'viewer draws no buildings for the lens ridge');
+assert.ok(viewer.includes('registerMesh("lensRidge", LensRidgeDesc as any)'), 'viewer registers the lens desc');
+assert.ok(viewer.includes('lensRidgeMesh.ref.setGateCenters(gx1, gz1, gx2, gz2)'), 'tick drives both gate centres from the published lensCenters');
+assert.ok(viewer.includes('lensRidgeMesh.ref.setExtrude(1)'), 'tick drives the global extrusion to 1 (no flip clock — the lens alone decides)');
+assert.ok(viewer.includes('(stageState as any).lensCenters = frame.lensCenters'), 'tick publishes lensCenters');
+assert.ok(viewer.includes('重なりが消える'), 'caption narrates the deaths');
+assert.ok(viewer.includes('有楽町側'), 'caption names the second meeting by its district');
+assert.ok(viewer.includes('2つの歩く点の周り半径'), 'caption states the standing rule (the overlap of two 800 m discs)');
+console.log('PASS: EXP-059 lens ridge (P1b pairing pinned verbatim — both walkers phased at C, counter-rotating; lens law = min of the two gate factors, pinned at the band edges; lensCenters published only for exp059, coinciding at C at the seam and swapping A/B at t=8/16; the gate reproduced through shipped code at dt=0.02: 83 full cells + the 219.6 m peak at factor 1.0 at the opening, max 85 cells / 137.8 m at t=11.98, deaths [3.90, 10.72] and [13.28, 20.10] — 6.84 s each, 13.68 s total; phase clock pinned against the recomputed profile; framing = EXP-052 parked wide verbatim, both meetings registered central under projCal (|f_cal| <= 0.2) with the 1.126 SE-rim caveat on record; dark pin precedes the gate, outside dimmed to 0.07 by the cell\'s own factor, base descs untouched)');

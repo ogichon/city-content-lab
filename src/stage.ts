@@ -695,6 +695,78 @@ export function gateCameraAt(
   throw new Error("Gate route requires at least one shot");
 }
 
+// EXP-059: the lens gate factor — the radius gate's INTERSECTION.
+// A cell stands at full height only inside BOTH walkers' discs:
+// its factor is the MINIMUM of the two single-gate factors
+// (radiusGateFactor applied to each walker's distance), so the
+// band behaviour is inherited whole — a cell leaves the lens by
+// crossing EITHER rim, easing across that rim's band, and the
+// lens factor is 1 only where both factors are 1 (centre within
+// radiusM - bandM of both walkers). This function is the law in
+// JS; the lens ridge's vertex shader (src/lensRidgeMesh.ts)
+// evaluates the identical expression per cell. Pure, shared
+// between stage.ts's stageFrame consumers and the tests.
+export function lensGateFactorAt(distance1M: number, distance2M: number, radiusM: number, bandM: number): number {
+  return Math.min(radiusGateFactor(distance1M, radiusM, bandM), radiusGateFactor(distance2M, radiusM, bandM));
+}
+
+// EXP-059: the two walkers' ground points at a loop elapsed.
+// Each walker travels its OWN gate route (gateCameraAt — the
+// one route interpolation, EXP-052 session 2), and its centre
+// is that route camera's ground point (cameraGroundPoint —
+// EXP-035's definition, unchanged). The pairing is the recipe's:
+// P1b, both walkers phased at C (Marunouchi) — walker 1 runs
+// C -> A -> B -> C, walker 2 the counter-rotation
+// C -> B -> A -> C — so the two coincide at C at the loop seam,
+// separate, cross once mid-loop on the A-B leg (the Yurakucho
+// side), and re-converge on C at the wrap. Pure, shared between
+// stageFrame and the tests.
+export function lensGateCentersAt(
+  base: PlaceDef["camera"],
+  routes: [
+    { start?: Partial<PlaceDef["camera"]>; shots: Array<{ camera: Partial<PlaceDef["camera"]> & { lng?: number; lat?: number }; durationSec: number; ease?: "linear" | "inout" | "out" }> },
+    { start?: Partial<PlaceDef["camera"]>; shots: Array<{ camera: Partial<PlaceDef["camera"]> & { lng?: number; lat?: number }; durationSec: number; ease?: "linear" | "inout" | "out" }> },
+  ],
+  elapsedSec: number,
+): [{ lng: number; lat: number }, { lng: number; lat: number }] {
+  const centers = routes.map((route) => {
+    const ground = cameraGroundPoint(gateCameraAt(base, route, elapsedSec));
+    return { lng: ground.lng, lat: ground.lat };
+  });
+  return [centers[0], centers[1]];
+}
+
+// EXP-059: the lens's life, as a phase clock. The phases are
+// MEASURED, not designed: the route-measurement gate
+// (~/workspace/.tmp/exp059/gate.py, EXP-059.md) sampled the
+// full-height lens-cell count over the 24 s loop at dt = 0.02
+// and found the lens alive on [0, 3.88], [10.74, 13.26] and
+// [20.12, 24] — born at the C coincidence (83 cells, the
+// Otemachi peak among them), dead for 6.84 s, reborn at the
+// mid-loop crossing (85 cells at t ~= 11.98, peak 137.8 m),
+// dead again for 6.84 s, and reborn as the walkers re-converge
+// on C into the seam. The edges below are the measured
+// zero-crossings (first empty / first alive sample), scaled to
+// the loop's total; the tests recompute the profile through
+// lensGateCentersAt + the baked cells and pin the crossings
+// against this table. Phase 0 and phase 4 are the SAME meeting
+// (the C coincidence) split by the seam: 0 is its opening
+// half, 4 its converging return. Pure, shared between
+// stageFrame (publication) and the tests; the viewer only
+// narrates the index.
+export function lensPhaseAt(elapsedSec: number, totalSec: number): { index: number; phaseElapsed: number } {
+  const t = ((elapsedSec % totalSec) + totalSec) % totalSec;
+  const edges = [3.9, 10.74, 13.28, 20.12].map((s) => (s * totalSec) / 24);
+  // 1e-9 epsilon on the edges, the calendarDayAt discipline:
+  // the scaled edge (3.9 x 24 / 24) can land one ulp above the
+  // nominal second in binary floating point, and without it
+  // the phase would turn one tick late at its exact edge.
+  let index = 0;
+  while (index < edges.length && t + 1e-9 >= edges[index]) index++;
+  const start = index === 0 ? 0 : edges[index - 1];
+  return { index, phaseElapsed: t - start };
+}
+
 // ?stage=<recipeId> is the sole autoplay convention. Each shot is a travel
 // from the preceding target (initially effectiveCamera) to base + overrides.
 export function stageFrame(recipe: Recipe, elapsedSec: number) {
@@ -1163,11 +1235,35 @@ export function stageFrame(recipe: Recipe, elapsedSec: number) {
         calendarRidgeIndex = day.index;
         calendarRidgeElapsed = day.dayElapsed;
       }
+      // EXP-059: the lens ridge. There is no clock of its own
+      // beyond the two routes: lensCenters is the pair of
+      // walkers' ground points (lensGateCentersAt — each
+      // walker on its own gate route, gateCameraAt +
+      // cameraGroundPoint, EXP-052's machinery doubled), and
+      // lensPhase / lensPhaseElapsed are the measured life
+      // phase (lensPhaseAt) the caption narrates. The viewer
+      // converts both centres into the ridge mesh's tangent
+      // frame and hands them to the desc, whose vertex shader
+      // evaluates the min-of-two-gates law per cell
+      // (lensGateFactorAt is the same law in JS). Recipes
+      // without performance.lensRidge get undefined for all
+      // three and the viewer never touches the lens state;
+      // EXP-052's own rrCenter stays its alone (the lens
+      // recipe does not set radiusRidge).
+      let lensCenters: [{ lng: number; lat: number }, { lng: number; lat: number }] | undefined;
+      let lensPhase: number | undefined;
+      let lensPhaseElapsed: number | undefined;
+      if (performance.lensRidge) {
+        lensCenters = lensGateCentersAt(base, performance.lensRidge.gateRoutes, elapsed);
+        const lp = lensPhaseAt(elapsed, total);
+        lensPhase = lp.index;
+        lensPhaseElapsed = lp.phaseElapsed;
+      }
       // EXP-017: stage choreography is authoritative for lift too. The old
       // extra orbit (+1.2 deg/s) and distance breathing compounded with the
       // shot interpolation and pushed the camera into the lifted slab field,
       // so they are no longer applied during performances.
-      return { camera, shotIndex: i, progress: performance.progressCurve === "tide" ? 0.5 - 0.5 * Math.cos(2 * Math.PI * (elapsed / total)) : elapsed / total, waterLevel: performance.water ? waterLevelAt(performance.water, elapsed / total) : 0, sunDate, bandHeight, frontRadius, frontPlace, frontCenters, frontIntersections, auditStep, auditGoneThrough, auditLabel, lookIndex, lookBlend, lookLabel, lookLine, dropElapsed, dropCycle, corridorPhase, corridorProgress, recordElapsed, recordCycle, floorsElapsed, floorsCycle, floorsAxis, radiusCenter, radiusElapsed, usageIndex, usageElapsed, usageCategory, ruCenter, ruElapsed, ruIndex, ruPhaseElapsed, ruCategory, skylineIndex, skylineElapsed, skylineThreshold, volumeCycle, volumeWeight, volumeLabel, volumeClassCycle, volumeClassElapsed, volumeClassLabel, ridgeExtrude, ridgePhase, storeysExtrude, storeysPhase, storeysMapStep, storeysMapStepElapsed, storeysMapMinClass, storeysMapFlashClass, storeysMapPhase, usageRidgeIndex, usageRidgeBeatElapsed, usageRidgeExtrude, usageRidgePhase, rrCenter, calendarIndex, calendarElapsed, tochoIndex, tochoElapsed, calendarRidgeIndex, calendarRidgeElapsed, playing: !finished };
+      return { camera, shotIndex: i, progress: performance.progressCurve === "tide" ? 0.5 - 0.5 * Math.cos(2 * Math.PI * (elapsed / total)) : elapsed / total, waterLevel: performance.water ? waterLevelAt(performance.water, elapsed / total) : 0, sunDate, bandHeight, frontRadius, frontPlace, frontCenters, frontIntersections, auditStep, auditGoneThrough, auditLabel, lookIndex, lookBlend, lookLabel, lookLine, dropElapsed, dropCycle, corridorPhase, corridorProgress, recordElapsed, recordCycle, floorsElapsed, floorsCycle, floorsAxis, radiusCenter, radiusElapsed, usageIndex, usageElapsed, usageCategory, ruCenter, ruElapsed, ruIndex, ruPhaseElapsed, ruCategory, skylineIndex, skylineElapsed, skylineThreshold, volumeCycle, volumeWeight, volumeLabel, volumeClassCycle, volumeClassElapsed, volumeClassLabel, ridgeExtrude, ridgePhase, storeysExtrude, storeysPhase, storeysMapStep, storeysMapStepElapsed, storeysMapMinClass, storeysMapFlashClass, storeysMapPhase, usageRidgeIndex, usageRidgeBeatElapsed, usageRidgeExtrude, usageRidgePhase, rrCenter, calendarIndex, calendarElapsed, tochoIndex, tochoElapsed, calendarRidgeIndex, calendarRidgeElapsed, lensCenters, lensPhase, lensPhaseElapsed, playing: !finished };
     }
     remaining -= shot.durationSec;
     from = to;
