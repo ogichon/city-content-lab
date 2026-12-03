@@ -4005,8 +4005,8 @@
         "loop": true,
         "clouds": "off",
         "skytreeBand": {
-          "cycleSec": 24,
-          "climbSec": 19.6,
+          "cycleSec": 34,
+          "climbSec": 29.6,
           "bandHalfM": 55,
           "featherM": 25,
           "bottomM": 23.558,
@@ -4016,9 +4016,10 @@
             450
           ],
           "dwellSec": 1.2,
-          "peak": 0.9,
-          "sizeM": 3.0,
-          "floor": 0.03,
+          "peak": 0.7,
+          "sizeM": 2.6,
+          "floor": 0.12,
+          "residueSizeM": 5,
           "trackCamera": {
             "horizM": 230,
             "pitchDeg": 12,
@@ -4041,7 +4042,7 @@
               "heading": 335,
               "pitch": -6
             },
-            "durationSec": 8,
+            "durationSec": 17,
             "ease": "inout"
           },
           {
@@ -4052,18 +4053,7 @@
               "heading": 335,
               "pitch": -6
             },
-            "durationSec": 8,
-            "ease": "inout"
-          },
-          {
-            "camera": {
-              "lng": 139.810709,
-              "lat": 35.7100375,
-              "distance": 2450,
-              "heading": 335,
-              "pitch": -6
-            },
-            "durationSec": 8,
+            "durationSec": 17,
             "ease": "inout"
           }
         ]

@@ -614,6 +614,10 @@ export interface Recipe {
     // every point keeps at least this fraction of light
     // outside the band, so the lit slice stays connected to a
     // ghost of the body and the held dark keeps the ghost);
+    // residueSizeM (EXP-070 session 2) is the sprite size for
+    // OUT-OF-BAND points only — the residue wears a larger,
+    // softer disc than the band so the ghost reads as a
+    // continuous skin; the band's own size stays sizeM;
     // trackCamera replaces the shot cameras with stage.ts's
     // band-tracking law (skytreeTrackCameraAt): a constant
     // horizontal distance horizM from the tower axis, the
@@ -626,7 +630,7 @@ export interface Recipe {
     // shots then only tile the loop for stageFrame (the
     // house 3 x 8 s at the context keyframe); the published
     // camera comes from the law, never from them.
-    skytreeBand?: { cycleSec: number; climbSec: number; bandHalfM: number; featherM: number; bottomM: number; topM: number; decksM: number[]; dwellSec: number; peak?: number; sizeM?: number; floor?: number; trackCamera?: { horizM: number; pitchDeg: number; minCamAltM: number; heading: number; blendSec: number; context: { distance: number; heading: number; pitch: number } } };
+    skytreeBand?: { cycleSec: number; climbSec: number; bandHalfM: number; featherM: number; bottomM: number; topM: number; decksM: number[]; dwellSec: number; peak?: number; sizeM?: number; floor?: number; residueSizeM?: number; trackCamera?: { horizM: number; pitchDeg: number; minCamAltM: number; heading: number; blendSec: number; context: { distance: number; heading: number; pitch: number } } };
     // EXP-040 opt-in (viewer.ts / stage.ts). calendar is the real-
     // calendar clock: the loop plays ONE real month of Tokyo
     // Skytree's lighting calendar — the baked day table in
@@ -1874,7 +1878,7 @@ export const RECIPES: Recipe[] = [
   // cuts. EXP-066.md registers the table; the tests resample
   // the shipped stageFrame over the whole loop.
   { id: "exp066-skytree-band", experiment: "EXP-066", title: "視線の帯 / 光の帯は実測の高さを登り、帯の中の点だけが灯る", place: "sumida", time: "night", mode: "standard", cameraOverride: { lng: 139.810709, lat: 35.7100375, distance: 2450, heading: 335, pitch: -6 }, performance: { loop: true, clouds: "off", skytreeBand: { cycleSec: 24, climbSec: 19.6, bandHalfM: 55, featherM: 25, bottomM: 23.558, topM: 634.884, decksM: [350, 450], dwellSec: 1.2 }, shots: [{ camera: { lng: 139.810709, lat: 35.7100375, distance: 2450, heading: 335, pitch: -6 }, durationSec: 8, ease: "inout" }, { camera: { lng: 139.810709, lat: 35.7100375, distance: 2350, heading: 275, pitch: -4 }, durationSec: 8, ease: "inout" }, { camera: { lng: 139.810709, lat: 35.7100375, distance: 2550, heading: 30, pitch: -8 }, durationSec: 8, ease: "out" }] }, seed: 42, codeVersion: CODE_VERSION },
-  { id: "exp070-skytree-band-track", experiment: "EXP-070", title: "視線の帯・追従 / 光の帯は実測の高さを登り、カメラは帯と共に登る", place: "sumida", time: "night", mode: "standard", cameraOverride: { lng: 139.810709, lat: 35.7100375, distance: 2450, heading: 335, pitch: -6 }, performance: { loop: true, clouds: "off", skytreeBand: { cycleSec: 24, climbSec: 19.6, bandHalfM: 55, featherM: 25, bottomM: 23.558, topM: 634.884, decksM: [350, 450], dwellSec: 1.2, peak: 0.9, sizeM: 3.0, floor: 0.03, trackCamera: { horizM: 230, pitchDeg: 12, minCamAltM: 10, heading: 335, blendSec: 1.2, context: { distance: 2450, heading: 335, pitch: -6 } } }, shots: [{ camera: { lng: 139.810709, lat: 35.7100375, distance: 2450, heading: 335, pitch: -6 }, durationSec: 8, ease: "inout" }, { camera: { lng: 139.810709, lat: 35.7100375, distance: 2450, heading: 335, pitch: -6 }, durationSec: 8, ease: "inout" }, { camera: { lng: 139.810709, lat: 35.7100375, distance: 2450, heading: 335, pitch: -6 }, durationSec: 8, ease: "inout" }] }, seed: 42, codeVersion: CODE_VERSION },
+  { id: "exp070-skytree-band-track", experiment: "EXP-070", title: "視線の帯・追従 / 光の帯は実測の高さを登り、カメラは帯と共に登る", place: "sumida", time: "night", mode: "standard", cameraOverride: { lng: 139.810709, lat: 35.7100375, distance: 2450, heading: 335, pitch: -6 }, performance: { loop: true, clouds: "off", skytreeBand: { cycleSec: 34, climbSec: 29.6, bandHalfM: 55, featherM: 25, bottomM: 23.558, topM: 634.884, decksM: [350, 450], dwellSec: 1.2, peak: 0.7, sizeM: 2.6, floor: 0.12, residueSizeM: 5.0, trackCamera: { horizM: 230, pitchDeg: 12, minCamAltM: 10, heading: 335, blendSec: 1.2, context: { distance: 2450, heading: 335, pitch: -6 } } }, shots: [{ camera: { lng: 139.810709, lat: 35.7100375, distance: 2450, heading: 335, pitch: -6 }, durationSec: 17, ease: "inout" }, { camera: { lng: 139.810709, lat: 35.7100375, distance: 2450, heading: 335, pitch: -6 }, durationSec: 17, ease: "inout" }] }, seed: 42, codeVersion: CODE_VERSION },
   { id: "exp074-breath-gradient", experiment: "EXP-074", title: "呼吸する街・勾配 / 高さは滞在人口だけが決める — 色は昼夜比の級", place: "tokyo", time: "shadowpm", mode: "standard", cameraOverride: { lng: 139.7671, lat: 35.6812, distance: 10000, heading: 0, pitch: -40 }, performance: { loop: true, clouds: "off", breathMesh: { cycleSec: 24, dayHoldSec: 6, sinkSec: 6, nightHoldSec: 6, riseSec: 6, heightScale: 0.002, thresholds: [2, 3, 4], shades: [0.779, 0.347, 0.19, 0.115] }, shots: [{ camera: { lng: 139.76875, lat: 35.68333, distance: 10000, heading: 0, pitch: -40 }, durationSec: 8, ease: "inout" }, { camera: { lng: 139.775, lat: 35.6792, distance: 5600, heading: 0, pitch: -40 }, durationSec: 8, ease: "out" }, { camera: { lng: 139.76875, lat: 35.68333, distance: 10000, heading: 0, pitch: -40 }, durationSec: 8, ease: "out" }] }, seed: 42, codeVersion: CODE_VERSION },
 ];
 
