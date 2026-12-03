@@ -1,4 +1,4 @@
-import { stageFrame, landingTimeSec, storeysTimeSec, sightLineFromCamera, corridorClass, recordClassOf, withinRadius, skylineStateAt, volumeOf, brightnessForLog, volumeClassOf, volumeClassMoved, calendarLit, tochoLit, frontDistanceAt, storeysClassOf, calendarRidgeFactorsAt } from "./stage";
+import { stageFrame, landingTimeSec, storeysTimeSec, sightLineFromCamera, corridorClass, recordClassOf, withinRadius, withinBand, skylineStateAt, volumeOf, brightnessForLog, volumeClassOf, volumeClassMoved, calendarLit, tochoLit, frontDistanceAt, storeysClassOf, calendarRidgeFactorsAt } from "./stage";
 import ThreeView, { Color } from "@navaramap/three";
 import { DefaultPlugin, type DefaultDescriptions } from "@navaramap/three-default-plugin";
 import { getRecipe, getRecipeOrNull, RECIPES, PLACES, TIMES, MATERIALS, seededRank, effectiveCamera } from "./recipes";
@@ -211,6 +211,32 @@ async function main() {
   const ruLitSet = new Set<string>();
   const ruEnteredMap = new Map<string, number>();
   let ruCaptionShown = "";
+  // EXP-063: rim state. rimCenterNow is the walking point —
+  // the ground point of the recipe's gate route camera,
+  // published by the stage tick from stage.ts's gateCameraAt +
+  // cameraGroundPoint via stageFrame (rimCenter equals
+  // exp052's rrCenter at every t; the route is EXP-052's own);
+  // rimElapsedNow is the loop-relative elapsed (the entry
+  // clock). rimCenterNow undefined / rimElapsedNow = -1 means
+  // no rim frame is running, so the band is empty and
+  // everything is dark. rimLitSet counts DISTINCT features in
+  // the band in the CURRENT tick (the EXP-035 current-state
+  // pattern — the tick clears it before every refresh, because
+  // the point moves). rimEnteredMap remembers, per feature
+  // (gml id, else centroid — the EXP-029 key pattern), the
+  // loop elapsed at which it last ENTERED the band, so the
+  // style can flash it for flashSec after entry; leaving the
+  // band deletes the stamp. A stamp from a previous loop reads
+  // as long-settled after the wrap (elapsed - enteredAt < 0).
+  // rimLegNow tracks the route leg (the stage shot index) for
+  // the caption. rimCaptionShown tracks the caption text so
+  // the tick only rewrites the DOM on change.
+  let rimElapsedNow = -1;
+  let rimCenterNow: { lng: number; lat: number } | undefined;
+  let rimLegNow = -1;
+  const rimLitSet = new Set<string>();
+  const rimEnteredMap = new Map<string, number>();
+  let rimCaptionShown = "";
   // EXP-037: skyline state. skylineThresholdNow is the current
   // step's height threshold (metres) and skylineElapsedNow the
   // seconds since the step began (the flash clock for newly
@@ -1175,6 +1201,61 @@ async function main() {
       }
       return { color: new Color().setHex(0x141c2c), emissive: new Color().setHex(0xffa64d), emissiveIntensity: 0.7, metalness: 0, roughness: 1, opacity: 1, show: true };
     }
+    if (recipe.performance?.rimBand) {
+      // EXP-063: the rim. One rule — a building lights only
+      // while it stands IN THE BAND: its real centroid's
+      // horizontal distance from the walking point lies in
+      // [innerM, outerM] (stage.ts's withinBand against the
+      // published rimCenterNow — the gate route's ground
+      // point, never re-interpolated here). The disc's
+      // INTERIOR does not light, and neither does anything
+      // beyond the rim: inside, outside, and the walking point
+      // itself are all the family's dark base mass (0x141c2c),
+      // so the only lit geometry on screen is the rim — the
+      // boundary drawn as a place, where EXP-035/042 leave it
+      // as a rule to infer. The separation from the disc
+      // pieces is STRUCTURAL (annulus vs disc), not a hue
+      // family (the EXP-047 rule): the lit values are the
+      // family's own — entry into the band flashes for
+      // flashSec (0xdde3ff x 1.8, the EXP-028/031 values),
+      // then settles warm (0xffa64d x 0.7) for the rest of the
+      // transit; leaving the band (either edge — the point
+      // overtakes the building, or the building falls behind
+      // the inner edge) deletes the entry stamp and returns
+      // the building to the dark mass at once, no residue.
+      // Entry is the EXP-035 per-feature transition
+      // (rimEnteredMap); a stamp from a previous loop makes
+      // elapsed - enteredAt negative after the wrap, which
+      // reads as settled, so a building still in the band
+      // across the seam never re-flashes. Buildings without a
+      // centroid are never in the band (withinBand is false)
+      // and stay dark.
+      // Truthful counting: a feature registers in rimLitSet
+      // while it evaluates in the band; the tick clears the
+      // set before every refresh, so the published count is
+      // the number of distinct features on the rim in the
+      // current tick.
+      const rim = recipe.performance.rimBand;
+      const dark = { color: new Color().setHex(0x141c2c), emissive: new Color().setHex(0x000000), emissiveIntensity: 0, metalness: 0, roughness: 1, opacity: 1, show: true };
+      const x = p?._x, y = p?._y;
+      const inBand = rimCenterNow !== undefined && withinBand(rimCenterNow.lng, rimCenterNow.lat, x, y, rim.innerM, rim.outerM);
+      const gmlId = p?.["gml:id"];
+      const key = typeof gmlId === "string" && gmlId ? `g:${gmlId}` : finite(x) && finite(y) ? `c:${x},${y}` : null;
+      if (!inBand) {
+        if (key) rimEnteredMap.delete(key);
+        return dark;
+      }
+      if (key) {
+        rimLitSet.add(key);
+        if (!rimEnteredMap.has(key)) rimEnteredMap.set(key, rimElapsedNow);
+      }
+      const enteredAt = key ? rimEnteredMap.get(key)! : rimElapsedNow;
+      const sinceEntry = rimElapsedNow - enteredAt;
+      if (sinceEntry >= 0 && sinceEntry <= rim.flashSec) {
+        return { color: new Color().setHex(0x141c2c), emissive: new Color().setHex(0xdde3ff), emissiveIntensity: 1.8, metalness: 0, roughness: 1, opacity: 1, show: true };
+      }
+      return { color: new Color().setHex(0x141c2c), emissive: new Color().setHex(0xffa64d), emissiveIntensity: 0.7, metalness: 0, roughness: 1, opacity: 1, show: true };
+    }
     if (recipe.performance?.skyline) {
       // EXP-037: the skyline in the void. One rule — only
       // buildings above the height threshold glow, and the
@@ -1961,7 +2042,7 @@ async function main() {
   let probeSecs = 0;
   const renderProbeText = () => {
     const el = document.getElementById("stage-probe");
-    if (el) el.textContent = `probe ${probeSecs}s f${probeState.frames} ${stageStarted ? "run" : "wait"} · ${probeState.text}${(stageState as any).waterLevel !== undefined ? ` · w${((stageState as any).waterLevel as number).toFixed(1)}` : ""}${(stageState as any).bandHeight !== undefined ? ` · band${Math.round((stageState as any).bandHeight as number)}m` : ""}${(stageState as any).frontRadius !== undefined ? ` · front${Math.round((stageState as any).frontRadius as number)}m${(stageState as any).frontPlace ? ` ${(stageState as any).frontPlace}` : ""}` : ""}${(stageState as any).auditLabel !== undefined ? ` · audit ${(stageState as any).auditLabel} · 消去 用途${(stageState as any).auditVanishedCounts?.[1] ?? 0} 高さ${(stageState as any).auditVanishedCounts?.[3] ?? 0} 詳細${(stageState as any).auditVanishedCounts?.[4] ?? 0}` : ""}${(stageState as any).lookLabel !== undefined ? ` · look ${(stageState as any).lookLabel}` : ""}${(stageState as any).dropElapsed !== undefined ? ` · drop ${((stageState as any).dropElapsed as number).toFixed(1)}s landed ${(stageState as any).dropLanded ?? 0}` : ""}${(stageState as any).corridorPhase !== undefined ? ` · corridor p${(stageState as any).corridorPhase} blockers ${(stageState as any).corridorBlockers ?? 0} hidden ${(stageState as any).corridorHidden ?? 0}` : ""}${(stageState as any).recordElapsed !== undefined ? ` · record ${((stageState as any).recordElapsed as number).toFixed(1)}s 完全${(stageState as any).recordCounts?.[0] ?? 0} 部分${(stageState as any).recordCounts?.[1] ?? 0} 詳細なし${(stageState as any).recordCounts?.[2] ?? 0}` : ""}${(stageState as any).floorsElapsed !== undefined ? ` · floors ${(stageState as any).floorsAxis ?? ""} ${((stageState as any).floorsElapsed as number).toFixed(1)}s lit ${(stageState as any).floorsLit ?? 0}` : ""}${(stageState as any).radiusElapsed !== undefined ? ` · radius ${((stageState as any).radiusElapsed as number).toFixed(1)}s lit ${(stageState as any).radiusLit ?? 0}` : ""}${(stageState as any).usageCategory !== undefined ? ` · usage ${(stageState as any).usageCategory} ${((stageState as any).usageElapsed as number).toFixed(1)}s lit ${(stageState as any).usageLit ?? 0}` : ""}${(stageState as any).ruCategory !== undefined ? ` · ru ${(stageState as any).ruCategory} ${((stageState as any).ruPhaseElapsed as number).toFixed(1)}s lit ${(stageState as any).ruLit ?? 0}` : ""}${(stageState as any).skylineThreshold !== undefined ? ` · skyline ${Math.round((stageState as any).skylineThreshold as number)}m lit ${(stageState as any).skylineLit ?? 0}` : ""}${(stageState as any).volumeLabel !== undefined ? ` · volume ${(stageState as any).volumeLabel} w${((stageState as any).volumeWeight as number).toFixed(2)} pop ${(stageState as any).volumePop ?? 0}` : ""}${(stageState as any).volumeClassLabel !== undefined ? ` · vclass ${(stageState as any).volumeClassLabel} pop ${(stageState as any).vclassPop ?? 0}` : ""}${(stageState as any).calendarKind !== undefined ? ` · calendar ${(stageState as any).calendarDate} ${(stageState as any).calendarKind} lit ${(stageState as any).calendarLit ?? 0}` : ""}${(stageState as any).tochoKind !== undefined ? ` · tocho ${(stageState as any).tochoDate} ${(stageState as any).tochoKind} lit ${(stageState as any).tochoLit ?? 0}` : ""}${(stageState as any).calendarRidgeKind !== undefined ? ` · calridge ${(stageState as any).calendarRidgeDate} ${(stageState as any).calendarRidgeKind} f${((stageState as any).calendarRidgeFactors ?? []).map((f: number) => f.toFixed(1)).join("/")}` : ""}${(stageState as any).shadowDiag ? ` · shadowdiag viewers ${(stageState as any).shadowViewerCount ?? "?"} enabled ${(stageState as any).shadowViewersEnabled ? "on" : "off"}` : ""}`;
+    if (el) el.textContent = `probe ${probeSecs}s f${probeState.frames} ${stageStarted ? "run" : "wait"} · ${probeState.text}${(stageState as any).waterLevel !== undefined ? ` · w${((stageState as any).waterLevel as number).toFixed(1)}` : ""}${(stageState as any).bandHeight !== undefined ? ` · band${Math.round((stageState as any).bandHeight as number)}m` : ""}${(stageState as any).frontRadius !== undefined ? ` · front${Math.round((stageState as any).frontRadius as number)}m${(stageState as any).frontPlace ? ` ${(stageState as any).frontPlace}` : ""}` : ""}${(stageState as any).auditLabel !== undefined ? ` · audit ${(stageState as any).auditLabel} · 消去 用途${(stageState as any).auditVanishedCounts?.[1] ?? 0} 高さ${(stageState as any).auditVanishedCounts?.[3] ?? 0} 詳細${(stageState as any).auditVanishedCounts?.[4] ?? 0}` : ""}${(stageState as any).lookLabel !== undefined ? ` · look ${(stageState as any).lookLabel}` : ""}${(stageState as any).dropElapsed !== undefined ? ` · drop ${((stageState as any).dropElapsed as number).toFixed(1)}s landed ${(stageState as any).dropLanded ?? 0}` : ""}${(stageState as any).corridorPhase !== undefined ? ` · corridor p${(stageState as any).corridorPhase} blockers ${(stageState as any).corridorBlockers ?? 0} hidden ${(stageState as any).corridorHidden ?? 0}` : ""}${(stageState as any).recordElapsed !== undefined ? ` · record ${((stageState as any).recordElapsed as number).toFixed(1)}s 完全${(stageState as any).recordCounts?.[0] ?? 0} 部分${(stageState as any).recordCounts?.[1] ?? 0} 詳細なし${(stageState as any).recordCounts?.[2] ?? 0}` : ""}${(stageState as any).floorsElapsed !== undefined ? ` · floors ${(stageState as any).floorsAxis ?? ""} ${((stageState as any).floorsElapsed as number).toFixed(1)}s lit ${(stageState as any).floorsLit ?? 0}` : ""}${(stageState as any).radiusElapsed !== undefined ? ` · radius ${((stageState as any).radiusElapsed as number).toFixed(1)}s lit ${(stageState as any).radiusLit ?? 0}` : ""}${(stageState as any).usageCategory !== undefined ? ` · usage ${(stageState as any).usageCategory} ${((stageState as any).usageElapsed as number).toFixed(1)}s lit ${(stageState as any).usageLit ?? 0}` : ""}${(stageState as any).ruCategory !== undefined ? ` · ru ${(stageState as any).ruCategory} ${((stageState as any).ruPhaseElapsed as number).toFixed(1)}s lit ${(stageState as any).ruLit ?? 0}` : ""}${(stageState as any).rimElapsed !== undefined ? ` · rim ${((stageState as any).rimElapsed as number).toFixed(1)}s lit ${(stageState as any).rimLit ?? 0}` : ""}${(stageState as any).skylineThreshold !== undefined ? ` · skyline ${Math.round((stageState as any).skylineThreshold as number)}m lit ${(stageState as any).skylineLit ?? 0}` : ""}${(stageState as any).volumeLabel !== undefined ? ` · volume ${(stageState as any).volumeLabel} w${((stageState as any).volumeWeight as number).toFixed(2)} pop ${(stageState as any).volumePop ?? 0}` : ""}${(stageState as any).volumeClassLabel !== undefined ? ` · vclass ${(stageState as any).volumeClassLabel} pop ${(stageState as any).vclassPop ?? 0}` : ""}${(stageState as any).calendarKind !== undefined ? ` · calendar ${(stageState as any).calendarDate} ${(stageState as any).calendarKind} lit ${(stageState as any).calendarLit ?? 0}` : ""}${(stageState as any).tochoKind !== undefined ? ` · tocho ${(stageState as any).tochoDate} ${(stageState as any).tochoKind} lit ${(stageState as any).tochoLit ?? 0}` : ""}${(stageState as any).calendarRidgeKind !== undefined ? ` · calridge ${(stageState as any).calendarRidgeDate} ${(stageState as any).calendarRidgeKind} f${((stageState as any).calendarRidgeFactors ?? []).map((f: number) => f.toFixed(1)).join("/")}` : ""}${(stageState as any).shadowDiag ? ` · shadowdiag viewers ${(stageState as any).shadowViewerCount ?? "?"} enabled ${(stageState as any).shadowViewersEnabled ? "on" : "off"}` : ""}`;
   };
   if (stage) {
     try { (view as any).on("postRender", probeHandler); } catch (error) { probeState.text = `on-err ${(error as any)?.name ?? "unknown"}`; }
@@ -2319,6 +2400,46 @@ async function main() {
           : `${recipe.title} / 半径 ${ru.radiusM}mの中で光るのは ${frame.ruCategory} ${ruLitSet.size}棟`;
         if (captionText !== ruCaptionShown) {
           ruCaptionShown = captionText;
+          (stageState as any).caption = captionText;
+          const captionEl = document.getElementById("stage-caption");
+          if (captionEl) captionEl.textContent = captionText;
+          renderProbeText();
+        }
+      }
+      if (frame.rimCenter !== undefined) {
+        // EXP-063: same per-frame pattern as radius — publish
+        // the walking point and the loop clock, re-evaluate
+        // feature styles against them, then publish the count
+        // the style evaluations actually produced. rimLitSet
+        // is cleared BEFORE refresh, the EXP-035 current-state
+        // pattern: the published count is the number of
+        // distinct features on the rim in this tick. The
+        // caption narrates the rim's life by leg (the stage
+        // shot index IS the route leg: 0 = A -> B, 1 = B -> C,
+        // 2 = C -> A): the arc leaving Tsukiji, the break over
+        // the Imperial Palace void named as a break (the
+        // terrain's own record — at B the band holds 145
+        // buildings on the city side only), and the
+        // near-complete ring at Marunouchi returning. The DOM
+        // is rewritten only when the composed caption actually
+        // changes (the count changes every tick).
+        rimElapsedNow = frame.rimElapsed ?? -1;
+        rimCenterNow = frame.rimCenter;
+        rimLegNow = frame.shotIndex;
+        (stageState as any).rimElapsed = frame.rimElapsed;
+        (stageState as any).rimCenter = frame.rimCenter;
+        rimLitSet.clear();
+        refresh();
+        (stageState as any).rimLit = rimLitSet.size;
+        const rim = recipe.performance!.rimBand!;
+        const legText = rimLegNow === 0
+          ? "縁は築地から皇居へ"
+          : rimLegNow === 1
+            ? "皇居の空白で縁は途切れ、丸の内で輪に戻る"
+            : "丸の内の輪は築地へ戻る";
+        const captionText = `${recipe.title} / ${legText} — 縁の帯（${rim.innerM}–${rim.outerM}m）に ${rimLitSet.size}棟`;
+        if (captionText !== rimCaptionShown) {
+          rimCaptionShown = captionText;
           (stageState as any).caption = captionText;
           const captionEl = document.getElementById("stage-caption");
           if (captionEl) captionEl.textContent = captionText;
@@ -2929,7 +3050,7 @@ async function main() {
       stop(); stageStarted = false; stageReady = true;
       Object.assign(stageState, { playing: false, shotIndex: 0, progress: 0 });
       document.getElementById("stage-caption")?.classList.remove("playing");
-      view.setCamera(camera); progress = -1; waterLevel = 0; bandLevel = 100000; frontRadius = -1; frontCentersNow = undefined; frontIntersectionsNow = undefined; auditStepNow = 0; auditGoneThrough = 0; for (const s of auditClassSets) s.clear(); lookIndexNow = 0; lookBlendNow = 0; lookLabelShown = ""; dropElapsedNow = -1; dropCycleNow = 0; dropLandedSet.clear(); dropCaptionShown = ""; corridorPhaseNow = 0; corridorProgressNow = 0; corridorBlockerSet.clear(); corridorHiddenSet.clear(); corridorCaptionShown = ""; recordElapsedNow = -1; recordCycleNow = 0; for (const s of recordClassSets) s.clear(); recordCaptionShown = ""; floorsElapsedNow = -1; floorsCycleNow = 0; floorsAxisNow = "storeys"; floorsLitSet.clear(); floorsCaptionShown = ""; radiusElapsedNow = -1; radiusCenterNow = undefined; radiusLitSet.clear(); radiusEnteredMap.clear(); radiusCaptionShown = ""; usageIndexNow = -1; usageElapsedNow = -1; usageCategoryNow = undefined; usageLitSet.clear(); usageCaptionShown = ""; ruElapsedNow = -1; ruCenterNow = undefined; ruIndexNow = -1; ruPhaseElapsedNow = -1; ruCategoryNow = undefined; ruLitSet.clear(); ruEnteredMap.clear(); ruCaptionShown = ""; skylineIndexNow = -1; skylineElapsedNow = -1; skylineThresholdNow = undefined; skylineLitSet.clear(); skylineCaptionShown = ""; volumeWeightNow = undefined; volumeLabelNow = undefined; volumePopSet.clear(); volumeCaptionShown = ""; volumeClassCycleNow = undefined; volumeClassElapsedNow = 0; for (const s of volClassSets) s.clear(); for (const s of heightClassSets) s.clear(); vclassPopSet.clear(); volumeClassCaptionShown = ""; calendarIndexNow = -1; calendarKindNow = undefined; calendarLitSet.clear(); calendarCaptionShown = ""; tochoIndexNow = -1; tochoKindNow = undefined; tochoLitSet.clear(); tochoCaptionShown = ""; calendarRidgeCaptionShown = ""; lensRidgeCaptionShown = "";
+      view.setCamera(camera); progress = -1; waterLevel = 0; bandLevel = 100000; frontRadius = -1; frontCentersNow = undefined; frontIntersectionsNow = undefined; auditStepNow = 0; auditGoneThrough = 0; for (const s of auditClassSets) s.clear(); lookIndexNow = 0; lookBlendNow = 0; lookLabelShown = ""; dropElapsedNow = -1; dropCycleNow = 0; dropLandedSet.clear(); dropCaptionShown = ""; corridorPhaseNow = 0; corridorProgressNow = 0; corridorBlockerSet.clear(); corridorHiddenSet.clear(); corridorCaptionShown = ""; recordElapsedNow = -1; recordCycleNow = 0; for (const s of recordClassSets) s.clear(); recordCaptionShown = ""; floorsElapsedNow = -1; floorsCycleNow = 0; floorsAxisNow = "storeys"; floorsLitSet.clear(); floorsCaptionShown = ""; radiusElapsedNow = -1; radiusCenterNow = undefined; radiusLitSet.clear(); radiusEnteredMap.clear(); radiusCaptionShown = ""; usageIndexNow = -1; usageElapsedNow = -1; usageCategoryNow = undefined; usageLitSet.clear(); usageCaptionShown = ""; ruElapsedNow = -1; ruCenterNow = undefined; ruIndexNow = -1; ruPhaseElapsedNow = -1; ruCategoryNow = undefined; ruLitSet.clear(); ruEnteredMap.clear(); ruCaptionShown = ""; rimElapsedNow = -1; rimCenterNow = undefined; rimLegNow = -1; rimLitSet.clear(); rimEnteredMap.clear(); rimCaptionShown = ""; skylineIndexNow = -1; skylineElapsedNow = -1; skylineThresholdNow = undefined; skylineLitSet.clear(); skylineCaptionShown = ""; volumeWeightNow = undefined; volumeLabelNow = undefined; volumePopSet.clear(); volumeCaptionShown = ""; volumeClassCycleNow = undefined; volumeClassElapsedNow = 0; for (const s of volClassSets) s.clear(); for (const s of heightClassSets) s.clear(); vclassPopSet.clear(); volumeClassCaptionShown = ""; calendarIndexNow = -1; calendarKindNow = undefined; calendarLitSet.clear(); calendarCaptionShown = ""; tochoIndexNow = -1; tochoKindNow = undefined; tochoLitSet.clear(); tochoCaptionShown = ""; calendarRidgeCaptionShown = ""; lensRidgeCaptionShown = "";
       if (waterPlane) {
         waterPlaneLevel = 0;
         try { waterPlane.update({ geodetic: { height: WATER_GROUND_DATUM } } as any); }

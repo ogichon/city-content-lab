@@ -514,6 +514,36 @@ export interface Recipe {
         shots: Array<{ camera: Partial<PlaceDef["camera"]> & { lng?: number; lat?: number }; durationSec: number; ease?: "linear" | "inout" | "out" }>;
       };
     };
+    // EXP-063 opt-in (viewer.ts / stage.ts). rimBand is the
+    // building-form radius family's rim: the real PLATEAU
+    // buildings (the tileset, the EXP-035/042 FeatureEvaluator
+    // form — no mesh, no voidGround) light ONLY while their
+    // real centroid stands in the annulus [innerM, outerM]
+    // around a travelling point (stage.ts's withinBand) — the
+    // disc's boundary itself becomes a place on screen, where
+    // EXP-035/042 leave it to inference. The point travels
+    // gateRoute (an independent shot path, stage.ts's
+    // gateCameraAt; its camera's ground point is published as
+    // rimCenter, EXP-052 session 2's decoupling) while the
+    // visible camera parks on EXP-039's wide, because the ring
+    // must be watched whole — coupled to the walking point
+    // (EXP-042's framing) the ring's near side sits below the
+    // camera and the ring is never entire in frame. Entry into
+    // the band flashes for flashSec (the EXP-028/031 values),
+    // then settles warm; leaving the band returns the building
+    // to the family's dark base mass at once. The interior of
+    // the disc does NOT light — that is the piece's one rule,
+    // and what separates it from EXP-035/042. Existing recipes
+    // never set this, so their behaviour is unchanged.
+    rimBand?: {
+      innerM: number;
+      outerM: number;
+      flashSec: number;
+      gateRoute: {
+        start: Partial<PlaceDef["camera"]> & { lng?: number; lat?: number };
+        shots: Array<{ camera: Partial<PlaceDef["camera"]> & { lng?: number; lat?: number }; durationSec: number; ease?: "linear" | "inout" | "out" }>;
+      };
+    };
     // EXP-040 opt-in (viewer.ts / stage.ts). calendar is the real-
     // calendar clock: the loop plays ONE real month of Tokyo
     // Skytree's lighting calendar — the baked day table in
@@ -1665,6 +1695,41 @@ export const RECIPES: Recipe[] = [
   // cameraOverride and all three shots the same keyframe),
   // the established watch position for this route system.
   { id: "exp059-lens", experiment: "EXP-059", title: "重なる円盤 / 柱は2つの歩く点の周り800mが重なる所だけ立つ", place: "tokyo", time: "night", mode: "standard", cameraOverride: { lng: 139.7671, lat: 35.6812, distance: 7600, heading: 315, pitch: -45 }, performance: { loop: true, clouds: "off", voidGround: true, lensRidge: { radiusM: 800, bandM: 100, gateRoutes: [{ start: { lng: 139.76489, lat: 35.68945, distance: 1500, heading: 315, pitch: -50 }, shots: [{ camera: { lng: 139.7725, lat: 35.6762, distance: 1500, heading: 322, pitch: -50 }, durationSec: 8, ease: "inout" }, { camera: { lng: 139.74518, lat: 35.68986, distance: 1500, heading: 315, pitch: -50 }, durationSec: 8, ease: "inout" }, { camera: { lng: 139.76489, lat: 35.68945, distance: 1500, heading: 315, pitch: -50 }, durationSec: 8, ease: "inout" }] }, { start: { lng: 139.76489, lat: 35.68945, distance: 1500, heading: 315, pitch: -50 }, shots: [{ camera: { lng: 139.74518, lat: 35.68986, distance: 1500, heading: 315, pitch: -50 }, durationSec: 8, ease: "inout" }, { camera: { lng: 139.7725, lat: 35.6762, distance: 1500, heading: 322, pitch: -50 }, durationSec: 8, ease: "inout" }, { camera: { lng: 139.76489, lat: 35.68945, distance: 1500, heading: 315, pitch: -50 }, durationSec: 8, ease: "inout" }] }] }, shots: [{ camera: { lng: 139.7671, lat: 35.6812, distance: 7600, heading: 315, pitch: -45 }, durationSec: 8, ease: "inout" }, { camera: { lng: 139.7671, lat: 35.6812, distance: 7600, heading: 315, pitch: -45 }, durationSec: 8, ease: "inout" }, { camera: { lng: 139.7671, lat: 35.6812, distance: 7600, heading: 315, pitch: -45 }, durationSec: 8, ease: "inout" }] }, seed: 42, codeVersion: CODE_VERSION },
+  // EXP-063 『円盤の縁』 (queue 5 W5): the rim of the
+  // travelling disc, in the BUILDING form. EXP-052 answered
+  // the disc's outline in the mesh form (the standing prisms
+  // ARE the disc's mark); in the building-form radius pieces
+  // (EXP-035 『灯りの半径』 / EXP-042 『半径の中の用途』) the
+  // boundary exists only as a rule to infer — the radius is
+  // never a place on screen. Here ONLY the buildings standing
+  // in the 700-900 m annulus around the walking point light
+  // (stage.ts's withinBand): the rim itself, drawn by whatever
+  // real buildings happen to stand on it. The point travels
+  // EXP-052's gate route VERBATIM (rimCenter equals exp052's
+  // rrCenter at every t), watched from EXP-052 session 2's
+  // parked wide VERBATIM (EXP-039's wide: cameraOverride and
+  // all three shots the same keyframe) — the framing that
+  // keeps the whole ring in frame; EXP-042's own framing
+  // (the camera riding the point at 1,500 m) cannot contain
+  // a ring centred on the camera's own ground point. The
+  // band-measurement gate passed both bars by wide margins
+  // (EXP-063.md): band buildings at the anchors A 1,998 /
+  // B 145 / C 1,889 (bar 30), the band never empty anywhere
+  // on the route (minimum 133 buildings, t = 7.05). At C the
+  // rim is a near-complete ring (97% azimuth coverage); at A
+  // one connected arc (83%); at B the rim crosses the
+  // Imperial Palace void and BREAKS — 145 buildings on the
+  // city side only, the largest connected run 8 of 37 band
+  // cells — and the captions say so: the break is the
+  // terrain's own record, not hidden. Registered under
+  // projCal (K = 1.25): centres A (-0.05, -0.56) /
+  // B (-0.16, +0.28) / C (+0.13, -0.05); the ring's geometric
+  // extremes at B and C sit inside |f| <= 0.48 / 0.36, while
+  // at A the ring's south-eastern extreme over the bay (no
+  // buildings stand there) reaches fy -0.96 and the southern
+  // arc's real buildings reach fy -0.93 — inside the frame,
+  // along its bottom edge (EXP-063.md registers both).
+  { id: "exp063-rim", experiment: "EXP-063", title: "円盤の縁 / 縁の帯に入った棟だけが、縁として灯る", place: "tokyo", time: "night", mode: "standard", cameraOverride: { lng: 139.7671, lat: 35.6812, distance: 7600, heading: 315, pitch: -45 }, performance: { loop: true, clouds: "off", rimBand: { innerM: 700, outerM: 900, flashSec: 0.45, gateRoute: { start: { lng: 139.7725, lat: 35.6762, distance: 1500, heading: 322, pitch: -50 }, shots: [{ camera: { lng: 139.74518, lat: 35.68986, distance: 1500, heading: 315, pitch: -50 }, durationSec: 8, ease: "inout" }, { camera: { lng: 139.76489, lat: 35.68945, distance: 1500, heading: 315, pitch: -50 }, durationSec: 8, ease: "inout" }, { camera: { lng: 139.7725, lat: 35.6762, distance: 1500, heading: 322, pitch: -50 }, durationSec: 8, ease: "inout" }] } }, shots: [{ camera: { lng: 139.7671, lat: 35.6812, distance: 7600, heading: 315, pitch: -45 }, durationSec: 8, ease: "inout" }, { camera: { lng: 139.7671, lat: 35.6812, distance: 7600, heading: 315, pitch: -45 }, durationSec: 8, ease: "inout" }, { camera: { lng: 139.7671, lat: 35.6812, distance: 7600, heading: 315, pitch: -45 }, durationSec: 8, ease: "inout" }] }, seed: 42, codeVersion: CODE_VERSION },
 ];
 
 export function effectiveCamera(recipe: Recipe): PlaceDef["camera"] {

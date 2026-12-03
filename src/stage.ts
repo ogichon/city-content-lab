@@ -216,6 +216,28 @@ export function withinRadius(centerLng: number, centerLat: number, x: unknown, y
   return dx * dx + dy * dy <= radiusM * radiusM;
 }
 
+// EXP-063: the annulus — withinRadius's band sibling. One rule:
+// a feature is in the band while the HORIZONTAL distance between
+// its real centroid and the centre lies in [innerM, outerM] —
+// the rim of the travelling disc, not its interior. The distance
+// is withinRadius's own (the same equirectangular constants, the
+// same horizontal-not-3D reasoning, the same honesty: a feature
+// with no centroid is never in the band). The band is CLOSED at
+// both edges (a centroid at exactly innerM or outerM is in),
+// where EXP-052's gate factor is a soft easing across the same
+// 700-900 m span; the building form takes the hard band because
+// its states are binary (lit / dark mass) — the rim reads as the
+// wave of entry flashes across the band, the EXP-035 grammar.
+// Pure, shared between viewer.ts (per-feature evaluation) and
+// the tests.
+export function withinBand(centerLng: number, centerLat: number, x: unknown, y: unknown, innerM: number, outerM: number): boolean {
+  if (typeof x !== "number" || !Number.isFinite(x) || typeof y !== "number" || !Number.isFinite(y)) return false;
+  const dx = (x - centerLng) * 111320 * Math.cos(centerLat * Math.PI / 180);
+  const dy = (y - centerLat) * 110540;
+  const d2 = dx * dx + dy * dy;
+  return d2 >= innerM * innerM && d2 <= outerM * outerM;
+}
+
 // EXP-052: the per-cell radius gate factor. One rule — a cell's
 // prism stands at full height while its centre is within
 // radiusM - bandM of the camera's ground point, lies flat at
@@ -1259,11 +1281,36 @@ export function stageFrame(recipe: Recipe, elapsedSec: number) {
         lensPhase = lp.index;
         lensPhaseElapsed = lp.phaseElapsed;
       }
+      // EXP-063: the rim band. There is no clock of its own and
+      // no new centre derivation — rimCenter is the GATE ROUTE's
+      // camera's ground point (gateCameraAt over the recipe's
+      // rimBand.gateRoute + cameraGroundPoint, EXP-052 session
+      // 2's decoupling verbatim: the route is EXP-052's own, so
+      // rimCenter equals exp052's rrCenter at every t — pinned),
+      // and rimElapsed is the loop elapsed (the viewer's
+      // per-feature entry/flash clock, the EXP-035 pattern).
+      // The visible camera parks on EXP-039's wide (the recipe's
+      // shots), because the rim must be watched whole: coupled
+      // to the walking point (EXP-042's framing) the ring's near
+      // side sits below/behind the camera and the ring can never
+      // be in frame entire. The band law itself (withinBand) is
+      // applied per feature in viewer.ts. Recipes without
+      // performance.rimBand get undefined for both and the
+      // viewer never touches the rim state; EXP-052's own
+      // rrCenter stays its alone (the rim recipe does not set
+      // radiusRidge).
+      let rimCenter: { lng: number; lat: number } | undefined;
+      let rimElapsed: number | undefined;
+      if (performance.rimBand) {
+        const ground = cameraGroundPoint(gateCameraAt(base, performance.rimBand.gateRoute, elapsed));
+        rimCenter = { lng: ground.lng, lat: ground.lat };
+        rimElapsed = elapsed;
+      }
       // EXP-017: stage choreography is authoritative for lift too. The old
       // extra orbit (+1.2 deg/s) and distance breathing compounded with the
       // shot interpolation and pushed the camera into the lifted slab field,
       // so they are no longer applied during performances.
-      return { camera, shotIndex: i, progress: performance.progressCurve === "tide" ? 0.5 - 0.5 * Math.cos(2 * Math.PI * (elapsed / total)) : elapsed / total, waterLevel: performance.water ? waterLevelAt(performance.water, elapsed / total) : 0, sunDate, bandHeight, frontRadius, frontPlace, frontCenters, frontIntersections, auditStep, auditGoneThrough, auditLabel, lookIndex, lookBlend, lookLabel, lookLine, dropElapsed, dropCycle, corridorPhase, corridorProgress, recordElapsed, recordCycle, floorsElapsed, floorsCycle, floorsAxis, radiusCenter, radiusElapsed, usageIndex, usageElapsed, usageCategory, ruCenter, ruElapsed, ruIndex, ruPhaseElapsed, ruCategory, skylineIndex, skylineElapsed, skylineThreshold, volumeCycle, volumeWeight, volumeLabel, volumeClassCycle, volumeClassElapsed, volumeClassLabel, ridgeExtrude, ridgePhase, storeysExtrude, storeysPhase, storeysMapStep, storeysMapStepElapsed, storeysMapMinClass, storeysMapFlashClass, storeysMapPhase, usageRidgeIndex, usageRidgeBeatElapsed, usageRidgeExtrude, usageRidgePhase, rrCenter, calendarIndex, calendarElapsed, tochoIndex, tochoElapsed, calendarRidgeIndex, calendarRidgeElapsed, lensCenters, lensPhase, lensPhaseElapsed, playing: !finished };
+      return { camera, shotIndex: i, progress: performance.progressCurve === "tide" ? 0.5 - 0.5 * Math.cos(2 * Math.PI * (elapsed / total)) : elapsed / total, waterLevel: performance.water ? waterLevelAt(performance.water, elapsed / total) : 0, sunDate, bandHeight, frontRadius, frontPlace, frontCenters, frontIntersections, auditStep, auditGoneThrough, auditLabel, lookIndex, lookBlend, lookLabel, lookLine, dropElapsed, dropCycle, corridorPhase, corridorProgress, recordElapsed, recordCycle, floorsElapsed, floorsCycle, floorsAxis, radiusCenter, radiusElapsed, usageIndex, usageElapsed, usageCategory, ruCenter, ruElapsed, ruIndex, ruPhaseElapsed, ruCategory, skylineIndex, skylineElapsed, skylineThreshold, volumeCycle, volumeWeight, volumeLabel, volumeClassCycle, volumeClassElapsed, volumeClassLabel, ridgeExtrude, ridgePhase, storeysExtrude, storeysPhase, storeysMapStep, storeysMapStepElapsed, storeysMapMinClass, storeysMapFlashClass, storeysMapPhase, usageRidgeIndex, usageRidgeBeatElapsed, usageRidgeExtrude, usageRidgePhase, rrCenter, calendarIndex, calendarElapsed, tochoIndex, tochoElapsed, calendarRidgeIndex, calendarRidgeElapsed, lensCenters, lensPhase, lensPhaseElapsed, rimCenter, rimElapsed, playing: !finished };
     }
     remaining -= shot.durationSec;
     from = to;
