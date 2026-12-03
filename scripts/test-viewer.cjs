@@ -68,7 +68,7 @@ const stageCode = stripTypeScriptTypes(read('src/stage.ts')).replace(/^import .*
 const recipeCode = stripTypeScriptTypes(recipes).replaceAll('export ', '');
 const timeline = vm.runInNewContext(recipeCode + '\n' + stageCode + '\n({stageFrame, RECIPES, PLACES, frontDistanceAt, frontIntersectionPoints, aerialPerspectiveUpdate, shadowTestCondition, shadowModelProps, SHADOW_TEST_SUN_ISO, tintSpikeCondition, tintStepCondition});');
 const performances = timeline.RECIPES.filter(r => r.performance);
-assert.equal(performances.length, 53);
+assert.equal(performances.length, 54);
 for (const recipe of performances.filter(r => r.performance.progressCurve !== 'tide' && !r.performance.water)) {
   // The house form is 3 shots. EXP-051 session 2 is the one
   // scoped exception: its 8 shots are beat-aligned (a travel +
@@ -4860,3 +4860,185 @@ assert.ok(viewer.includes('floor: recipe.performance.skytreeBand.floor'), 'viewe
 const desc070 = read('src/skytreePointsMesh.ts');
 for (const marker of ['uniform float uFloor;', 'max(inBand, uFloor)', '?? POINT_SIZE_M', 'const POINT_SIZE_M = 3.6;', 'floor ?? 0', 'peak ?? PEAK']) assert.ok(desc070.includes(marker), `desc: ${marker}`);
 console.log('PASS: EXP-070 skytree band tracking (EXP-066 clock/dataset/desc reused verbatim; tracking law pinned — 230 m horizontal, target = band centre, pitch +12 deg / foot clamp 10 m, dwell stillness, context only at the dark seam; registration under projCal: centre exact, core within 0.8, slice fy -1.008..+0.962, ground ~18%; cross-section widths reproduce the prep px table within 6% at six heights; residue 0.03 under the bloom threshold, far side under the discard; peak 0.9 / sprite 3.0 m; EXP-066 payload untouched)');
+
+// EXP-074 contract: 『呼吸する街・勾配』 (queue 8 draw 1's
+// registered re-draw after EXP-071's gate rejected the sign
+// form; EXP-074.md) — the gradient form of the MLIT/Agoop
+// human-flow census. The clock is stage.ts's breathAt (one
+// cycle between the census's two real states), the data module
+// is the gate's census baked verbatim by
+// scripts/build_breath_cells.py (21 meshes, both states, the
+// emblem facts asserted there against EXP-071.md), the desc is
+// EXP-039's subclassed (src/breathMesh.ts) with two real
+// heights per pillar, and — unlike the whole ridge family —
+// the tilesets ARE drawn: the pillars stand in the real fabric.
+const tl074 = vm.runInNewContext(recipeCode + '\n' + stageCode + '\n({stageFrame, breathAt, RECIPES, PLACES});');
+const data074 = vm.runInNewContext(stripTypeScriptTypes(read('src/breathCells.ts')).replaceAll('export ', '') + '\n({BREATH_CELLS, BREATH_META});');
+const exp074 = tl074.RECIPES.find(r => r.id === 'exp074-breath-gradient');
+assert.ok(exp074, 'exp074 recipe exists');
+assert.equal(exp074.experiment, 'EXP-074', 'piece belongs to EXP-074');
+assert.equal(exp074.place, 'tokyo');
+assert.equal(exp074.time, 'shadowpm', 'the fabric keeps the full-colour afternoon grade (the breath clock is a population clock, not a sun clock)');
+assert.ok(exp074.title.includes('呼吸する街・勾配'), 'title names the piece');
+assert.ok(exp074.title.includes('色は昼夜比の級'), 'title states the ratio encoding');
+const cfg074 = exp074.performance.breathMesh;
+assert.deepEqual(JSON.parse(JSON.stringify(cfg074)), { cycleSec: 24, dayHoldSec: 6, sinkSec: 6, nightHoldSec: 6, riseSec: 6, heightScale: 0.002, thresholds: [2, 3, 4], shades: [0.779, 0.347, 0.19, 0.115] }, 'breath config = EXP-074.md design (24 s cycle in four 6 s segments, 0.002 m per person, ratio thresholds [2,3,4], the displayed-luminance ladder solved through B1 chain C)');
+assert.equal(cfg074.dayHoldSec + cfg074.sinkSec + cfg074.nightHoldSec + cfg074.riseSec, cfg074.cycleSec, 'the four segments sum to the cycle');
+assert.equal(exp074.performance.shots.reduce((s, x) => s + x.durationSec, 0), cfg074.cycleSec, 'the shots tile the same 24 s as the breath cycle');
+assert.deepEqual(JSON.parse(JSON.stringify(exp074.cameraOverride)), { lng: 139.7671, lat: 35.6812, distance: 10000, heading: 0, pitch: -40 }, 'cameraOverride = the mesh anchor (Tokyo Station) at the wide keyframe');
+assert.deepEqual(JSON.parse(JSON.stringify(exp074.performance.shots.map(s => s.camera))), [
+  { lng: 139.76875, lat: 35.68333, distance: 10000, heading: 0, pitch: -40 },
+  { lng: 139.775, lat: 35.6792, distance: 5600, heading: 0, pitch: -40 },
+  { lng: 139.76875, lat: 35.68333, distance: 10000, heading: 0, pitch: -40 },
+], 'shots = wide / emblem close / wide (the sink is watched wide then close, the rise wide)');
+for (const r of tl074.RECIPES) {
+  if (r.id !== 'exp074-breath-gradient') assert.equal(r.performance?.breathMesh, undefined, `${r.id} must not set breathMesh`);
+}
+// The breath clock: exact segment values (boundaries belong to
+// the NEW segment, the usageRidgeAt discipline), the wrap is
+// exact, and the factor is monotone within each travel.
+const breathAt074 = (t) => JSON.parse(JSON.stringify(tl074.breathAt(t, cfg074)));
+assert.deepEqual(breathAt074(0), { breath: 0, phase: 'day', phaseElapsed: 0 });
+assert.deepEqual(breathAt074(3), { breath: 0, phase: 'day', phaseElapsed: 3 });
+assert.deepEqual(breathAt074(6), { breath: 0, phase: 'sink', phaseElapsed: 0 });
+assert.deepEqual(breathAt074(9), { breath: 0.5, phase: 'sink', phaseElapsed: 3 });
+assert.deepEqual(breathAt074(12), { breath: 1, phase: 'night', phaseElapsed: 0 });
+assert.deepEqual(breathAt074(15), { breath: 1, phase: 'night', phaseElapsed: 3 });
+assert.deepEqual(breathAt074(18), { breath: 1, phase: 'rise', phaseElapsed: 0 });
+assert.deepEqual(breathAt074(21), { breath: 0.5, phase: 'rise', phaseElapsed: 3 });
+assert.deepEqual(breathAt074(24), { breath: 0, phase: 'day', phaseElapsed: 0 }, 'the wrap is exact: breath 0 on both sides of the seam');
+{
+  let prev = -Infinity;
+  for (let t = 6; t <= 12; t += 0.25) { const b = tl074.breathAt(t, cfg074).breath; assert.ok(b >= prev - 1e-12, 'sink: the factor never retreats'); prev = b; }
+  prev = Infinity;
+  for (let t = 18; t <= 24; t += 0.25) { const b = tl074.breathAt(t, cfg074).breath; assert.ok(b <= prev + 1e-12, 'rise: the factor never retreats'); prev = b; }
+}
+// stageFrame publication, and the control recipe stays clean.
+assert.equal(tl074.stageFrame(exp074, 0).breathFactor, 0);
+assert.equal(tl074.stageFrame(exp074, 0).breathPhase, 'day');
+assert.equal(tl074.stageFrame(exp074, 9).breathFactor, 0.5);
+assert.equal(tl074.stageFrame(exp074, 9).breathPhase, 'sink');
+assert.equal(tl074.stageFrame(exp074, 15).breathFactor, 1);
+assert.equal(tl074.stageFrame(exp074, 15).breathPhase, 'night');
+assert.equal(tl074.stageFrame(tl074.RECIPES.find(r => r.id === 'exp039-volume-ridge'), 5).breathFactor, undefined, 'control recipe exposes no breath state');
+// The dataset, verbatim from the gate's census: 21 meshes, both
+// states everywhere, the emblem facts of EXP-071.md.
+const cells074 = data074.BREATH_CELLS;
+const meta074 = data074.BREATH_META;
+assert.equal(cells074.length, 21, 'field A is 21 meshes');
+assert.equal(meta074.meshCount, 21);
+assert.equal(meta074.fieldDayTotal, 1891578, 'field day total (the census sum)');
+assert.equal(meta074.fieldNightTotal, 595663, 'field night total — the whole field keeps 31.5% of itself');
+assert.deepEqual(JSON.parse(JSON.stringify(meta074.emblems)), {
+  tokyoStation: { mesh: '53394611', day: 218623, night: 55313, ratio: 3.95 },
+  otemachi: { mesh: '53394621', day: 199555, night: 45839, ratio: 4.35 },
+  tsukishima: { mesh: '53393692', day: 24705, night: 20465, ratio: 1.21 },
+}, 'the emblems are the gate record numbers (Tokyo Station 218,623 -> 55,313 = 1/3.95 — the tasking note 1/2.96 does not survive the census; Otemachi 1/4.35; Tsukishima 1/1.21)');
+assert.deepEqual(JSON.parse(JSON.stringify(meta074.thresholds)), JSON.parse(JSON.stringify(cfg074.thresholds)), 'meta thresholds = recipe thresholds');
+assert.deepEqual(JSON.parse(JSON.stringify(meta074.shades)), JSON.parse(JSON.stringify(cfg074.shades)), 'meta shades = recipe shades (the build script solved them; the recipe is the desc source)');
+assert.deepEqual(JSON.parse(JSON.stringify(meta074.ladderTargets)), [0.6, 0.408, 0.278, 0.189], 'ladder targets are displayed relative luminances, geometric x0.68');
+for (let k = 0; k < 3; k++) assert.ok(Math.abs(meta074.ladderTargets[k + 1] / meta074.ladderTargets[k] - 0.68) < 0.01, 'ladder steps are geometric');
+for (let k = 0; k < 3; k++) assert.ok(cfg074.shades[k] > cfg074.shades[k + 1], 'shades strictly decrease: class 0 (flattest) is the brightest — the survivor pole');
+{
+  const counts = [0, 0, 0, 0];
+  for (const cell of cells074) {
+    assert.equal(cell.ring.length, 4, `${cell.mesh}: the drawn outline is the mesh square`);
+    assert.ok(Math.abs(cell.dh - cell.day * cfg074.heightScale) <= 0.05 + 1e-9, `${cell.mesh}: day height = day population x heightScale`);
+    assert.ok(Math.abs(cell.nh - cell.night * cfg074.heightScale) <= 0.05 + 1e-9, `${cell.mesh}: night height = night population x heightScale`);
+    assert.ok(Math.abs(cell.r - cell.day / cell.night) <= 0.001, `${cell.mesh}: ratio = day / night`);
+    assert.ok(cell.day > cell.night, `${cell.mesh}: every mesh in the field is day-dominant (the gate's fact — the piece never implies a residential return)`);
+    let cls = 0;
+    for (const t of cfg074.thresholds) if (cell.r >= t) cls++;
+    counts[cls]++;
+  }
+  assert.deepEqual(counts, [4, 3, 9, 5], 'class counts under [2,3,4] (53394602 at ratio 1.999 falls in class 0 — it does not meet 2.0)');
+  assert.deepEqual(JSON.parse(JSON.stringify(meta074.classCounts)), counts, 'meta class counts = recomputed counts');
+  const byMesh = Object.fromEntries(cells074.map(c => [c.mesh, c]));
+  assert.equal(byMesh['53394611'].dh, 437.2, 'Tokyo Station pillar: 437.2 m by day');
+  assert.equal(byMesh['53394611'].nh, 110.6, 'Tokyo Station pillar: 110.6 m at night');
+  assert.equal(byMesh['53394621'].dh, 399.1, 'Otemachi pillar: 399.1 m by day');
+  assert.equal(byMesh['53394621'].nh, 91.7, 'Otemachi pillar: 91.7 m at night');
+  assert.equal(byMesh['53393692'].dh, 49.4, 'Tsukishima pillar: 49.4 m by day');
+  assert.equal(byMesh['53393692'].nh, 40.9, 'Tsukishima pillar: 40.9 m at night — it barely moves');
+  assert.equal(meta074.maxDayHeightM, 437.2, 'the field peak is the Tokyo Station mesh');
+}
+// Framing registration under the calibrated projector (the
+// lab's projCal, K = 1.25, in anchor-relative east/north
+// metres; cell centres/rings arrive as x = -east, z = +north).
+const projCal074 = (cam, east, north, h) => {
+  const kx = 111320 * Math.cos(35.6812 * Math.PI / 180);
+  const tx = (cam.lng - 139.7671) * kx, ty = (cam.lat - 35.6812) * 110540;
+  const th = cam.heading * Math.PI / 180, ph = cam.pitch * Math.PI / 180;
+  const f = { x: Math.sin(th) * Math.cos(ph), y: Math.cos(th) * Math.cos(ph), z: Math.sin(ph) };
+  const E = { x: tx - cam.distance * f.x, y: ty - cam.distance * f.y, z: -cam.distance * f.z };
+  let r = { x: f.y, y: -f.x, z: 0 };
+  const rl = Math.hypot(r.x, r.y); r = { x: r.x / rl, y: r.y / rl, z: 0 };
+  const u2 = { x: r.y * f.z - r.z * f.y, y: r.z * f.x - r.x * f.z, z: r.x * f.y - r.y * f.x };
+  const v = { x: east - E.x, y: north - E.y, z: h - E.z };
+  const depth = v.x * f.x + v.y * f.y + v.z * f.z;
+  if (depth <= 0) return { fx: 99, fy: 99 };
+  const tanV = Math.tan(22.5 * Math.PI / 180) / 1.25;
+  return { fx: (v.x * r.x + v.y * r.y + v.z * r.z) / (depth * 1.6 * tanV), fy: (v.x * u2.x + v.y * u2.y + v.z * u2.z) / (depth * tanV) };
+};
+{
+  const wide = exp074.performance.shots[0].camera;
+  let worst = 0;
+  for (const cell of cells074) {
+    for (const [x, z] of cell.ring) {
+      for (const h of [0, cell.dh]) {
+        const p = projCal074(wide, -x, z, h);
+        worst = Math.max(worst, Math.abs(p.fx), Math.abs(p.fy));
+      }
+    }
+  }
+  assert.ok(worst <= 0.8, `wide shot: the whole field (feet + day tops) holds the calibrated margin (worst ${worst.toFixed(3)} <= 0.8)`);
+  const close = exp074.performance.shots[1].camera;
+  const byMesh = Object.fromEntries(cells074.map(c => [c.mesh, c]));
+  let worstPair = 0;
+  for (const mid of ['53394611', '53394621']) {
+    for (const [x, z] of byMesh[mid].ring) {
+      for (const h of [0, byMesh[mid].dh]) {
+        const p = projCal074(close, -x, z, h);
+        worstPair = Math.max(worstPair, Math.abs(p.fx), Math.abs(p.fy));
+      }
+    }
+  }
+  assert.ok(worstPair <= 0.8, `close shot: the emblem pair's full extents hold the margin (worst ${worstPair.toFixed(3)} <= 0.8)`);
+  // Registered top positions (offline-computed from the census
+  // centres; the baked centres are rounded to 0.1 m, so the
+  // tolerance is 0.01 of frame).
+  const topAt = (cam, cell, h) => projCal074(cam, -cell.c[0], cell.c[1], h).fy;
+  const near = (a, b) => Math.abs(a - b) <= 0.01;
+  assert.ok(near(topAt(wide, byMesh['53394611'], 437.2), 0.012), 'wide: Tokyo Station day top at fy +0.012');
+  assert.ok(near(topAt(wide, byMesh['53394611'], 110.6), -0.067), 'wide: Tokyo Station night top at fy -0.067');
+  assert.ok(near(topAt(wide, byMesh['53393692'], 49.4), -0.530), 'wide: Tsukishima day top at fy -0.530');
+  assert.ok(near(topAt(close, byMesh['53394611'], 437.2), 0.189), 'close: Tokyo Station day top at fy +0.189');
+  assert.ok(near(topAt(close, byMesh['53394611'], 110.6), 0.045), 'close: Tokyo Station night top at fy +0.045');
+  assert.ok(near(topAt(close, byMesh['53394621'], 399.1), 0.447), 'close: Otemachi day top at fy +0.447');
+  assert.ok(near(topAt(close, byMesh['53394621'], 91.7), 0.319), 'close: Otemachi night top at fy +0.319');
+  assert.ok(near(topAt(close, byMesh['53393692'], 49.4), -0.835), 'close: Tsukishima day top at fy -0.835');
+  // The gradient as screen travel: the emblem tops fall far,
+  // Tsukishima's top does not move — the pre-registered CHECK
+  // contrast (EXP-074.md).
+  const travel = (cam, cell) => topAt(cam, cell, cell.nh) - topAt(cam, cell, cell.dh);
+  const dTokyoClose = travel(close, byMesh['53394611']);
+  const dOtemachiClose = travel(close, byMesh['53394621']);
+  const dTsukishimaClose = travel(close, byMesh['53393692']);
+  assert.ok(dTokyoClose < -0.13 && dTokyoClose > -0.16, `close: Tokyo Station top travel ${dTokyoClose.toFixed(3)} (~-0.144 of frame)`);
+  assert.ok(dOtemachiClose < -0.11 && dOtemachiClose > -0.14, `close: Otemachi top travel ${dOtemachiClose.toFixed(3)} (~-0.128)`);
+  assert.ok(Math.abs(dTsukishimaClose) <= 0.01, `close: Tsukishima top travel ${dTsukishimaClose.toFixed(3)} (~-0.003 — it stands still while the centre falls)`);
+  const dTokyoWide = travel(wide, byMesh['53394611']);
+  const dTsukishimaWide = travel(wide, byMesh['53393692']);
+  assert.ok(dTokyoWide < -0.07 && dTokyoWide > -0.09, `wide: Tokyo Station top travel ${dTokyoWide.toFixed(3)} (~-0.079)`);
+  assert.ok(Math.abs(dTsukishimaWide) <= 0.01, `wide: Tsukishima top travel ${dTsukishimaWide.toFixed(3)} (~-0.003)`);
+}
+// Viewer + desc wiring (source contracts). The tileset skip
+// list must NOT name breathMesh — the fabric is drawn.
+assert.ok(!viewer.includes('breathMesh ? []'), 'breathMesh is absent from the tileset skip list (the pillars stand in the real fabric)');
+assert.ok(viewer.includes('breathMesh: { thresholds: recipe.performance.breathMesh.thresholds, shades: recipe.performance.breathMesh.shades }'), 'viewer hands the recipe thresholds/shades to the desc');
+assert.ok(viewer.includes('breathMesh.ref.setBreath(frame.breathFactor)'), 'viewer drives the desc with the published factor');
+assert.ok(viewer.includes('夜に増えるメッシュはこの範囲にない'), 'the night caption carries the honesty line (no mesh in range gains at night)');
+assert.ok(viewer.includes(' · breath '), 'the probe publishes the breath state');
+const desc074 = read('src/breathMesh.ts');
+for (const marker of ['uniform float uBreath;', 'mix(aData.x, aData.y, uBreath)', 'setBreath(v: number)', 'BREATH_CELLS', 'classOf'.length ? 'for (const t of this.breathThresholds)' : '']) assert.ok(desc074.includes(marker), `desc: ${marker}`);
+console.log('PASS: EXP-074 breath gradient (breathAt: four 6 s segments, boundaries to the new segment, exact wrap, monotone travels; dataset verbatim from the EXP-071 gate census — 21 meshes, both states, emblems 218,623->55,313 / 199,555->45,839 / 24,705->20,465, heights = population x 0.002, classes [4,3,9,5] under [2,3,4], ladder solved in displayed terms [0.600/0.408/0.278/0.189 -> 0.779/0.347/0.190/0.115], class 0 brightest; framing under projCal: wide worst within 0.8, pair extents within 0.8, registered tops, emblem travel ~-0.14 of frame vs Tsukishima ~-0.003; tilesets drawn, viewer + desc wiring)');

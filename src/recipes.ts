@@ -429,6 +429,25 @@ export interface Recipe {
     // from fallAtSec. Existing recipes never set this, so their
     // behaviour is unchanged.
     volumeRidge?: { riseAtSec: number; riseSec: number; fallAtSec: number; fallSec: number };
+    // EXP-074 opt-in (viewer.ts / stage.ts / breathMesh.ts).
+    // breathMesh is the breathing field: the tilesets ARE drawn
+    // (the pillars stand in the real PLATEAU fabric — this key
+    // is deliberately absent from the viewer's tileset-skip
+    // list), and a custom MeshDesc field of 21 square prisms
+    // (one per 1km mesh of the MLIT/Agoop human-flow census,
+    // src/breathCells.ts) interpolates between the two real
+    // states — day band and late-night band staying population,
+    // 2021-12 weekdays — on one clock (stage.ts's breathAt,
+    // published as breathFactor / breathPhase): day hold, sink,
+    // night hold, rise; the four segment lengths sum to
+    // cycleSec, which equals the loop total. Each prism's two
+    // heights are its mesh's two populations x heightScale;
+    // its colour class is its day/night ratio under thresholds,
+    // shaded by the displayed-luminance ladder in shades
+    // (solved through B1's chain C — scripts/
+    // build_breath_cells.py). Existing recipes never set this,
+    // so their behaviour is unchanged.
+    breathMesh?: { cycleSec: number; dayHoldSec: number; sinkSec: number; nightHoldSec: number; riseSec: number; heightScale: number; thresholds: number[]; shades: number[] };
     // EXP-044 opt-in (viewer.ts / stage.ts / storeysRidgeMesh.ts).
     // storeysRidge is the storeys terrain: the same stage picture
     // as volumeRidge (no buildings drawn, the void, a custom
@@ -1856,6 +1875,7 @@ export const RECIPES: Recipe[] = [
   // the shipped stageFrame over the whole loop.
   { id: "exp066-skytree-band", experiment: "EXP-066", title: "視線の帯 / 光の帯は実測の高さを登り、帯の中の点だけが灯る", place: "sumida", time: "night", mode: "standard", cameraOverride: { lng: 139.810709, lat: 35.7100375, distance: 2450, heading: 335, pitch: -6 }, performance: { loop: true, clouds: "off", skytreeBand: { cycleSec: 24, climbSec: 19.6, bandHalfM: 55, featherM: 25, bottomM: 23.558, topM: 634.884, decksM: [350, 450], dwellSec: 1.2 }, shots: [{ camera: { lng: 139.810709, lat: 35.7100375, distance: 2450, heading: 335, pitch: -6 }, durationSec: 8, ease: "inout" }, { camera: { lng: 139.810709, lat: 35.7100375, distance: 2350, heading: 275, pitch: -4 }, durationSec: 8, ease: "inout" }, { camera: { lng: 139.810709, lat: 35.7100375, distance: 2550, heading: 30, pitch: -8 }, durationSec: 8, ease: "out" }] }, seed: 42, codeVersion: CODE_VERSION },
   { id: "exp070-skytree-band-track", experiment: "EXP-070", title: "視線の帯・追従 / 光の帯は実測の高さを登り、カメラは帯と共に登る", place: "sumida", time: "night", mode: "standard", cameraOverride: { lng: 139.810709, lat: 35.7100375, distance: 2450, heading: 335, pitch: -6 }, performance: { loop: true, clouds: "off", skytreeBand: { cycleSec: 24, climbSec: 19.6, bandHalfM: 55, featherM: 25, bottomM: 23.558, topM: 634.884, decksM: [350, 450], dwellSec: 1.2, peak: 0.9, sizeM: 3.0, floor: 0.03, trackCamera: { horizM: 230, pitchDeg: 12, minCamAltM: 10, heading: 335, blendSec: 1.2, context: { distance: 2450, heading: 335, pitch: -6 } } }, shots: [{ camera: { lng: 139.810709, lat: 35.7100375, distance: 2450, heading: 335, pitch: -6 }, durationSec: 8, ease: "inout" }, { camera: { lng: 139.810709, lat: 35.7100375, distance: 2450, heading: 335, pitch: -6 }, durationSec: 8, ease: "inout" }, { camera: { lng: 139.810709, lat: 35.7100375, distance: 2450, heading: 335, pitch: -6 }, durationSec: 8, ease: "inout" }] }, seed: 42, codeVersion: CODE_VERSION },
+  { id: "exp074-breath-gradient", experiment: "EXP-074", title: "呼吸する街・勾配 / 高さは滞在人口だけが決める — 色は昼夜比の級", place: "tokyo", time: "shadowpm", mode: "standard", cameraOverride: { lng: 139.7671, lat: 35.6812, distance: 10000, heading: 0, pitch: -40 }, performance: { loop: true, clouds: "off", breathMesh: { cycleSec: 24, dayHoldSec: 6, sinkSec: 6, nightHoldSec: 6, riseSec: 6, heightScale: 0.002, thresholds: [2, 3, 4], shades: [0.779, 0.347, 0.19, 0.115] }, shots: [{ camera: { lng: 139.76875, lat: 35.68333, distance: 10000, heading: 0, pitch: -40 }, durationSec: 8, ease: "inout" }, { camera: { lng: 139.775, lat: 35.6792, distance: 5600, heading: 0, pitch: -40 }, durationSec: 8, ease: "out" }, { camera: { lng: 139.76875, lat: 35.68333, distance: 10000, heading: 0, pitch: -40 }, durationSec: 8, ease: "out" }] }, seed: 42, codeVersion: CODE_VERSION },
 ];
 
 export function effectiveCamera(recipe: Recipe): PlaceDef["camera"] {

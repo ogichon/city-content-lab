@@ -4070,6 +4070,81 @@
       },
       "seed": 42,
       "codeVersion": "0.1.0"
+    },
+    {
+      "id": "exp074-breath-gradient",
+      "experiment": "EXP-074",
+      "title": "呼吸する街・勾配 / 高さは滞在人口だけが決める — 色は昼夜比の級",
+      "place": "tokyo",
+      "time": "shadowpm",
+      "mode": "standard",
+      "cameraOverride": {
+        "lng": 139.7671,
+        "lat": 35.6812,
+        "distance": 10000,
+        "heading": 0,
+        "pitch": -40
+      },
+      "performance": {
+        "loop": true,
+        "clouds": "off",
+        "breathMesh": {
+          "cycleSec": 24,
+          "dayHoldSec": 6,
+          "sinkSec": 6,
+          "nightHoldSec": 6,
+          "riseSec": 6,
+          "heightScale": 0.002,
+          "thresholds": [
+            2,
+            3,
+            4
+          ],
+          "shades": [
+            0.779,
+            0.347,
+            0.19,
+            0.115
+          ]
+        },
+        "shots": [
+          {
+            "camera": {
+              "lng": 139.76875,
+              "lat": 35.68333,
+              "distance": 10000,
+              "heading": 0,
+              "pitch": -40
+            },
+            "durationSec": 8,
+            "ease": "inout"
+          },
+          {
+            "camera": {
+              "lng": 139.775,
+              "lat": 35.6792,
+              "distance": 5600,
+              "heading": 0,
+              "pitch": -40
+            },
+            "durationSec": 8,
+            "ease": "out"
+          },
+          {
+            "camera": {
+              "lng": 139.76875,
+              "lat": 35.68333,
+              "distance": 10000,
+              "heading": 0,
+              "pitch": -40
+            },
+            "durationSec": 8,
+            "ease": "out"
+          }
+        ]
+      },
+      "seed": 42,
+      "codeVersion": "0.1.0"
     }
   ]
 }
