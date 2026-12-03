@@ -1444,3 +1444,25 @@ export function shadowModelProps(condition: ShadowTestCondition | undefined): { 
   // is born able to write shadow depth.
   return { castShadow: true, transparent: true, opacity: 0, depthWrite: true };
 }
+
+// EXP-067 spike (?tintspike=amber): EXP-060's binding re-draw
+// prescription. The tint branch's colour never reached the screen
+// in EXP-060 CHECK 2 (the passed region read as pure black
+// silhouettes), and the one segment neither the arithmetic model
+// nor code tracing could cover is the SDK's per-feature colour
+// WRITE path itself — whether a Color stored via setRGBLinear on
+// the object the style callback returns actually propagates into
+// the batch texture. The spike forces the most extreme,
+// unambiguous write the branch can make — the blend factor forced
+// to exactly 1 (beta = 1.0, no decay), i.e. the recipe's pure
+// amber — and probes the evaluator's returned object, so a Chrome
+// run can separate "the callback returns amber but the renderer
+// ignores it" from "the callback's writes never happen / are
+// discarded". Parsing law only; the branch and the probe live in
+// viewer.ts. Any other query state (or any recipe whose ember is
+// not the tint form) leaves every returned style byte-identical
+// to production.
+export type TintSpikeCondition = "amber";
+export function tintSpikeCondition(raw: string | null | undefined): TintSpikeCondition | undefined {
+  return raw === "amber" ? "amber" : undefined;
+}
