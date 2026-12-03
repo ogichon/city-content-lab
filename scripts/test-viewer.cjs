@@ -66,7 +66,7 @@ console.log('PASS: stage path strict lookup — unknown requested id does not re
 // Execute the real timeline implementation: camera semantics, easing, loop/hold.
 const stageCode = stripTypeScriptTypes(read('src/stage.ts')).replace(/^import .*;$/m, '').replaceAll('export ', '');
 const recipeCode = stripTypeScriptTypes(recipes).replaceAll('export ', '');
-const timeline = vm.runInNewContext(recipeCode + '\n' + stageCode + '\n({stageFrame, RECIPES, PLACES, frontDistanceAt, frontIntersectionPoints});');
+const timeline = vm.runInNewContext(recipeCode + '\n' + stageCode + '\n({stageFrame, RECIPES, PLACES, frontDistanceAt, frontIntersectionPoints, aerialPerspectiveUpdate});');
 const performances = timeline.RECIPES.filter(r => r.performance);
 assert.equal(performances.length, 50);
 for (const recipe of performances.filter(r => r.performance.progressCurve !== 'tide' && !r.performance.water)) {
@@ -176,11 +176,24 @@ assert.ok(timeline.stageFrame(sample,5).camera.distance > middle.camera.distance
 assert.ok(viewer.includes('stage && stageReady && !stageStarted'));
 assert.ok(viewer.includes('view.setCamera(frame.camera)'));
 console.log('PASS: stage definitions, interpolation, heading wrap, easing, loop and final hold');
-assert.ok(viewer.includes('transmittance: false'), 'stage disables aerial-perspective transmittance');
+assert.ok(viewer.includes('aerialPerspectiveUpdate(inscatterOff)'), 'stage AP update built by the stage.ts law');
 assert.ok(viewer.includes('lit: false'), 'stage runs terrain unlit');
 assert.ok(viewer.includes('hazeDensityScale: 0'), 'stage zeroes cloud haze density');
 assert.ok(viewer.includes('stage-probe') && viewer.includes('sampleProbe'), 'stage luminance probe present');
 console.log('PASS: EXP-016 stage grade (unlit ground, no transmittance, no haze) + luminance probe');
+// B1 diagnostic (EXP-050 addendum): the ?inscatter=off opt-in. The
+// payload law is pure (stage.ts), so both states are pinned exactly:
+// flag on adds inscatter:false alongside the EXP-016 transmittance
+// cut; flag off — the default for every existing URL — reproduces the
+// EXP-016 payload with no inscatter key at all. The viewer wiring and
+// the probe read-back field are pinned as source contracts.
+assert.equal(JSON.stringify(timeline.aerialPerspectiveUpdate(false)), '{"aerialPerspective":{"transmittance":false}}');
+assert.equal(JSON.stringify(timeline.aerialPerspectiveUpdate(true)), '{"aerialPerspective":{"transmittance":false,"inscatter":false}}');
+assert.ok(!('inscatter' in timeline.aerialPerspectiveUpdate(false).aerialPerspective), 'default payload carries no inscatter key');
+assert.ok(viewer.includes('params.get("inscatter") === "off"'), 'viewer reads the inscatter query flag');
+assert.ok(viewer.includes('_instance?.inscatter'), 'viewer reads the effective inscatter back from the live pass');
+assert.ok(viewer.includes('apInscatter'), 'probe publishes the apInscatter read-back');
+console.log('PASS: B1 inscatter diagnostic flag (payload law, query parsing, probe read-back)');
 // EXP-030: the frozen-instant contract, pinned after CHECK 1's
 // brightness anomaly turned out to be look-blend sampling rather
 // than any per-shot state (see EXP-030.md session 2). The contract:
