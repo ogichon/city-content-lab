@@ -76,13 +76,17 @@ for (const recipe of performances.filter(r => r.performance.progressCurve !== 't
   // the generic timeline semantics here cover it in generalised
   // form (the non-loop end state is the LAST shot, whichever
   // index that is).
-  if (recipe.id !== 'exp051-usage-ridge') assert.equal(recipe.performance.shots.length, 3);
+  // EXP-070 session 2 is the second scoped exception: its 2
+  // shots only tile the slowed 34 s band cycle (the published
+  // camera comes from the tracking law, never from the shots),
+  // pinned in its contract block below.
+  if (recipe.id !== 'exp051-usage-ridge' && recipe.id !== 'exp070-skytree-band-track') assert.equal(recipe.performance.shots.length, 3);
   const total = recipe.performance.shots.reduce((n, shot) => {
     assert.ok(Number.isFinite(shot.durationSec) && shot.durationSec > 0);
     for (const value of Object.values(shot.camera)) assert.ok(Number.isFinite(value));
     return n + shot.durationSec;
   }, 0);
-  assert.ok(total >= 18 && total <= 30);
+  assert.ok(recipe.id === 'exp070-skytree-band-track' ? total === 34 : (total >= 18 && total <= 30));
   assert.equal(timeline.stageFrame(recipe, total + 1).progress, 1 / total);
   const once = {...recipe, performance: {...recipe.performance, loop: false}};
   const end = timeline.stageFrame(once, total + 10);
@@ -4698,15 +4702,24 @@ assert.equal(exp070.time, 'night');
 assert.ok(exp070.title.includes('視線の帯'), 'title names the piece');
 assert.ok(exp070.title.includes('カメラは帯と共に登る'), 'title states the tracking camera');
 const cfg070 = exp070.performance.skytreeBand;
-assert.deepEqual(JSON.parse(JSON.stringify(cfg070)), { cycleSec: 24, climbSec: 19.6, bandHalfM: 55, featherM: 25, bottomM: 23.558, topM: 634.884, decksM: [350, 450], dwellSec: 1.2, peak: 0.9, sizeM: 3.0, floor: 0.03, trackCamera: { horizM: 230, pitchDeg: 12, minCamAltM: 10, heading: 335, blendSec: 1.2, context: { distance: 2450, heading: 335, pitch: -6 } } }, 'band config = EXP-066 clock verbatim + the prescription parameters (peak 0.9, sprite 3.0 m, residue floor 0.03, tracking law 230 m / +12 deg / clamp 10 m / heading 335, context = EXP-066 principal keyframe, 1.2 s seam blends)');
+assert.deepEqual(JSON.parse(JSON.stringify(cfg070)), { cycleSec: 34, climbSec: 29.6, bandHalfM: 55, featherM: 25, bottomM: 23.558, topM: 634.884, decksM: [350, 450], dwellSec: 1.2, peak: 0.7, sizeM: 2.6, floor: 0.12, residueSizeM: 5.0, trackCamera: { horizM: 230, pitchDeg: 12, minCamAltM: 10, heading: 335, blendSec: 1.2, context: { distance: 2450, heading: 335, pitch: -6 } } }, 'band config = EXP-066 band geometry verbatim + session-2 prescription (34 s loop: 29.6 s moving + 2 x 1.2 s dwells + 2.0 s dark; peak 0.7, band sprite 2.6 m, residue floor 0.12 wearing a 5.0 m disc, tracking law 230 m / +12 deg / clamp 10 m / heading 335, context = EXP-066 principal keyframe, 1.2 s seam blends)');
 assert.deepEqual(JSON.parse(JSON.stringify(exp070.cameraOverride)), JSON.parse(JSON.stringify(exp066.cameraOverride)), 'cameraOverride = EXP-066 principal keyframe (the context view)');
-assert.deepEqual(JSON.parse(JSON.stringify(exp070.performance.shots.map(s => s.camera))), [JSON.parse(JSON.stringify(exp066.cameraOverride)), JSON.parse(JSON.stringify(exp066.cameraOverride)), JSON.parse(JSON.stringify(exp066.cameraOverride))], 'the structural shots are all the context keyframe (the published camera comes from the tracking law)');
-// The band clock is EXP-066's, shared verbatim: the two
-// recipes publish the identical centre at every instant.
-for (const t of [0, 3.3, 10.9, 14.6, 20, 22, 23.9]) {
-  assert.equal(tl070.stageFrame(exp070, t).gazeBand, tl070.stageFrame(exp066, t).gazeBand, `exp070 band centre = exp066 at ${t}s`);
-  assert.equal(tl070.stageFrame(exp070, t).gazeBandPhase, tl070.stageFrame(exp066, t).gazeBandPhase, `exp070 band phase = exp066 at ${t}s`);
-}
+assert.deepEqual(JSON.parse(JSON.stringify(exp070.performance.shots.map(s => s.camera))), [JSON.parse(JSON.stringify(exp066.cameraOverride)), JSON.parse(JSON.stringify(exp066.cameraOverride))], 'the structural shots are all the context keyframe (the published camera comes from the tracking law)');
+assert.equal(exp070.performance.shots.reduce((s, x) => s + x.durationSec, 0), cfg070.cycleSec, 'the shots tile the same 34 s as the band cycle (2 x 17 s)');
+assert.ok(Math.abs(cfg070.cycleSec - cfg070.climbSec - 2 * cfg070.dwellSec - 2.0) < 1e-9, 'the slowed loop leaves exactly 2.0 s of held dark (dwells kept at 1.2 s)');
+// The band LAW is EXP-066's, shared (one gazeBandAt, the
+// same band geometry, decks and dwell); session 2 re-times
+// EXP-070's cycle through its own cfg parameters only —
+// EXP-066's cfg and centres are untouched (its pins above
+// stand verbatim), and both cfgs put the dwell centres
+// exactly on the real decks.
+assert.equal(tl070.gazeBandAt(10.9, exp066.performance.skytreeBand).centerM, 350, 'the shared law under EXP-066 cfg: deck 1 dwell centre is the deck itself');
+assert.equal(tl070.gazeBandAt(16.0, cfg070).centerM, 350, 'the shared law under the slowed cfg: deck 1 dwell centre is the deck itself');
+assert.equal(tl070.gazeBandAt(21.0, cfg070).centerM, 450, 'the shared law under the slowed cfg: deck 2 dwell centre is the deck itself');
+assert.equal(tl070.gazeBandAt(31.9, cfg070).phase, 'climb', 'the slowed climb runs to 32.0 s');
+assert.equal(tl070.gazeBandAt(32.1, cfg070).phase, 'dark', 'the dark opens at 32.0 s');
+assert.equal(tl070.gazeBandAt(33.9, cfg070).phase, 'dark', 'the dark holds to the wrap');
+assert.equal(tl070.gazeBandAt(34, cfg070).phase, 'climb', 'the 34 s wrap is exact');
 // The camera law, read off the published frame camera. The
 // SDK camera's height is the TARGET elevation (the band
 // centre on the axis); the camera altitude and horizontal
@@ -4715,7 +4728,7 @@ const camAlt070 = (c) => c.height - c.distance * Math.sin(c.pitch * Math.PI / 18
 const horiz070 = (c) => c.distance * Math.cos(c.pitch * Math.PI / 180);
 const ctx070 = { lng: 139.810709, lat: 35.7100375, distance: 2450, heading: 335, pitch: -6, roll: 0, height: 0 };
 assert.deepEqual(JSON.parse(JSON.stringify(tl070.stageFrame(exp070, 0).camera)), ctx070, 't=0: the loop opens on the whole-tower context view (the seam state)');
-assert.deepEqual(JSON.parse(JSON.stringify(tl070.stageFrame(exp070, 23.5).camera)), ctx070, 't=23.5: the held dark parks on the same context view (the seam is continuous)');
+assert.deepEqual(JSON.parse(JSON.stringify(tl070.stageFrame(exp070, 33.5).camera)), ctx070, 't=33.5: the held dark parks on the same context view (the seam is continuous)');
 {
   const c = tl070.stageFrame(exp070, 1.2).camera; // blend-in done; the centre is still below the foot, clamped
   assert.equal(c.height, 23.558, 'foot clamp: the target rests at the lowest point while the band approaches');
@@ -4731,17 +4744,18 @@ assert.deepEqual(JSON.parse(JSON.stringify(tl070.stageFrame(exp070, 23.5).camera
   assert.ok(Math.abs(camAlt070(c) - (c.height - 230 * Math.tan(12 * Math.PI / 180))) < 1e-6, 'camera altitude = h - 48.9');
   assert.ok(Math.abs(horiz070(c) - 230) < 1e-6, 'horizontal distance stays 230 m');
 }
-assert.deepEqual(JSON.parse(JSON.stringify(tl070.stageFrame(exp070, 10.9).camera)), JSON.parse(JSON.stringify(tl070.stageFrame(exp070, 11.4).camera)), 'deck 1 dwell: the camera is still while the band rests (350 m)');
-assert.deepEqual(JSON.parse(JSON.stringify(tl070.stageFrame(exp070, 14.6).camera)), JSON.parse(JSON.stringify(tl070.stageFrame(exp070, 15.1).camera)), 'deck 2 dwell: the camera is still (450 m)');
-assert.equal(tl070.stageFrame(exp070, 10.9).camera.height, 350, 'deck 1 dwell: the target is the deck height itself');
+assert.deepEqual(JSON.parse(JSON.stringify(tl070.stageFrame(exp070, 16.0).camera)), JSON.parse(JSON.stringify(tl070.stageFrame(exp070, 16.5).camera)), 'deck 1 dwell: the camera is still while the band rests (350 m)');
+assert.deepEqual(JSON.parse(JSON.stringify(tl070.stageFrame(exp070, 21.0).camera)), JSON.parse(JSON.stringify(tl070.stageFrame(exp070, 21.5).camera)), 'deck 2 dwell: the camera is still (450 m)');
+assert.equal(tl070.stageFrame(exp070, 16.0).camera.height, 350, 'deck 1 dwell: the target is the deck height itself');
+assert.equal(tl070.stageFrame(exp070, 21.0).camera.height, 450, 'deck 2 dwell: the target is the deck height itself');
 {
-  const c = tl070.stageFrame(exp070, 22.6).camera; // halfway through the blend out to the context view
+  const c = tl070.stageFrame(exp070, 32.6).camera; // halfway through the blend out to the context view
   assert.ok(Math.abs(c.height - 634.884 / 2) < 1e-6, 'blend midpoint: target halfway between the top and the ground');
   assert.ok(c.distance > 235.2 && c.distance < 2450, 'blend midpoint: distance between the tracking and context values');
 }
 {
   let prev = -Infinity;
-  for (let t = 1.2; t <= 22; t += 0.25) {
+  for (let t = 1.2; t < 32; t += 0.25) {
     const c = tl070.stageFrame(exp070, t).camera;
     assert.ok(c.height >= prev - 1e-9, 'the tracked target never retreats across climb + dwell');
     assert.equal(c.heading, 335, 'the heading is fixed through the climb');
@@ -4782,7 +4796,7 @@ const projCal070 = (cam, east, north, h) => {
 };
 {
   let worstCentre = 0, worstCore = 0, sliceLow = 0, sliceHigh = 0, worstGround = 0;
-  for (let t = 1.2; t < 22; t += 0.25) {
+  for (let t = 1.2; t < 32; t += 0.25) {
     const cam = tl070.stageFrame(exp070, t).camera;
     const c = projCal070(cam, 0, 0, cam.height);
     worstCentre = Math.max(worstCentre, Math.abs(c.fx), Math.abs(c.fy));
@@ -4806,7 +4820,7 @@ const projCal070 = (cam, east, north, h) => {
   assert.ok(worstCore <= 0.8, `the band core (+/-55 m) holds the calibrated margin (worst |fy| ${worstCore.toFixed(3)} <= 0.8)`);
   assert.ok(sliceLow >= -1.01 && sliceHigh <= 0.97, `the full slice (+/-75 m) fills the frame height (fy range ${sliceLow.toFixed(3)}..${sliceHigh.toFixed(3)} — the lower feather tip grazes the edge by design, the upper edge peaks at 0.962 in the foot-clamp zone, the core holds the margin)`);
   assert.ok(worstGround <= 0.20, `ground share stays ~18% in the full-law zone (worst ${worstGround.toFixed(3)} <= 0.20 — EXP-066 session 2 measured ~60%)`);
-  const topCtx = projCal070(tl070.stageFrame(exp070, 23.5).camera, 0, 0, 634.884);
+  const topCtx = projCal070(tl070.stageFrame(exp070, 33.5).camera, 0, 0, 634.884);
   assert.ok(topCtx.fy >= 0.75 && topCtx.fy <= 0.85, `context view: the whole tower is in frame (top fy ${topCtx.fy.toFixed(3)})`);
 }
 // Cross-section widths against the prep's pre-registered px
@@ -4828,7 +4842,7 @@ for (const [hS, [wPrep, pxPrep]] of Object.entries(prepW070)) {
   }
   assert.ok(Math.abs(2 * wMax - wPrep) < 0.15, `W(${h}) recomputed from the dataset = the prep table (${(2 * wMax).toFixed(1)} vs ${wPrep})`);
   let tBest = -1, dBest = Infinity;
-  for (let t = 1.2; t < 22; t += 0.005) {
+  for (let t = 1.2; t < 32; t += 0.005) {
     const b = tl070.gazeBandAt(t, cfg070);
     if (b.phase !== 'climb') continue;
     const d = Math.abs(b.centerM - h);
@@ -4843,23 +4857,35 @@ for (const [hS, [wPrep, pxPrep]] of Object.entries(prepW070)) {
   const px = fxMax * 1520;
   assert.ok(px / pxPrep >= 0.93 && px / pxPrep <= 1.07, `projected cross-section at ${h} m: ${px.toFixed(0)} px vs the prep's ${pxPrep} px (within 6%)`);
 }
-// The residue arithmetic (the shader's law, mirrored): the
-// floor lights the camera-side skin at 0.03 — far under the
-// bloom threshold 0.55, so the ghost never blooms — and the
-// far side's floor x 0.07 facing residue falls under the
-// fragment discard (0.003), so the ghost never doubles.
-assert.ok(cfg070.floor === 0.03 && cfg070.floor < 0.55, 'residue floor 0.03 is far below the bloom threshold');
-assert.ok(cfg070.floor * 0.07 < 0.003, 'far-side residue (floor x the 0.07 facing residue) falls under the fragment discard');
-assert.equal(cfg070.peak, 0.9, 'peak lowered 1.2 -> 0.9 (bloom suppression)');
-assert.equal(cfg070.sizeM, 3.0, 'sprite lowered 3.6 -> 3.0 m (stacking suppression at 230 m)');
+// The residue arithmetic, session 2 (the shader's law,
+// mirrored): CHECK 1 found the session-1 ghost (floor 0.03)
+// did not read as a body at 230 m, so the floor rises to
+// 0.12 and the residue wears a 5.0 m disc. The camera-side
+// core writes peak x floor = 0.084 — more than 6x under
+// the bloom threshold 0.55, and a 3-disc stack stays under
+// ~0.13 — so the ghost never blooms. The far side knowingly
+// leaves the session-1 discard invariant behind: floor x
+// the 0.07 facing residue = 0.0084 now passes the 0.003
+// discard, bounded at 7% of the near side's core (a volume
+// haze, not a second skin — re-registered in EXP-070.md;
+// keeping the discard would cap the floor at 0.043, within
+// noise of the failed 0.03).
+assert.equal(cfg070.floor, 0.12, 'session 2: residue floor raised 0.03 -> 0.12 (CHECK 1: the ghost did not read as a body)');
+assert.ok(cfg070.floor * cfg070.peak < 0.55 / 6, 'residue core (floor x peak = 0.084) sits >6x under the bloom threshold');
+assert.ok(cfg070.floor * 0.07 > 0.003 && cfg070.floor * 0.07 * cfg070.peak < 0.006, 'far-side residue passes the discard at 0.0084, bounded at 7% of the near side (volume haze, not a second skin)');
+assert.equal(cfg070.residueSizeM, 5.0, 'session 2: the residue wears a 5.0 m disc (a continuous skin at 230 m)');
+assert.equal(cfg070.peak, 0.7, 'session 2: peak lowered 0.9 -> 0.7 (halo suppression)');
+assert.equal(cfg070.sizeM, 2.6, 'session 2: band sprite lowered 3.0 -> 2.6 m (stacking suppression at 230 m)');
 // Viewer + desc wiring (source contracts).
 assert.ok(viewer.includes('gazeTargetM'), 'viewer publishes the tracked target height');
+assert.ok(viewer.includes('· gaze ') && viewer.includes('gazeTargetM as number'), 'the probe line renders the gaze segment (CHECK 1 discrepancy fix: the value was published to __stage but never composed into the probe text)');
 assert.ok(viewer.includes('残光のゴーストとして残り'), 'the dark caption names the ghost on the residue recipe (never claims a full dark)');
 assert.ok(viewer.includes('sizeM: recipe.performance.skytreeBand.sizeM'), 'viewer hands the sprite size to the desc');
 assert.ok(viewer.includes('floor: recipe.performance.skytreeBand.floor'), 'viewer hands the residue floor to the desc');
+assert.ok(viewer.includes('residueSizeM: recipe.performance.skytreeBand.residueSizeM'), 'viewer hands the residue sprite size to the desc');
 const desc070 = read('src/skytreePointsMesh.ts');
-for (const marker of ['uniform float uFloor;', 'max(inBand, uFloor)', '?? POINT_SIZE_M', 'const POINT_SIZE_M = 3.6;', 'floor ?? 0', 'peak ?? PEAK']) assert.ok(desc070.includes(marker), `desc: ${marker}`);
-console.log('PASS: EXP-070 skytree band tracking (EXP-066 clock/dataset/desc reused verbatim; tracking law pinned — 230 m horizontal, target = band centre, pitch +12 deg / foot clamp 10 m, dwell stillness, context only at the dark seam; registration under projCal: centre exact, core within 0.8, slice fy -1.008..+0.962, ground ~18%; cross-section widths reproduce the prep px table within 6% at six heights; residue 0.03 under the bloom threshold, far side under the discard; peak 0.9 / sprite 3.0 m; EXP-066 payload untouched)');
+for (const marker of ['uniform float uFloor;', 'max(inBand, uFloor)', '?? POINT_SIZE_M', 'const POINT_SIZE_M = 3.6;', 'floor ?? 0', 'peak ?? PEAK', 'uniform float uResidueSizeM;', 'mix(uResidueSizeM, uSizeM, inBand)', 'residueSizeM ?? ']) assert.ok(desc070.includes(marker), `desc: ${marker}`);
+console.log('PASS: EXP-070 skytree band tracking (EXP-066 law/dataset/desc shared, its payload untouched; session 2 — slowed 34 s loop (29.6 moving + 2 x 1.2 dwell + 2.0 dark), tracking law pinned — 230 m horizontal, target = band centre, pitch +12 deg / foot clamp 10 m, dwell stillness, context only at the dark seam; registration under projCal: centre exact, core within 0.8, slice fy -1.008..+0.962, ground ~18%; cross-section widths reproduce the prep px table within 6% at six heights; residue floor 0.12 on a 5.0 m disc (core 0.084, >6x under bloom; far side re-registered as a 7% haze), peak 0.7 / band sprite 2.6 m; probe gaze segment composed)');
 
 // EXP-074 contract: 『呼吸する街・勾配』 (queue 8 draw 1's
 // registered re-draw after EXP-071's gate rejected the sign

@@ -72,7 +72,14 @@
 // ~1.4x larger on screen) does the rest. (EXP-027's
 // failure was a whole emissive SURFACE; EXP-064 question
 // #3 — points + bloom instead — is likewise the CHECK's
-// to settle.) Additive blending, depth test ON (the
+// to settle.) EXP-070 session 2 (its CHECK 1: the residue
+// ghost did not read as a body at 230 m, the halo still
+// ran 1.7-2.0x the core) lowers the peak again through the
+// recipe (0.7) and the band sprite (2.6 m), raises the
+// residue floor to 0.12 and gives the residue its own
+// larger disc (residueSizeM 5.0 m) — all recipe-side
+// opt-ins; this desc's defaults are untouched, so
+// EXP-066's rendering is unchanged. Additive blending, depth test ON (the
 // skin must sit into the terrain/photo ground honestly),
 // depth write OFF (points never occlude each other; the
 // facing fade does the skin's work).
@@ -120,6 +127,17 @@ type SkytreePointsOptions = {
    *  residue never blooms — the threshold separates it from
    *  the band without any mask-side special case. */
   floor?: number;
+  /** Sprite diameter for OUT-OF-BAND points only (default:
+   *  the resolved sizeM, so the residue wears the band's own
+   *  disc and behaviour is unchanged). EXP-070 session 2
+   *  sets 5.0 m against the band's 2.6 m: at the 230 m
+   *  tracking distance the residue discs (~33 px) overlap
+   *  the ~19 px point spacing and the ghost reads as a
+   *  continuous skin instead of isolated dots. The vertex
+   *  shader mixes between the two sizes by the band factor,
+   *  so the feather zone interpolates and the band's edge
+   *  keeps a soft residue shoulder. */
+  residueSizeM?: number;
 };
 type Description = { skytreePoints?: SkytreePointsOptions };
 export type SkytreePointsConfig = MeshConfigWithSelectiveEffect & Description;
@@ -158,6 +176,7 @@ const vertexShader = /* glsl */ `
   uniform float uFeather;
   uniform float uFloor; // whole-tower residue floor (0 = EXP-066's total dark)
   uniform float uSizeM;
+  uniform float uResidueSizeM; // sprite size outside the band (defaults to uSizeM)
   uniform float uProjFactor;
   varying float vIntensity;
   varying vec3 vNormalV;
@@ -181,7 +200,14 @@ const vertexShader = /* glsl */ `
     // fragment discard, so the ghost never doubles into a
     // cloud). At floor 0 this is EXP-066's law unchanged.
     vIntensity = max(inBand, uFloor) * faceFade;
-    gl_PointSize = clamp(uSizeM * uProjFactor / max(1.0, -mv.z), 1.0, 64.0);
+    // The residue wears its own (larger) disc: the size mixes
+    // by the same band factor, so a point shrinks to the
+    // band's crisp disc as the band reaches it and swells
+    // back into the ghost's soft skin behind it. With
+    // uResidueSizeM == uSizeM (every recipe before EXP-070
+    // session 2) this is the old single-size law unchanged.
+    float sizeHere = mix(uResidueSizeM, uSizeM, inBand);
+    gl_PointSize = clamp(sizeHere * uProjFactor / max(1.0, -mv.z), 1.0, 64.0);
     gl_Position = projectionMatrix * mv;
   }
 `;
@@ -285,6 +311,7 @@ export class SkytreePointsDesc extends MeshDescWithSelectiveEffect<SkytreePoints
         uFeather: { value: featherM },
         uFloor: { value: this.config.skytreePoints?.floor ?? 0 },
         uSizeM: { value: this.config.skytreePoints?.sizeM ?? POINT_SIZE_M },
+        uResidueSizeM: { value: this.config.skytreePoints?.residueSizeM ?? this.config.skytreePoints?.sizeM ?? POINT_SIZE_M },
         uProjFactor: this.projFactor,
         uTint: { value: new Vector3(0.843, 0.902, 1.0) }, // 0xd7e6ff, one cool LED white
         uPeak: { value: this.config.skytreePoints?.peak ?? PEAK },
