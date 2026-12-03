@@ -2996,9 +2996,87 @@ assert.ok(Math.abs(birth2x.fx) < 0.02 && Math.abs(birth2x.fy) < 0.02, `exp060 cy
 assert.ok(viewer.includes('if (ember.tint !== undefined)'), 'front style gates the tint form on ember.tint');
 assert.ok(viewer.includes('const tau = (behind - recipe.performance.front.speed * recipe.performance.front.flashSec) / recipe.performance.front.speed'), 'tau = seconds since the flash ended, from behind and the front speed (343 in these recipes)');
 assert.ok(viewer.includes('const f = ember.decaySec ? Math.exp(-tau / ember.decaySec) : 1'), 'decay factor f = exp(-tau / decaySec)');
-assert.ok(viewer.includes('new Color().setHex(0x141c2c).lerp(new Color().setHex(ember.hex), ember.tint * f)'), 'ember color = base lerped toward the amber by tint x f (linear-space blend)');
+assert.ok(viewer.includes('const baseLin = new Color().setHex(0x141c2c).toArray()'), 'tint blend reads the base as linear values via toArray() (EXP-060 session 2: the SDK Color has no lerp)');
+assert.ok(viewer.includes('const amberLin = new Color().setHex(ember.hex).toArray()'), 'tint blend reads the recipe amber as linear values via toArray()');
+assert.ok(viewer.includes('const k = ember.tint * f'), 'blend factor k = tint x f');
+assert.ok(viewer.includes('const tinted = new Color().setRGBLinear('), 'tinted color is stored via setRGBLinear (no conversion — the values are already linear)');
+assert.ok(viewer.includes('baseLin[0] + (amberLin[0] - baseLin[0]) * k'), 'red channel = base + (amber - base) x k (hand-computed lerp on linear values)');
+assert.ok(viewer.includes('baseLin[1] + (amberLin[1] - baseLin[1]) * k'), 'green channel = base + (amber - base) x k');
+assert.ok(viewer.includes('baseLin[2] + (amberLin[2] - baseLin[2]) * k'), 'blue channel = base + (amber - base) x k');
+assert.ok(!viewer.includes('.lerp(new Color()'), 'no .lerp() call on an SDK Color anywhere in the viewer (the wrapper has no lerp — EXP-060 session 2)');
 assert.ok(viewer.includes('color: tinted, emissive: new Color().setHex(0x000000), emissiveIntensity: 0'), 'tint-form ember state has emissive 0 — the flash is the only emissive state');
 console.log('PASS: EXP-060 two fronts tint (exp054 clone fidelity apart from the ember form, framing/timing reused exactly: window worst 0.724 <= 0.8 under projCal, crossings and births at exp054 registered positions, shot boundaries 8/13.2 s, front clock + centers + intersections parity, ember = tint beta 0.12 x exp(-tau/2.0 s) with emissive 0 in the passed state, legacy emissive branch untouched for exp054)');
+
+// SDK Color API guard (EXP-060 session 2): the tint branch's
+// session-1 code called .lerp() on the SDK's Color wrapper
+// (@navaramap/three), which has no such method — it threw on the
+// first passed building, refresh()'s catch discarded the tile's
+// evaluator permanently, and the tile fell back to the batch
+// texture's white default (the uniform bright grey-blue CHECK 1
+// saw). Neither safety net caught it: npm test restated the blend
+// arithmetic in plain JS without ever instantiating the SDK
+// class, and vite build does not type-check. Instantiating the
+// class in the test is not an option either — npm test runs in a
+// clone with no node_modules, and even with the package installed
+// (the ccl-ci copy) importing @navaramap/three in node throws at
+// module scope (verified 2026-12-03). So this guard is a source
+// scan: every method call made on an SDK Color in src/ — chains
+// on new Color() and calls on variables bound to a Color — must
+// belong to the wrapper's documented API surface:
+//   @navaramap/three 0.2.1, dist/index.d.ts class Color
+//   (lines 1917-1989) and src/Color.ts — methods setRGB,
+//   setRGBLinear, setHex, setStyle, copy, clone, toArray, srgb,
+//   toHex. (`raw` is a getter, not a method; .raw escapes reach
+//   three's own Color and are out of scope here — none exist in
+//   src/.) If the SDK's Color grows a method, extend the list
+//   below WITH its d.ts citation; if this guard fails, the call
+//   would throw at runtime and silently kill a tile evaluator.
+const SDK_COLOR_API = ['setRGB', 'setRGBLinear', 'setHex', 'setStyle', 'copy', 'clone', 'toArray', 'srgb', 'toHex'];
+const SDK_COLOR_THIS_RETURNING = ['setRGB', 'setRGBLinear', 'setHex', 'setStyle', 'copy', 'srgb', 'clone'];
+const skipBalancedParens = (src, i) => {
+  let depth = 0;
+  for (; i < src.length; i++) {
+    if (src[i] === '(') depth++;
+    else if (src[i] === ')') { depth--; if (depth === 0) return i + 1; }
+  }
+  return i;
+};
+const colorChainMethods = (src, i) => {
+  const out = [];
+  for (;;) {
+    const m = /^\s*\.([A-Za-z_$][\w$]*)\s*\(/.exec(src.slice(i));
+    if (!m) return out;
+    out.push(m[1]);
+    i = skipBalancedParens(src, i + m[0].length - 1);
+  }
+};
+const colorCallsFound = new Set();
+for (const file of fs.readdirSync(path.join(root, 'src')).filter(f => f.endsWith('.ts'))) {
+  const src = read(`src/${file}`);
+  // (a) chains directly on new Color(...)
+  for (const m of src.matchAll(/new Color\s*\(/g)) {
+    const afterCtor = skipBalancedParens(src, m.index + m[0].length - 1);
+    for (const name of colorChainMethods(src, afterCtor)) colorCallsFound.add(`${file}:${name}`);
+  }
+  // (b) variables bound to a Color (initializer chain returns
+  // `this` throughout), then method-called later in the file
+  for (const m of src.matchAll(/(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*(?::\s*[^=;]+)?=\s*new Color\s*\(/g)) {
+    const afterCtor = skipBalancedParens(src, m.index + m[0].length - 1);
+    const chain = colorChainMethods(src, afterCtor);
+    if (!chain.every(name => SDK_COLOR_THIS_RETURNING.includes(name))) continue;
+    const ident = m[1].replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    for (const call of src.matchAll(new RegExp(`\\b${ident}\\s*\\.\\s*([A-Za-z_$][\\w$]*)\\s*\\(`, 'g'))) colorCallsFound.add(`${file}:${call[1]}`);
+  }
+}
+for (const entry of colorCallsFound) {
+  const name = entry.split(':')[1];
+  assert.ok(SDK_COLOR_API.includes(name), `SDK Color has no method "${name}" (${entry}) — calling it throws at runtime and refresh() silently discards the tile evaluator (EXP-060 session 2). Documented API: ${SDK_COLOR_API.join(', ')}`);
+}
+// The scan must not be vacuous: the viewer's known Color calls
+// (including the session-2 tint blend's toArray/setRGBLinear)
+// have to be among the finds, or the walker itself is broken.
+for (const name of ['setHex', 'toArray', 'setRGBLinear']) assert.ok([...colorCallsFound].some(e => e === `viewer.ts:${name}`), `Color API guard scan found no .${name}() call in viewer.ts — the scan is broken, not the code`);
+console.log(`PASS: SDK Color API guard (every Color method call in src/ is on the @navaramap/three documented surface: ${[...colorCallsFound].sort().join(', ')})`);
 
 // EXP-055 contract: the Shinjuku storeys map is EXP-050's form
 // transferred to a second field — the same opt-in flag
