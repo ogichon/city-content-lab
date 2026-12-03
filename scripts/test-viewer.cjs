@@ -2785,7 +2785,7 @@ const front054 = JSON.parse(JSON.stringify(exp054.performance.front));
 const ember054 = front054.ember;
 delete front054.ember;
 assert.deepEqual(front054, JSON.parse(JSON.stringify(exp049.performance.front)), 'exp054 front (law, clock, centers, readout bands) is exp049 verbatim apart from the ember');
-assert.deepEqual(ember054, { hex: 0xffa64d, intensity: 0.45 }, 'ember = amber 0xffa64d x 0.45 (luma ~0.36 pre-exposure, under the 0.55 bloom threshold — EXP-054.md)');
+assert.deepEqual(ember054, { hex: 0xffa64d, intensity: 0.22 }, 'ember = amber 0xffa64d x 0.22 (luma ~0.18 pre-exposure, under the 0.55 bloom threshold; session 1 shipped x 0.45 / ~0.36 and CHECK 1 found it too strong — EXP-054.md)');
 assert.deepEqual(JSON.parse(JSON.stringify(timeline.RECIPES.filter(r => r.performance?.front?.ember).map(r => r.id))), ['exp054-two-fronts'], 'front.ember is set on exp054 alone');
 // The re-drawn framing: the override target stays on strike A
 // (the viewer anchors ring A and the markers at the recipe
