@@ -1,5 +1,7 @@
 # UPSTREAM ISSUE — FILING APPROVED
 
+> **Status: CORRECTED 2026-12-03.** After filing, a controlled 5-condition follow-up in real Chrome overturned this draft's diagnosis: the title was narrowed to the `depthWrite` configuration and the mechanism corrected (Update note prepended to the issue, follow-up comment with the results posted). **Confirmed cause:** the layer's initial `depthWrite: false` is applied to the colour material by `enhancer.mount(initialProps)` *before* `ModelMesh.initDepthMaterial` clones it, so every tile's `customDepthMaterial` inherits `depthWrite: false` and shadow depth writes stop; the `onBeforeShadow` prime hypothesis and rejected hypothesis 1 below are withdrawn. The `shadowMapViewers` observation was split into **maplibre/navara#1093**. Full record: `docs/experiments/EXP-026.md` (2026-12-03 addenda). The text below is the issue **as originally filed**, kept for the record.
+
 > **Status: The repository owner approved filing this issue, with the 2026-12-02 D1 addition (the `shadowMapViewers` section below), on 2026-12-03.**
 > Prepared 2026-12-01 from the diagnostic record in `docs/experiments/EXP-026.md` (CITY CONTENT LAB, experiment EXP-026); D1 addendum added 2026-12-02.
 
