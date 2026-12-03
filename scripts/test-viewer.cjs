@@ -68,7 +68,7 @@ const stageCode = stripTypeScriptTypes(read('src/stage.ts')).replace(/^import .*
 const recipeCode = stripTypeScriptTypes(recipes).replaceAll('export ', '');
 const timeline = vm.runInNewContext(recipeCode + '\n' + stageCode + '\n({stageFrame, RECIPES, PLACES, frontDistanceAt, frontIntersectionPoints});');
 const performances = timeline.RECIPES.filter(r => r.performance);
-assert.equal(performances.length, 43);
+assert.equal(performances.length, 44);
 for (const recipe of performances.filter(r => r.performance.progressCurve !== 'tide' && !r.performance.water)) {
   // The house form is 3 shots. EXP-051 session 2 is the one
   // scoped exception: its 8 shots are beat-aligned (a travel +
@@ -762,12 +762,14 @@ assert.equal(exp037.performance.voidGround, true, 'exp037 opts into the void gro
 // EXP-050.md), and EXP-051's usage ridge shares it again (the
 // same void, the volume field split by usage — EXP-051.md), and
 // EXP-052's radius ridge shares it once more (the same void, the
-// volume field gated by the camera's radius — EXP-052.md), so
-// the pin now names exactly the six void recipes. skyline
+// volume field gated by the camera's radius — EXP-052.md), and
+// EXP-055's Shinjuku storeys map shares it again (the same void,
+// the storeys field's second field — EXP-055.md), so the pin
+// now names exactly the seven void recipes. skyline
 // remains exp037's alone, and no other recipe's ground or
 // behaviour can change (the regression pin for the spike).
 for (const r of tl037.RECIPES) {
-  if (r.id === 'exp037-skyline' || r.id === 'exp039-volume-ridge' || r.id === 'exp044-storeys-terrain' || r.id === 'exp050-storeys-map' || r.id === 'exp051-usage-ridge' || r.id === 'exp052-radius-ridge') continue;
+  if (r.id === 'exp037-skyline' || r.id === 'exp039-volume-ridge' || r.id === 'exp044-storeys-terrain' || r.id === 'exp050-storeys-map' || r.id === 'exp051-usage-ridge' || r.id === 'exp052-radius-ridge' || r.id === 'exp055-shinjuku-storeys') continue;
   assert.equal(r.performance?.voidGround, undefined, `${r.id} must not set voidGround`);
   assert.equal(r.performance?.skyline, undefined, `${r.id} must not set skyline`);
 }
@@ -2174,7 +2176,9 @@ assert.equal(exp050.performance.voidGround, true, 'exp050 stands in the void');
 assert.equal(exp050.performance.storeysRidge, undefined, 'the map is not the terrain (no extrusion)');
 assert.equal(exp050.performance.volumeRidge, undefined, 'the map is not the volume ridge');
 for (const r of tl050.RECIPES) {
-  if (r.id === 'exp050-storeys-map') continue;
+  // EXP-055 is the flag's second user (field: "shinjuku") — its
+  // own contract block pins it; every other recipe stays out.
+  if (r.id === 'exp050-storeys-map' || r.id === 'exp055-shinjuku-storeys') continue;
   assert.equal(r.performance?.storeysMap, undefined, `${r.id} must not set storeysMap`);
 }
 // Framing: the wide shot is EXP-039's adjusted wide verbatim;
@@ -2888,3 +2892,158 @@ assert.ok(Math.abs(birth2.fx) < 0.02 && Math.abs(birth2.fy) < 0.02, `cycle-2 bir
 const mid1 = interAt(exp054, 4);
 assert.ok(Math.abs(mid1[0].fx - 0.496) < 0.03 && Math.abs(mid1[1].fx + 0.353) < 0.03, 'mid-window cycle-1 pair at (+0.50 / -0.35)');
 console.log('PASS: EXP-054 two fronts re-draw (exp049 clone fidelity apart from framing/durations/ember, ember isolated to exp054 and gated past the flash window in the style, shot boundaries at 8/13.2 s with the crossing mid-shot in both cycles, front clock + centers + intersections parity with exp049, calibrated projector pinned: exp049 window retro-breaks at 1.122 while exp054 holds at 0.724 <= 0.8, crossing positions and separations registered for both cycles, cycle-2 birth at frame centre)');
+
+// EXP-055 contract: the Shinjuku storeys map is EXP-050's form
+// transferred to a second field — the same opt-in flag
+// (performance.storeysMap) with field: "shinjuku", the same
+// assembly clock (stage.ts's storeysMapAt, shared, published
+// for this recipe too), the same desc with only the cell
+// source overridden (ShinjukuStoreysMapDesc extends
+// StoreysMapDesc), fed by the Shinjuku aggregation
+// (src/shinjukuStoreysCells.ts: 399 H3 res-10 cells within
+// 2,000 m of the Tocho anchor, 13,417 buildings, 48,991
+// storeys, 380 standing / 19 coverage-dark). The gate that
+// admitted the transfer (queue-4 P2) is pinned from the baked
+// module: coverage 12,117 / 13,417 = 0.9031 >= 0.85. The class
+// design is this field's own: five classes on the standing
+// cells' [50 / 80 / 95 / 99] percentiles (thresholds
+// 124 / 204 / 271 / 319; class counts 188 / 114 / 59 / 15 / 4;
+// class storeys 10,736 / 18,284 / 13,834 / 4,359 / 1,317), the
+// Hyakunincho peak (345 storeys) in the top class, and the
+// inversion anchor — the field's volume peak cell
+// (Nishi-Shinjuku 2-chome, 220.9 m of volume height on only
+// 105 storeys) in the BOTTOM class.
+const tl055 = vm.runInNewContext(recipeCode + '\n' + stageCode + '\n({stageFrame, storeysMapAt, storeysClassOf, RECIPES});');
+const exp055 = performances.find(r => r.id === 'exp055-shinjuku-storeys');
+assert.ok(exp055, 'exp055-shinjuku-storeys performance exists');
+assert.deepEqual(JSON.parse(JSON.stringify(exp055.performance.storeysMap)), { classCount: 5, thresholds: [124, 204, 271, 319], shades: [0.282, 0.435, 0.598, 0.773, 0.959], startSec: 2, stepSec: 3.6, flashSec: 0.45, field: 'shinjuku' }, 'storeys map config = EXP-055.md design (EXP-050 shades and clock, this field\'s thresholds)');
+assert.equal(exp055.place, 'tocho', 'the piece stands on the Tocho place');
+assert.equal(exp055.performance.voidGround, true, 'exp055 stands in the void');
+assert.equal(exp055.performance.storeysRidge, undefined, 'the map is not the terrain');
+assert.equal(exp055.performance.volumeRidge, undefined, 'the map is not the volume ridge');
+assert.equal(exp050.performance.storeysMap.field, undefined, 'EXP-050 keeps the default (Tokyo) field — its behaviour is unchanged');
+// Framing (EXP-055.md): north-up wide on the anchor — the
+// whole field inside the calibrated margin; medium on the
+// class>=3 centroid. cameraOverride IS the wide (static seam).
+assert.deepEqual(JSON.parse(JSON.stringify(exp055.cameraOverride)), { lng: 139.6917, lat: 35.6896, distance: 5600, heading: 0, pitch: -45 }, 'cameraOverride = the north-up wide on the Tocho anchor');
+assert.deepEqual(JSON.parse(JSON.stringify(exp055.performance.shots[0].camera)), JSON.parse(JSON.stringify(exp055.cameraOverride)), 'wide shot = cameraOverride');
+assert.deepEqual(JSON.parse(JSON.stringify(exp055.performance.shots[2].camera)), JSON.parse(JSON.stringify(exp055.cameraOverride)), 'return shot = the wide');
+assert.deepEqual(JSON.parse(JSON.stringify(exp055.performance.shots[1].camera)), { lng: 139.70204, lat: 35.69529, distance: 2000, heading: 0, pitch: -50 }, 'medium targets the class>=3 centroid (eastern high ground)');
+// The shared clock publishes for exp055 exactly as for exp050.
+const cfg055 = exp055.performance.storeysMap;
+assert.equal(tl055.stageFrame(exp055, 1).storeysMapStep, 0);
+assert.equal(tl055.stageFrame(exp055, 3).storeysMapMinClass, 4);
+assert.equal(tl055.stageFrame(exp055, 2.2).storeysMapFlashClass, 4, 'the top class flashes on entry');
+assert.equal(tl055.stageFrame(exp055, 16.4).storeysMapMinClass, 0, 'the bottom class is on the map from 16.4 s');
+assert.equal(tl055.stageFrame(exp055, 20).storeysMapPhase, 'hold');
+assert.equal(tl055.stageFrame(exp055, 12).ridgeExtrude, undefined, 'exp055 does not publish EXP-039 state');
+// The aggregation module, pinned against the gate measurement.
+const shinjukuCode = stripTypeScriptTypes(read('src/shinjukuStoreysCells.ts')).replace(/^import .*;$/gm, '').replaceAll('export ', '');
+const shinjukuMod = vm.runInNewContext(shinjukuCode + '\n({SHINJUKU_STOREYS_CELLS, SHINJUKU_STOREYS_META});');
+const meta055 = shinjukuMod.SHINJUKU_STOREYS_META;
+assert.equal(meta055.anchor.lng, 139.6917); assert.equal(meta055.anchor.lat, 35.6896);
+assert.equal(meta055.h3Resolution, 10);
+assert.equal(meta055.coverageThreshold, 0.5);
+assert.equal(meta055.areaRadiusM, 2000);
+assert.equal(meta055.aggregatedBuildings, 13417);
+assert.equal(meta055.storeysKnownBuildings, 12117);
+assert.equal(meta055.excludedNoStoreys, 1300);
+assert.equal(meta055.totalStoreys, 48991);
+assert.equal(meta055.cellsTotal, 399);
+assert.equal(meta055.cellsStanding, 380);
+assert.equal(meta055.cellsFlatDark, 19);
+assert.ok(Math.abs(meta055.storeysKnownBuildings / meta055.aggregatedBuildings - 0.9031) < 0.001, 'gate bar 1: coverage 0.9031 >= 0.85');
+assert.equal(shinjukuMod.SHINJUKU_STOREYS_CELLS.length, 399);
+assert.equal(shinjukuMod.SHINJUKU_STOREYS_CELLS.reduce((a, c) => a + c.n, 0), 13417, 'every field building is in exactly one cell');
+assert.equal(shinjukuMod.SHINJUKU_STOREYS_CELLS.reduce((a, c) => a + c.s, 0), 48991, 'every recorded storey is in exactly one cell');
+assert.equal(shinjukuMod.SHINJUKU_STOREYS_CELLS.filter(c => c.dark === 1).length, 19, 'coverage-dark cells');
+assert.equal(shinjukuMod.SHINJUKU_STOREYS_CELLS.filter(c => c.dark === 0).length, 380, 'standing cells');
+// The class table, recomputed from the baked module.
+const classCounts055 = [0, 0, 0, 0, 0];
+const classStoreys055 = [0, 0, 0, 0, 0];
+for (const c of shinjukuMod.SHINJUKU_STOREYS_CELLS) {
+  if (c.dark === 1) continue;
+  const k = tl055.storeysClassOf(c.s, cfg055.thresholds);
+  assert.ok(k >= 0 && k <= 4, 'every standing cell has a class');
+  classCounts055[k]++;
+  classStoreys055[k] += c.s;
+}
+assert.deepEqual(classCounts055, [188, 114, 59, 15, 4], 'class counts = gate measurement');
+assert.deepEqual(classStoreys055, [10736, 18284, 13834, 4359, 1317], 'class storeys = gate measurement');
+const sortedS055 = shinjukuMod.SHINJUKU_STOREYS_CELLS.filter(c => c.dark === 0).map(c => c.s).sort((a, b) => a - b);
+for (const [thr, share] of [[124, 0.5], [204, 0.8], [271, 0.95], [319, 0.99]]) {
+  const below = sortedS055.filter(s => s < thr).length / sortedS055.length;
+  assert.ok(Math.abs(below - share) < 0.008, `threshold ${thr} sits at the ${(share * 100)}th percentile (got ${(below * 100).toFixed(2)}%)`);
+}
+const rows055 = [];
+for (let step = 1; step <= 5; step++) {
+  const entering = 5 - step;
+  let cumCells = 0, cumStoreys = 0;
+  for (const c of shinjukuMod.SHINJUKU_STOREYS_CELLS) {
+    if (c.dark === 1) continue;
+    if (tl055.storeysClassOf(c.s, cfg055.thresholds) >= entering) { cumCells++; cumStoreys += c.s; }
+  }
+  rows055.push({ cumCells, cumStoreys });
+}
+assert.deepEqual(rows055.map(r => r.cumCells), [4, 19, 78, 192, 380], 'cumulative cells per reveal step');
+assert.deepEqual(rows055.map(r => r.cumStoreys), [1317, 5676, 19510, 37794, 48530], 'cumulative storeys per reveal step');
+// Anchors: the storeys peak is the top class; the volume peak
+// cell (nearest the gate's measured centre, Nishi-Shinjuku
+// 2-chome) is the bottom class — the inversion, pinned.
+const peak055 = shinjukuMod.SHINJUKU_STOREYS_CELLS.reduce((a, b) => (b.s > a.s ? b : a));
+assert.equal(peak055.s, 345, 'the Hyakunincho peak cell carries 345 storeys');
+assert.equal(tl055.storeysClassOf(peak055.s, cfg055.thresholds), 4, 'storeys peak = top class');
+assert.equal(meta055.tallestCell.storeys, 345);
+const volPeak055 = shinjukuMod.SHINJUKU_STOREYS_CELLS.reduce((a, b) => {
+  const da = (a.c[0] + 40.6) ** 2 + (a.c[1] - 153.6) ** 2;
+  const db = (b.c[0] + 40.6) ** 2 + (b.c[1] - 153.6) ** 2;
+  return db < da ? b : a;
+});
+assert.equal(volPeak055.s, 105, 'the volume peak cell records only 105 storeys');
+assert.equal(tl055.storeysClassOf(volPeak055.s, cfg055.thresholds), 0, 'the volume peak sits in the BOTTOM storeys class — the inversion');
+// Framing under the calibrated projector (projCal, K = 1.25,
+// EXP-054), anchored at Tocho: the wide holds the whole field
+// inside the margin discipline, and the registered positions
+// of the peak (wide + medium) and the volume peak (wide).
+const projCal055 = (cam, lng, lat) => {
+  const kx = 111320 * Math.cos(35.6896 * Math.PI / 180);
+  const tx = (cam.lng - 139.6917) * kx, ty = (cam.lat - 35.6896) * 110540;
+  const px = (lng - 139.6917) * kx, py = (lat - 35.6896) * 110540;
+  const th = cam.heading * Math.PI / 180, ph = cam.pitch * Math.PI / 180;
+  const f = { x: Math.sin(th) * Math.cos(ph), y: Math.cos(th) * Math.cos(ph), z: Math.sin(ph) };
+  const E = { x: tx - cam.distance * f.x, y: ty - cam.distance * f.y, z: -cam.distance * f.z };
+  let r = { x: f.y, y: -f.x, z: 0 };
+  const rl = Math.hypot(r.x, r.y); r = { x: r.x / rl, y: r.y / rl, z: 0 };
+  const u2 = { x: r.y * f.z - r.z * f.y, y: r.z * f.x - r.x * f.z, z: r.x * f.y - r.y * f.x };
+  const v = { x: px - E.x, y: py - E.y, z: -E.z };
+  const depth = v.x * f.x + v.y * f.y + v.z * f.z;
+  if (depth <= 0) return { fx: 99, fy: 99 };
+  const tanV = Math.tan(22.5 * Math.PI / 180) / 1.25;
+  return { fx: (v.x * r.x + v.y * r.y + v.z * r.z) / (depth * 1.6 * tanV), fy: (v.x * u2.x + v.y * u2.y + v.z * u2.z) / (depth * tanV) };
+};
+const wide055 = exp055.performance.shots[0].camera;
+const med055 = exp055.performance.shots[1].camera;
+let worst055 = 0;
+for (const c of shinjukuMod.SHINJUKU_STOREYS_CELLS) {
+  // Cell centres in lng/lat, recovered from the local frame.
+  const lng = 139.6917 + (-c.c[0]) / (111320 * Math.cos(35.6896 * Math.PI / 180));
+  const lat = 35.6896 + c.c[1] / 110540;
+  const q = projCal055(wide055, lng, lat);
+  worst055 = Math.max(worst055, Math.abs(q.fx), Math.abs(q.fy));
+}
+assert.ok(worst055 <= 0.80, `wide holds every cell centre inside the calibrated margin (got ${worst055.toFixed(3)})`);
+const peakWide055 = projCal055(wide055, 139.69883, 35.70189);
+assert.ok(Math.abs(peakWide055.fx - 0.185) < 0.03 && Math.abs(peakWide055.fy - 0.442) < 0.03, `peak in the wide at (+0.19, +0.44) (got ${peakWide055.fx.toFixed(3)} / ${peakWide055.fy.toFixed(3)})`);
+const peakMed055 = projCal055(med055, 139.69883, 35.70189);
+assert.ok(Math.abs(peakMed055.fx + 0.222) < 0.03 && Math.abs(peakMed055.fy - 0.683) < 0.03, `peak in the medium at (-0.22, +0.68) (got ${peakMed055.fx.toFixed(3)} / ${peakMed055.fy.toFixed(3)})`);
+const volWide055 = projCal055(wide055, 139.69215, 35.69099);
+assert.ok(Math.abs(volWide055.fx - 0.013) < 0.03 && Math.abs(volWide055.fy - 0.058) < 0.03, `volume peak in the wide at (+0.01, +0.06), frame centre (got ${volWide055.fx.toFixed(3)} / ${volWide055.fy.toFixed(3)})`);
+// Desc + viewer wiring: the subclass, the field branch, the
+// caption meta selection.
+const shinjukuMeshSrc = read('src/shinjukuStoreysMapMesh.ts');
+assert.ok(shinjukuMeshSrc.includes('extends StoreysMapDesc'), 'shinjuku desc parameterises EXP-050\'s desc');
+assert.ok(shinjukuMeshSrc.includes('SHINJUKU_STOREYS_CELLS'), 'shinjuku desc draws the Shinjuku cells');
+assert.ok(viewer.includes('registerMesh("storeysMap", ShinjukuStoreysMapDesc as any)'), 'viewer registers the Shinjuku desc under the shared mesh name for the shinjuku field');
+assert.ok(viewer.includes('smCfg.field === "shinjuku"'), 'the field branch is the recipe flag');
+assert.ok(viewer.includes('storeysMapMeta = smShinjuku ? SHINJUKU_STOREYS_META : STOREYS_RIDGE_META'), 'caption counts follow the field');
+console.log('PASS: EXP-055 Shinjuku storeys map (gate pinned from the baked module: coverage 0.9031; class design recomputed — this field\'s percentile thresholds, counts, cumulative rows; inversion anchor pinned — volume peak in the bottom class; shared clock published for exp055; framing under projCal: wide worst centre inside 0.8, peak registered in wide and medium; desc = EXP-050 subclass on the cell source only)');

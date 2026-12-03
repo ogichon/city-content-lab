@@ -2922,6 +2922,83 @@
       "codeVersion": "0.1.0"
     },
     {
+      "id": "exp055-shinjuku-storeys",
+      "experiment": "EXP-055",
+      "title": "新宿の階の地図 / 色は階数の合計のクラスだけが決める",
+      "place": "tocho",
+      "time": "night",
+      "mode": "standard",
+      "cameraOverride": {
+        "lng": 139.6917,
+        "lat": 35.6896,
+        "distance": 5600,
+        "heading": 0,
+        "pitch": -45
+      },
+      "performance": {
+        "loop": true,
+        "clouds": "off",
+        "voidGround": true,
+        "storeysMap": {
+          "classCount": 5,
+          "thresholds": [
+            124,
+            204,
+            271,
+            319
+          ],
+          "shades": [
+            0.282,
+            0.435,
+            0.598,
+            0.773,
+            0.959
+          ],
+          "startSec": 2,
+          "stepSec": 3.6,
+          "flashSec": 0.45,
+          "field": "shinjuku"
+        },
+        "shots": [
+          {
+            "camera": {
+              "lng": 139.6917,
+              "lat": 35.6896,
+              "distance": 5600,
+              "heading": 0,
+              "pitch": -45
+            },
+            "durationSec": 8,
+            "ease": "inout"
+          },
+          {
+            "camera": {
+              "lng": 139.70204,
+              "lat": 35.69529,
+              "distance": 2000,
+              "heading": 0,
+              "pitch": -50
+            },
+            "durationSec": 8,
+            "ease": "out"
+          },
+          {
+            "camera": {
+              "lng": 139.6917,
+              "lat": 35.6896,
+              "distance": 5600,
+              "heading": 0,
+              "pitch": -45
+            },
+            "durationSec": 8,
+            "ease": "out"
+          }
+        ]
+      },
+      "seed": 42,
+      "codeVersion": "0.1.0"
+    },
+    {
       "id": "exp051-usage-ridge",
       "experiment": "EXP-051",
       "title": "用途の稜線 / 高さは用途ごとの体積だけが決める",
