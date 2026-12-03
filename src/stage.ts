@@ -1317,3 +1317,16 @@ export function stageFrame(recipe: Recipe, elapsedSec: number) {
   }
   throw new Error("Stage requires at least one shot");
 }
+
+// B1 diagnostic (EXP-050 addendum): the payload for the stage's
+// aerial-perspective update. EXP-016 always disables transmittance;
+// the opt-in ?inscatter=off diagnostic additionally disables the
+// inscatter term, so the B1 dark-cell brightness floor can be
+// attributed in a real browser without a console. Pure so the tests
+// can pin both payloads exactly: flag off (or absent) reproduces the
+// EXP-016 payload byte-for-byte — no inscatter key is sent at all.
+export function aerialPerspectiveUpdate(inscatterOff: boolean): { aerialPerspective: { transmittance: false; inscatter?: false } } {
+  return inscatterOff
+    ? { aerialPerspective: { transmittance: false, inscatter: false } }
+    : { aerialPerspective: { transmittance: false } };
+}
