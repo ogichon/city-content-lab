@@ -1331,29 +1331,30 @@ export function aerialPerspectiveUpdate(inscatterOff: boolean): { aerialPerspect
     : { aerialPerspective: { transmittance: false } };
 }
 
-// EXP-026 shadow diagnostic (?shadowtest=): the opt-in conditions for
-// isolating why the shadowOnly layer casts no shadows. Static
-// verification (EXP-026.md, 2026-12-03 addendum) proved the layer's
-// initial depthWrite: false is applied by enhancer.mount(initialProps)
-// BEFORE ModelMesh.initDepthMaterial clones the colour material, so
-// every tile's customDepthMaterial inherits depthWrite: false — and
-// the SDK exposes no application-side way to reach the depth
-// material. The remaining question is runtime: does restoring
-// depthWrite on the depth material bring the shadows back? The five
-// conditions differ in exactly one variable each:
-//   (absent)  today's shadowOnly props, verbatim — the baseline, but
-//             the sun still sweeps, so it is not sun-matched.
-//   base      today's shadowOnly props, verbatim (payload identical
-//             to the unflagged baseline) WITH the flag's frozen sun —
-//             the matched-sun baseline: base vs dwtrue differ in
-//             exactly one variable (depthWrite).
+// EXP-026 shadow diagnostic (?shadowtest=) — and, since EXP-065,
+// the production law for shadowOnly layers. Static verification
+// (EXP-026.md, 2026-12-03 addendum) proved the layer's initial
+// depthWrite is applied by enhancer.mount(initialProps) BEFORE
+// ModelMesh.initDepthMaterial clones the colour material, so every
+// tile's customDepthMaterial inherits it — and the SDK exposes no
+// application-side way to reach the depth material. The 5-condition
+// real-Chrome test that followed (same addendum) settled the runtime
+// question: with depthWrite: true the invisible buildings cast full
+// shadows and the photo ground reads normally. EXP-065 therefore
+// makes depthWrite: true the PRODUCTION configuration:
+//   (absent)  production (EXP-065): castShadow + transparent +
+//             opacity 0 + depthWrite: true. The sun still sweeps.
+//   dwtrue    the same payload as production, named — kept so the
+//             base↔dwtrue A/B remains available under the frozen
+//             sun as the regression check for this fix.
+//   base      the PRE-FIX configuration, preserved verbatim
+//             (depthWrite: false — the payload production shipped
+//             before EXP-065) WITH the flag's frozen sun: the
+//             historical baseline. base vs dwtrue differ in exactly
+//             one variable (depthWrite).
 //   opaque    castShadow only: the opaque control (do these tiles
 //             cast at all in this scene?).
-//   dwtrue    today's props with depthWrite: true in the layer
-//             spread — the public-API-only isolation of the
-//             layer-level variable (initial props reach the clone,
-//             so the depth material is born with depthWrite: true).
-//   depthfix  today's props + a runtime traversal that forces
+//   depthfix  the pre-fix payload + a runtime traversal that forces
 //             depthWrite: true onto every customDepthMaterial —
 //             isolates the depth material itself, post-clone.
 // Pure laws so the tests can pin the parsing and every payload.
@@ -1364,9 +1365,12 @@ export function shadowTestCondition(raw: string | null | undefined): ShadowTestC
 }
 export function shadowModelProps(condition: ShadowTestCondition | undefined): { castShadow: true; transparent?: true; opacity?: number; depthWrite?: boolean } {
   if (condition === "opaque") return { castShadow: true };
-  if (condition === "dwtrue") return { castShadow: true, transparent: true, opacity: 0, depthWrite: true };
-  // base, depthfix and the unflagged baseline share today's props
-  // exactly: base differs only in the frozen sun, depthfix only in
-  // the runtime patch — never in the payload.
-  return { castShadow: true, transparent: true, opacity: 0, depthWrite: false };
+  // base and depthfix keep the pre-fix payload exactly: base is the
+  // historical baseline, depthfix differs from it only in the
+  // runtime patch — never in the payload.
+  if (condition === "base" || condition === "depthfix") return { castShadow: true, transparent: true, opacity: 0, depthWrite: false };
+  // Production (unflagged) and dwtrue share the EXP-065 payload:
+  // depthWrite: true, so every tile's cloned shadow depth material
+  // is born able to write shadow depth.
+  return { castShadow: true, transparent: true, opacity: 0, depthWrite: true };
 }
