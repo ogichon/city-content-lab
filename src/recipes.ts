@@ -587,7 +587,27 @@ export interface Recipe {
     // of cycleSec after moving + dwells is the held dark
     // above the top (24 - 19.6 - 2 x 1.2 = 2.0 s). Existing
     // recipes never set this, so their behaviour is unchanged.
-    skytreeBand?: { cycleSec: number; climbSec: number; bandHalfM: number; featherM: number; bottomM: number; topM: number; decksM: number[]; dwellSec: number };
+    // EXP-070 opt-ins (the re-draw under EXP-066's binding
+    // 4-point prescription; EXP-066 sets NONE of them, so its
+    // payload stays byte-identical): peak / sizeM / floor are
+    // the point desc's exposure parameters (peak intensity,
+    // sprite world size, and the whole-tower residue floor —
+    // every point keeps at least this fraction of light
+    // outside the band, so the lit slice stays connected to a
+    // ghost of the body and the held dark keeps the ghost);
+    // trackCamera replaces the shot cameras with stage.ts's
+    // band-tracking law (skytreeTrackCameraAt): a constant
+    // horizontal distance horizM from the tower axis, the
+    // look-at riding the band centre at pitchDeg looking up
+    // (the camera altitude clamped at minCamAltM, which
+    // relaxes the pitch across the foot zone), the heading
+    // fixed, and the whole-tower context keyframe (context)
+    // held only across the dark phase at the loop boundary,
+    // blended over blendSec at both seams. The recipe's own
+    // shots then only tile the loop for stageFrame (the
+    // house 3 x 8 s at the context keyframe); the published
+    // camera comes from the law, never from them.
+    skytreeBand?: { cycleSec: number; climbSec: number; bandHalfM: number; featherM: number; bottomM: number; topM: number; decksM: number[]; dwellSec: number; peak?: number; sizeM?: number; floor?: number; trackCamera?: { horizM: number; pitchDeg: number; minCamAltM: number; heading: number; blendSec: number; context: { distance: number; heading: number; pitch: number } } };
     // EXP-040 opt-in (viewer.ts / stage.ts). calendar is the real-
     // calendar clock: the loop plays ONE real month of Tokyo
     // Skytree's lighting calendar — the baked day table in
@@ -1835,6 +1855,7 @@ export const RECIPES: Recipe[] = [
   // cuts. EXP-066.md registers the table; the tests resample
   // the shipped stageFrame over the whole loop.
   { id: "exp066-skytree-band", experiment: "EXP-066", title: "視線の帯 / 光の帯は実測の高さを登り、帯の中の点だけが灯る", place: "sumida", time: "night", mode: "standard", cameraOverride: { lng: 139.810709, lat: 35.7100375, distance: 2450, heading: 335, pitch: -6 }, performance: { loop: true, clouds: "off", skytreeBand: { cycleSec: 24, climbSec: 19.6, bandHalfM: 55, featherM: 25, bottomM: 23.558, topM: 634.884, decksM: [350, 450], dwellSec: 1.2 }, shots: [{ camera: { lng: 139.810709, lat: 35.7100375, distance: 2450, heading: 335, pitch: -6 }, durationSec: 8, ease: "inout" }, { camera: { lng: 139.810709, lat: 35.7100375, distance: 2350, heading: 275, pitch: -4 }, durationSec: 8, ease: "inout" }, { camera: { lng: 139.810709, lat: 35.7100375, distance: 2550, heading: 30, pitch: -8 }, durationSec: 8, ease: "out" }] }, seed: 42, codeVersion: CODE_VERSION },
+  { id: "exp070-skytree-band-track", experiment: "EXP-070", title: "視線の帯・追従 / 光の帯は実測の高さを登り、カメラは帯と共に登る", place: "sumida", time: "night", mode: "standard", cameraOverride: { lng: 139.810709, lat: 35.7100375, distance: 2450, heading: 335, pitch: -6 }, performance: { loop: true, clouds: "off", skytreeBand: { cycleSec: 24, climbSec: 19.6, bandHalfM: 55, featherM: 25, bottomM: 23.558, topM: 634.884, decksM: [350, 450], dwellSec: 1.2, peak: 0.9, sizeM: 3.0, floor: 0.03, trackCamera: { horizM: 230, pitchDeg: 12, minCamAltM: 10, heading: 335, blendSec: 1.2, context: { distance: 2450, heading: 335, pitch: -6 } } }, shots: [{ camera: { lng: 139.810709, lat: 35.7100375, distance: 2450, heading: 335, pitch: -6 }, durationSec: 8, ease: "inout" }, { camera: { lng: 139.810709, lat: 35.7100375, distance: 2450, heading: 335, pitch: -6 }, durationSec: 8, ease: "inout" }, { camera: { lng: 139.810709, lat: 35.7100375, distance: 2450, heading: 335, pitch: -6 }, durationSec: 8, ease: "inout" }] }, seed: 42, codeVersion: CODE_VERSION },
 ];
 
 export function effectiveCamera(recipe: Recipe): PlaceDef["camera"] {
