@@ -630,9 +630,12 @@ async function main() {
       // readable; before arrival it is the dark base as always.
       // EXP-028/048/049 never set ember, so their two-state read is
       // unchanged. The ember's luminance (0xffa64d, Rec.709 ~0.81,
-      // x 0.45 = ~0.36 pre-exposure) stays under the 0.55 selective
+      // x 0.22 = ~0.18 pre-exposure) stays under the 0.55 selective
       // bloom threshold — lit but calm, apart from the 1.8 flash in
-      // hue and intensity (the EXP-031 settle precedent).
+      // hue and intensity (the EXP-031 settle precedent). Session 1
+      // shipped x 0.45 (~0.36); CHECK 1 found that read as a strong
+      // ochre wash, not a faint afterglow, and session 2 halved it
+      // (see EXP-054.md).
       const ember = recipe.performance.front.ember;
       if (ember && behind > recipe.performance.front.speed * recipe.performance.front.flashSec) return { color: new Color().setHex(0x141c2c), emissive: new Color().setHex(ember.hex), emissiveIntensity: ember.intensity, metalness: 0, roughness: 1, opacity: 1, show: true };
       return { color: new Color().setHex(0x141c2c), emissive: new Color().setHex(0x000000), emissiveIntensity: 0, metalness: 0, roughness: 1, opacity: 1, show: true };
