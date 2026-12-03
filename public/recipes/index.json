@@ -3309,9 +3309,9 @@
       "cameraOverride": {
         "lng": 139.7671,
         "lat": 35.6812,
-        "distance": 10000,
+        "distance": 8600,
         "heading": 315,
-        "pitch": -45
+        "pitch": -33
       },
       "performance": {
         "loop": true,
@@ -3332,9 +3332,9 @@
             "camera": {
               "lng": 139.7671,
               "lat": 35.6812,
-              "distance": 10000,
+              "distance": 8600,
               "heading": 315,
-              "pitch": -45
+              "pitch": -33
             },
             "durationSec": 8,
             "ease": "inout"
@@ -3354,9 +3354,9 @@
             "camera": {
               "lng": 139.7671,
               "lat": 35.6812,
-              "distance": 10000,
+              "distance": 8600,
               "heading": 315,
-              "pitch": -45
+              "pitch": -33
             },
             "durationSec": 8,
             "ease": "out"
