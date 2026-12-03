@@ -2999,6 +2999,83 @@
       "codeVersion": "0.1.0"
     },
     {
+      "id": "exp056-tallest-map",
+      "experiment": "EXP-056",
+      "title": "一番高い棟の地図 / 色はそのセルでいちばん高い棟1棟の高さのクラスだけが決める",
+      "place": "tokyo",
+      "time": "night",
+      "mode": "standard",
+      "cameraOverride": {
+        "lng": 139.7671,
+        "lat": 35.6812,
+        "distance": 10000,
+        "heading": 315,
+        "pitch": -45
+      },
+      "performance": {
+        "loop": true,
+        "clouds": "off",
+        "voidGround": true,
+        "storeysMap": {
+          "classCount": 5,
+          "thresholds": [
+            45.4,
+            67.9,
+            141.3,
+            199.4
+          ],
+          "shades": [
+            0.075,
+            0.151,
+            0.253,
+            0.439,
+            0.941
+          ],
+          "startSec": 2,
+          "stepSec": 3.6,
+          "flashSec": 0.45,
+          "field": "tallest"
+        },
+        "shots": [
+          {
+            "camera": {
+              "lng": 139.7671,
+              "lat": 35.6812,
+              "distance": 10000,
+              "heading": 315,
+              "pitch": -45
+            },
+            "durationSec": 8,
+            "ease": "inout"
+          },
+          {
+            "camera": {
+              "lng": 139.76717,
+              "lat": 35.68049,
+              "distance": 1800,
+              "heading": 315,
+              "pitch": -50
+            },
+            "durationSec": 8,
+            "ease": "out"
+          },
+          {
+            "camera": {
+              "lng": 139.7671,
+              "lat": 35.6812,
+              "distance": 10000,
+              "heading": 315,
+              "pitch": -45
+            },
+            "durationSec": 8,
+            "ease": "out"
+          }
+        ]
+      },
+      "seed": 42,
+      "codeVersion": "0.1.0"
+    },
+    {
       "id": "exp051-usage-ridge",
       "experiment": "EXP-051",
       "title": "用途の稜線 / 高さは用途ごとの体積だけが決める",

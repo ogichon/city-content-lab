@@ -68,7 +68,7 @@ const stageCode = stripTypeScriptTypes(read('src/stage.ts')).replace(/^import .*
 const recipeCode = stripTypeScriptTypes(recipes).replaceAll('export ', '');
 const timeline = vm.runInNewContext(recipeCode + '\n' + stageCode + '\n({stageFrame, RECIPES, PLACES, frontDistanceAt, frontIntersectionPoints});');
 const performances = timeline.RECIPES.filter(r => r.performance);
-assert.equal(performances.length, 44);
+assert.equal(performances.length, 45);
 for (const recipe of performances.filter(r => r.performance.progressCurve !== 'tide' && !r.performance.water)) {
   // The house form is 3 shots. EXP-051 session 2 is the one
   // scoped exception: its 8 shots are beat-aligned (a travel +
@@ -764,12 +764,14 @@ assert.equal(exp037.performance.voidGround, true, 'exp037 opts into the void gro
 // EXP-052's radius ridge shares it once more (the same void, the
 // volume field gated by the camera's radius — EXP-052.md), and
 // EXP-055's Shinjuku storeys map shares it again (the same void,
-// the storeys field's second field — EXP-055.md), so the pin
-// now names exactly the seven void recipes. skyline
+// the storeys field's second field — EXP-055.md), and
+// EXP-056's tallest map shares it once more (the same void,
+// the same field's third quantity — EXP-056.md), so the pin
+// now names exactly the eight void recipes. skyline
 // remains exp037's alone, and no other recipe's ground or
 // behaviour can change (the regression pin for the spike).
 for (const r of tl037.RECIPES) {
-  if (r.id === 'exp037-skyline' || r.id === 'exp039-volume-ridge' || r.id === 'exp044-storeys-terrain' || r.id === 'exp050-storeys-map' || r.id === 'exp051-usage-ridge' || r.id === 'exp052-radius-ridge' || r.id === 'exp055-shinjuku-storeys') continue;
+  if (r.id === 'exp037-skyline' || r.id === 'exp039-volume-ridge' || r.id === 'exp044-storeys-terrain' || r.id === 'exp050-storeys-map' || r.id === 'exp051-usage-ridge' || r.id === 'exp052-radius-ridge' || r.id === 'exp055-shinjuku-storeys' || r.id === 'exp056-tallest-map') continue;
   assert.equal(r.performance?.voidGround, undefined, `${r.id} must not set voidGround`);
   assert.equal(r.performance?.skyline, undefined, `${r.id} must not set skyline`);
 }
@@ -2176,9 +2178,10 @@ assert.equal(exp050.performance.voidGround, true, 'exp050 stands in the void');
 assert.equal(exp050.performance.storeysRidge, undefined, 'the map is not the terrain (no extrusion)');
 assert.equal(exp050.performance.volumeRidge, undefined, 'the map is not the volume ridge');
 for (const r of tl050.RECIPES) {
-  // EXP-055 is the flag's second user (field: "shinjuku") — its
-  // own contract block pins it; every other recipe stays out.
-  if (r.id === 'exp050-storeys-map' || r.id === 'exp055-shinjuku-storeys') continue;
+  // EXP-055 is the flag's second user (field: "shinjuku") and
+  // EXP-056 its third (field: "tallest") — their own contract
+  // blocks pin them; every other recipe stays out.
+  if (r.id === 'exp050-storeys-map' || r.id === 'exp055-shinjuku-storeys' || r.id === 'exp056-tallest-map') continue;
   assert.equal(r.performance?.storeysMap, undefined, `${r.id} must not set storeysMap`);
 }
 // Framing: the wide shot is EXP-039's adjusted wide verbatim;
@@ -3052,3 +3055,211 @@ assert.ok(viewer.includes('registerMesh("storeysMap", ShinjukuStoreysMapDesc as 
 assert.ok(viewer.includes('smCfg.field === "shinjuku"'), 'the field branch is the recipe flag');
 assert.ok(viewer.includes('storeysMapMeta = smShinjuku ? SHINJUKU_STOREYS_META : STOREYS_RIDGE_META'), 'caption counts follow the field');
 console.log('PASS: EXP-055 Shinjuku storeys map (gate pinned from the baked module: coverage 0.9031; class design recomputed — this field\'s percentile thresholds, counts, cumulative rows; session-2 shade ladder pinned — displayed steps 0.22/0.18/0.16/0.14 under the B1 chain; inversion anchor pinned — volume peak in the bottom class; shared clock published for exp055; framing under projCal: wide worst over centres + ring vertices is the registered 0.788 <= 0.8 at 5,150 m, peak registered in wide and medium; desc = EXP-050 subclass on the cell source only)');
+
+// EXP-056 contract: the tallest map is EXP-050's flat class
+// map with the QUANTITY changed — the same opt-in flag
+// (performance.storeysMap) with field: "tallest", the same
+// assembly clock (stage.ts's storeysMapAt, shared, published
+// for this recipe too), TallestMapDesc (EXP-050's desc with
+// the cell source and the classed value overridden), fed by
+// the max-height aggregation (src/tallestCells.ts: the SAME
+// 1,173 H3 res-10 cells as EXP-039/044/050 — geometry
+// verbatim from src/storeysCells.ts — each cell's quantity
+// the MAXIMUM of its buildings' recorded measuredHeight,
+// NOT a sum; 27,445 buildings, 26,186 with a height record,
+// 1,153 cells with a defined max, 20 cells where no building
+// carries a height at all dark in every phase). The gate
+// that admitted the quantity (queue-4 P4) is pinned from
+// the baked module: >=150 m cells 45, top-20 overlap 9 vs
+// the volume portrait and 0 vs the storeys portrait. The
+// class design is the defined-max population's own: five
+// classes on its [50 / 80 / 95 / 99] percentiles (thresholds
+// 45.4 / 67.9 / 141.3 / 199.4 m; class counts 576 / 346 /
+// 173 / 46 / 12), the 235.2 m peak in the top class.
+const tl056 = vm.runInNewContext(recipeCode + '\n' + stageCode + '\n({stageFrame, storeysMapAt, storeysClassOf, RECIPES});');
+const exp056 = performances.find(r => r.id === 'exp056-tallest-map');
+assert.ok(exp056, 'exp056-tallest-map performance exists');
+assert.deepEqual(JSON.parse(JSON.stringify(exp056.performance.storeysMap)), { classCount: 5, thresholds: [45.4, 67.9, 141.3, 199.4], shades: [0.075, 0.151, 0.253, 0.439, 0.941], startSec: 2, stepSec: 3.6, flashSec: 0.45, field: 'tallest' }, 'storeys map config = EXP-056.md design (the form\'s displayed-luminance ladder, EXP-050 clock, this quantity\'s thresholds)');
+assert.equal(exp056.place, 'tokyo', 'the piece stands on the Tokyo Station place');
+assert.equal(exp056.performance.voidGround, true, 'exp056 stands in the void');
+assert.equal(exp056.performance.storeysRidge, undefined, 'the map is not the terrain');
+assert.equal(exp056.performance.volumeRidge, undefined, 'the map is not the volume ridge');
+assert.equal(exp050.performance.storeysMap.field, undefined, 'EXP-050 keeps the default field — its behaviour is unchanged');
+assert.equal(exp055.performance.storeysMap.field, 'shinjuku', 'EXP-055 keeps its field — its behaviour is unchanged');
+// Framing (EXP-056.md): EXP-050's grammar — target / heading
+// / pitch verbatim, the wide pulled back to 10,000 m (the
+// verbatim 7,600 m wide breaks the calibrated discipline for
+// the full cell set: worst 1.126), the medium on the class>=3
+// centroid at EXP-050's medium values. cameraOverride IS the
+// wide (static seam).
+assert.deepEqual(JSON.parse(JSON.stringify(exp056.cameraOverride)), { lng: 139.7671, lat: 35.6812, distance: 10000, heading: 315, pitch: -45 }, 'cameraOverride = the wide on the Tokyo anchor at 10,000 m');
+assert.deepEqual(JSON.parse(JSON.stringify(exp056.performance.shots[0].camera)), JSON.parse(JSON.stringify(exp056.cameraOverride)), 'wide shot = cameraOverride');
+assert.deepEqual(JSON.parse(JSON.stringify(exp056.performance.shots[2].camera)), JSON.parse(JSON.stringify(exp056.cameraOverride)), 'return shot = the wide');
+assert.deepEqual(JSON.parse(JSON.stringify(exp056.performance.shots[1].camera)), { lng: 139.76717, lat: 35.68049, distance: 1800, heading: 315, pitch: -50 }, 'medium targets the class>=3 centroid (the station district)');
+// The shared clock publishes for exp056 exactly as for exp050.
+const cfg056 = exp056.performance.storeysMap;
+assert.equal(tl056.stageFrame(exp056, 1).storeysMapStep, 0);
+assert.equal(tl056.stageFrame(exp056, 3).storeysMapMinClass, 4);
+assert.equal(tl056.stageFrame(exp056, 2.2).storeysMapFlashClass, 4, 'the top class flashes on entry');
+assert.equal(tl056.stageFrame(exp056, 16.4).storeysMapMinClass, 0, 'the bottom class is on the map from 16.4 s');
+assert.equal(tl056.stageFrame(exp056, 20).storeysMapPhase, 'hold');
+assert.equal(tl056.stageFrame(exp056, 12).ridgeExtrude, undefined, 'exp056 does not publish EXP-039 state');
+// The aggregation module, pinned against the gate measurement.
+const tallestCode = stripTypeScriptTypes(read('src/tallestCells.ts')).replace(/^import .*;$/gm, '').replaceAll('export ', '');
+const tallestMod = vm.runInNewContext(tallestCode + '\n({TALLEST_CELLS, TALLEST_META});');
+const meta056 = tallestMod.TALLEST_META;
+assert.equal(meta056.anchor.lng, 139.7671); assert.equal(meta056.anchor.lat, 35.6812);
+assert.equal(meta056.h3Resolution, 10);
+assert.equal(meta056.areaRadiusM, 2800);
+assert.equal(meta056.aggregatedBuildings, 27445);
+assert.equal(meta056.heightKnownBuildings, 26186);
+assert.equal(meta056.excludedNoHeight, 1259);
+assert.ok(Math.abs(meta056.heightCoverageShare - 0.9541) < 0.0001, 'height coverage 0.9541 (the gate\'s measurement)');
+assert.equal(meta056.cellsTotal, 1173);
+assert.equal(meta056.cellsStanding, 1153);
+assert.equal(meta056.cellsFlatDark, 20);
+assert.equal(meta056.maxHeightM, 235.2);
+assert.equal(tallestMod.TALLEST_CELLS.length, 1173);
+assert.equal(tallestMod.TALLEST_CELLS.reduce((a, c) => a + c.n, 0), 27445, 'every field building is in exactly one cell');
+assert.equal(tallestMod.TALLEST_CELLS.filter(c => c.dark === 1).length, 20, 'no-height-record cells are the dark cells');
+assert.equal(tallestMod.TALLEST_CELLS.filter(c => c.dark === 0).length, 1153, 'standing cells = the defined-max population');
+assert.ok(tallestMod.TALLEST_CELLS.filter(c => c.dark === 1).every(c => c.cov === 0 && c.m === 0), 'dark means NO height record at all (the max dark rule, EXP-056.md)');
+// Geometry identity: the same field, cell-for-cell — centres
+// and drawn rings equal EXP-050's module at every index.
+for (let i = 0; i < 1173; i++) {
+  assert.equal(tallestMod.TALLEST_CELLS[i].c[0], scellsMod.STOREYS_CELLS[i].c[0], `cell ${i} centre x matches EXP-050`);
+  assert.equal(tallestMod.TALLEST_CELLS[i].c[1], scellsMod.STOREYS_CELLS[i].c[1], `cell ${i} centre z matches EXP-050`);
+  assert.equal(JSON.stringify(tallestMod.TALLEST_CELLS[i].ring), JSON.stringify(scellsMod.STOREYS_CELLS[i].ring), `cell ${i} ring matches EXP-050`);
+  assert.equal(tallestMod.TALLEST_CELLS[i].n, scellsMod.STOREYS_CELLS[i].n, `cell ${i} building count matches EXP-050`);
+}
+// The class table, recomputed from the baked module.
+const classCounts056 = [0, 0, 0, 0, 0];
+for (const c of tallestMod.TALLEST_CELLS) {
+  if (c.dark === 1) continue;
+  const k = tl056.storeysClassOf(c.m, cfg056.thresholds);
+  assert.ok(k >= 0 && k <= 4, 'every standing cell has a class');
+  classCounts056[k]++;
+}
+assert.deepEqual(classCounts056, [576, 346, 173, 46, 12], 'class counts = gate measurement');
+const sortedM056 = tallestMod.TALLEST_CELLS.filter(c => c.dark === 0).map(c => c.m).sort((a, b) => a - b);
+for (const [thr, share] of [[45.4, 0.5], [67.9, 0.8], [141.3, 0.95], [199.4, 0.99]]) {
+  const below = sortedM056.filter(m => m < thr).length / sortedM056.length;
+  assert.ok(Math.abs(below - share) < 0.005, `threshold ${thr} sits at the ${(share * 100)}th percentile (got ${(below * 100).toFixed(2)}%)`);
+}
+const rows056 = [];
+for (let step = 1; step <= 5; step++) {
+  const entering = 5 - step;
+  let cumCells = 0;
+  for (const c of tallestMod.TALLEST_CELLS) {
+    if (c.dark === 1) continue;
+    if (tl056.storeysClassOf(c.m, cfg056.thresholds) >= entering) cumCells++;
+  }
+  rows056.push(cumCells);
+}
+assert.deepEqual(rows056, [12, 58, 231, 577, 1153], 'cumulative cells per reveal step');
+// Gate bars from the module: the tall population exists, and
+// the portrait is NOT either accumulation portrait (top-20
+// overlap recomputed cell-for-cell against both modules).
+const top20Of = (cells, val) => cells.map((c, i) => [val(c), i]).sort((a, b) => b[0] - a[0]).slice(0, 20).map(([, i]) => `${cells[i].c[0]},${cells[i].c[1]}`);
+const topMax056 = new Set(top20Of(tallestMod.TALLEST_CELLS.filter(c => c.dark === 0), c => c.m));
+assert.equal(tallestMod.TALLEST_CELLS.filter(c => c.dark === 0 && c.m >= 150).length, 45, 'gate bar 1: 45 cells at >=150 m');
+assert.equal(tallestMod.TALLEST_CELLS.filter(c => c.dark === 0 && c.m >= 200).length, 10, 'gate distribution: 10 cells at >=200 m');
+const ovVol056 = top20Of(cellsMod.VOLUME_CELLS, c => c.v).filter(k => topMax056.has(k)).length;
+const ovSto056 = top20Of(scellsMod.STOREYS_CELLS, c => c.s).filter(k => topMax056.has(k)).length;
+assert.equal(ovVol056, 9, 'gate bar 2: top-20 overlap vs the volume portrait = 9 (<= 10)');
+assert.equal(ovSto056, 0, 'gate bar 2: top-20 overlap vs the storeys portrait = 0 (<= 10)');
+// Anchors: the field's tallest building is the top class and
+// stands in an accumulation backwater (its cell's storeys
+// sum is 9); both sibling peaks land mid-portrait here —
+// EXP-039's volume peak cell (Otemachi) is class 3 by max,
+// EXP-050's storeys peak cell (Ginza) only class 2.
+const peak056 = tallestMod.TALLEST_CELLS.reduce((a, b) => (b.m > a.m ? b : a));
+assert.equal(peak056.m, 235.2, 'the field peak cell carries the 235.2 m building');
+assert.equal(tl056.storeysClassOf(peak056.m, cfg056.thresholds), 4, 'field peak = top class');
+assert.equal(meta056.tallestCell.heightM, 235.2);
+const peakSto056 = scellsMod.STOREYS_CELLS[tallestMod.TALLEST_CELLS.indexOf(peak056)];
+assert.equal(peakSto056.s, 9, 'the peak cell\'s storeys sum is 9 — invisible in the storeys portrait');
+const volPeak056 = tallestMod.TALLEST_CELLS[cellsMod.VOLUME_CELLS.indexOf(tallest039)];
+assert.equal(volPeak056.m, 191, 'the volume peak cell\'s tallest building is 191.0 m');
+assert.equal(tl056.storeysClassOf(volPeak056.m, cfg056.thresholds), 3, 'the volume peak is class 3 by max — high, but not the top');
+const ginza056 = tallestMod.TALLEST_CELLS[scellsMod.STOREYS_CELLS.indexOf(ginza050)];
+assert.equal(ginza056.m, 91.5, 'the storeys peak cell\'s tallest building is 91.5 m');
+assert.equal(tl056.storeysClassOf(ginza056.m, cfg056.thresholds), 2, 'the storeys peak is class 2 by max — the middle of this portrait');
+// The shade ladder, forward-computed through the B1 display
+// chain (night exposure x2.125, three's ACES approximation,
+// linear->sRGB; displayed relative luminance of the encoded
+// colour, top face): the form's ladder lands on its targets
+// with every step >= 0.14, and the two darks sit where
+// EXP-055's session 2 recorded them (coverage-dark 0.379
+// between classes 0 and 1 by luminance, separated by hue;
+// unrevealed 0.047).
+const aces056 = x => Math.min(1, Math.max(0, (x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14)));
+const srgb056 = c => (c <= 0.0031308 ? 12.92 * c : 1.055 * Math.pow(c, 1 / 2.4) - 0.055);
+const lin056 = c => (c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4));
+const dispL056 = rgb => { const e = rgb.map(v => srgb056(aces056(v * 2.125))); return 0.2126 * lin056(e[0]) + 0.7152 * lin056(e[1]) + 0.0722 * lin056(e[2]); };
+const diff056 = 0.5 + 0.5 * (0.7 / Math.hypot(-0.4, 0.7, 0.6));
+const porc056 = [0.749, 0.788, 0.851], dark056 = [0.078, 0.110, 0.173];
+const disp056 = cfg056.shades.map(s => dispL056(porc056.map(p => p * s * (0.75 + 0.45 * diff056))));
+const targets056 = [0.20, 0.42, 0.60, 0.76, 0.90];
+disp056.forEach((d, i) => assert.ok(Math.abs(d - targets056[i]) < 0.012, `class ${i} displays at ${targets056[i]} (got ${d.toFixed(3)})`));
+for (let i = 1; i < 5; i++) assert.ok(disp056[i] - disp056[i - 1] >= 0.13, `displayed step ${i} >= 0.14 nominal (got ${(disp056[i] - disp056[i - 1]).toFixed(3)})`);
+assert.ok(Math.abs(dispL056(dark056.map(d => d * (0.7 + 0.5 * diff056))) - 0.379) < 0.01, 'coverage-dark displays at 0.379 (the recorded B1-chain value)');
+assert.ok(Math.abs(dispL056(dark056.map(d => d * 0.2 * (0.7 + 0.5 * diff056))) - 0.047) < 0.01, 'unrevealed displays at 0.047 (the B1 calibration)');
+// Framing under the calibrated projector (projCal, K = 1.25,
+// EXP-054): the wide holds the whole field inside the margin
+// discipline, and the registered positions of the peak, the
+// cluster peak and the isolated spires (wide), the peak and
+// the cluster peak (medium), plus the medium's contents.
+const wide056 = exp056.performance.shots[0].camera;
+const med056 = exp056.performance.shots[1].camera;
+let worst056 = 0;
+for (const c of tallestMod.TALLEST_CELLS) {
+  for (const p of [c.c, ...c.ring]) {
+    const lng = 139.7671 + (-p[0]) / (111320 * Math.cos(35.6812 * Math.PI / 180));
+    const lat = 35.6812 + p[1] / 110540;
+    const q = projCal(wide056, lng, lat);
+    worst056 = Math.max(worst056, Math.abs(q.fx), Math.abs(q.fy));
+  }
+}
+assert.ok(worst056 <= 0.80, `wide holds every cell centre + ring vertex inside the calibrated margin (got ${worst056.toFixed(3)})`);
+assert.ok(worst056 > 0.74 && worst056 < 0.80, `wide worst is the registered 0.786 (the south-east rim vertex, got ${worst056.toFixed(3)})`);
+const reg056 = (cam, lng, lat, fx, fy, name) => {
+  const q = projCal(cam, lng, lat);
+  assert.ok(Math.abs(q.fx - fx) < 0.03 && Math.abs(q.fy - fy) < 0.03, `${name} at (${fx >= 0 ? '+' : ''}${fx.toFixed(2)}, ${fy >= 0 ? '+' : ''}${fy.toFixed(2)}) (got ${q.fx.toFixed(3)} / ${q.fy.toFixed(3)})`);
+};
+reg056(wide056, 139.76858, 35.67882, -0.02, -0.06, 'the 235.2 m peak cell in the wide (frame centre)');
+reg056(wide056, 139.76494, 35.68524, 0.03, 0.09, 'the Otemachi cluster peak (205.7 m) in the wide');
+reg056(wide056, 139.77793, 35.66687, -0.09, -0.44, 'the Akashicho spire (211.6 m) in the wide');
+reg056(wide056, 139.77682, 35.65973, -0.24, -0.59, 'the Kachidoki spire (203.5 m) in the wide');
+reg056(wide056, 139.78315, 35.66447, -0.06, -0.60, 'the Tsukishima spire (185.7 m) in the wide');
+reg056(wide056, 139.74074, 35.67342, -0.40, 0.21, 'the Nagatacho spire (199.4 m) in the wide');
+reg056(med056, 139.76858, 35.67882, -0.05, -0.31, 'the 235.2 m peak cell in the medium');
+reg056(med056, 139.76494, 35.68524, 0.20, 0.56, 'the Otemachi cluster peak (205.7 m) in the medium');
+const medCounts056 = [0, 0, 0, 0, 0];
+let medDark056 = 0;
+for (const c of tallestMod.TALLEST_CELLS) {
+  const lng = 139.7671 + (-c.c[0]) / (111320 * Math.cos(35.6812 * Math.PI / 180));
+  const lat = 35.6812 + c.c[1] / 110540;
+  const q = projCal(med056, lng, lat);
+  if (Math.abs(q.fx) <= 1 && Math.abs(q.fy) <= 1) {
+    if (c.dark === 1) medDark056++;
+    else medCounts056[tl056.storeysClassOf(c.m, cfg056.thresholds)]++;
+  }
+}
+assert.deepEqual(medCounts056, [78, 51, 35, 28, 8], 'medium contents per class (200 standing cells in frame, every class present)');
+assert.equal(medCounts056[3] + medCounts056[4], 36, 'medium holds 36 of the 58 top-two-class cells');
+assert.equal(medDark056, 6, 'medium holds 6 dark cells');
+// Desc + viewer wiring: the subclass, the field branch, the
+// max-semantics captions.
+const tallestMeshSrc = read('src/tallestMapMesh.ts');
+assert.ok(tallestMeshSrc.includes('extends StoreysMapDesc'), 'tallest desc parameterises EXP-050\'s desc');
+assert.ok(tallestMeshSrc.includes('TALLEST_CELLS'), 'tallest desc draws the tallest cells');
+assert.ok(tallestMeshSrc.includes('(cell as TallestCell).m'), 'the classed value is the cell max, not a sum');
+assert.ok(viewer.includes('registerMesh("storeysMap", TallestMapDesc as any)'), 'viewer registers the Tallest desc under the shared mesh name for the tallest field');
+assert.ok(viewer.includes('smCfg.field === "tallest"'), 'the tallest branch is the recipe flag');
+assert.ok(viewer.includes('tallestMapMeta = TALLEST_META'), 'caption counts follow the tallest aggregation');
+assert.ok(viewer.includes('storeysClassOf(cell.m, smCfg.thresholds)'), 'caption table is computed from the max aggregation with the shared classifier');
+assert.ok(viewer.includes('最も高い棟は'), 'the top step names the field\'s tallest building');
+assert.ok(viewer.includes('高さの記録がない'), 'caption counts the buildings with no height record');
+assert.ok(viewer.includes('高さの記録のない'), 'caption names the no-record cells that never take colour');
+console.log('PASS: EXP-056 tallest map (gate pinned from the baked module: 45 cells >=150 m, top-20 overlap 9 vs volume / 0 vs storeys; geometry identical to EXP-050 cell-for-cell; class design recomputed — the defined-max population\'s percentile thresholds, counts, cumulative rows; dark rule = no height record at all (20 cells); anchors pinned — the 235.2 m peak invisible in both accumulation portraits (storeys sum 9), the volume peak class 3 and the storeys peak class 2 by max; shade ladder forward-computed through the B1 chain to its displayed targets; shared clock published for exp056; framing under projCal: wide worst 0.786 <= 0.8 at 10,000 m, peak at frame centre, spires registered, medium contents pinned)');

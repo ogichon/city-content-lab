@@ -9,6 +9,8 @@ import { StoreysRidgeDesc } from "./storeysRidgeMesh";
 import { StoreysMapDesc } from "./storeysMapMesh";
 import { ShinjukuStoreysMapDesc } from "./shinjukuStoreysMapMesh";
 import { SHINJUKU_STOREYS_CELLS, SHINJUKU_STOREYS_META } from "./shinjukuStoreysCells";
+import { TallestMapDesc } from "./tallestMapMesh";
+import { TALLEST_CELLS, TALLEST_META } from "./tallestCells";
 import { UsageRidgeDesc } from "./usageRidgeMesh";
 import { RadiusRidgeDesc } from "./radiusRidgeMesh";
 import { USAGE_RIDGE_META } from "./usageCells";
@@ -305,6 +307,17 @@ async function main() {
   // (set at stage setup, in the registration branch below).
   // Both metas carry the same field names by construction.
   let storeysMapMeta: typeof STOREYS_RIDGE_META | typeof SHINJUKU_STOREYS_META = STOREYS_RIDGE_META;
+  // EXP-056: the tallest map's caption state — kept separate
+  // from storeysMapMeta because the max quantity's honesty
+  // line has a different shape (no total: a max has no sum to
+  // publish). tallestMapMeta is set at stage setup only when
+  // storeysMap.field is "tallest" (undefined for every other
+  // recipe, so EXP-050/055 take their existing caption path
+  // byte-unchanged); tallestMapTable is the per-step readout
+  // computed once at setup from TALLEST_CELLS: the entering
+  // class's minimum height and the cumulative cells on the map.
+  let tallestMapMeta: typeof TALLEST_META | undefined;
+  let tallestMapTable: Array<{ minHeight: number; cumCells: number }> = [];
   // EXP-051: usage-ridge state — the same pattern as the
   // ridge's, for the usage-split field. usageRidgeMesh is the
   // UsageRidgeDesc handle (undefined for every other recipe);
@@ -1550,28 +1563,51 @@ async function main() {
     // caption's counts come from the Shinjuku aggregation. The
     // mesh name, the config key and the tick are untouched, so
     // EXP-050's path below is byte-identical in behaviour.
+    // EXP-056: the quantity extension — when field is
+    // "tallest", the SAME registration carries TallestMapDesc
+    // and the caption table + counts come from the max-height
+    // aggregation (TALLEST_CELLS / TALLEST_META, kept in their
+    // own state because a max publishes counts and a named
+    // maximum, never a sum). The else path below is EXP-050/
+    // 055's, unchanged.
     try {
       const smCfg = recipe.performance.storeysMap;
+      const smTallest = smCfg.field === "tallest";
       const smShinjuku = smCfg.field === "shinjuku";
       const smCells = smShinjuku ? SHINJUKU_STOREYS_CELLS : STOREYS_CELLS;
       storeysMapMeta = smShinjuku ? SHINJUKU_STOREYS_META : STOREYS_RIDGE_META;
-      if (smShinjuku) view.registerMesh("storeysMap", ShinjukuStoreysMapDesc as any);
+      if (smTallest) view.registerMesh("storeysMap", TallestMapDesc as any);
+      else if (smShinjuku) view.registerMesh("storeysMap", ShinjukuStoreysMapDesc as any);
       else view.registerMesh("storeysMap", StoreysMapDesc as any);
       storeysMapMesh = view.addMesh({
         geodetic: { lng: camera.lng, lat: camera.lat, height: 0, heightReference: "terrain" },
         effectIds: ["ccl-bloom"],
         storeysMap: { thresholds: recipe.performance.storeysMap.thresholds, shades: recipe.performance.storeysMap.shades, flashSec: recipe.performance.storeysMap.flashSec },
       } as any);
-      storeysMapTable = [];
-      for (let step = 1; step <= smCfg.classCount; step++) {
-        const entering = smCfg.classCount - step;
-        let cumCells = 0;
-        let cumStoreys = 0;
-        for (const cell of smCells) {
-          if (cell.dark === 1) continue;
-          if (storeysClassOf(cell.s, smCfg.thresholds) >= entering) { cumCells++; cumStoreys += cell.s; }
+      if (smTallest) {
+        tallestMapMeta = TALLEST_META;
+        tallestMapTable = [];
+        for (let step = 1; step <= smCfg.classCount; step++) {
+          const entering = smCfg.classCount - step;
+          let cumCells = 0;
+          for (const cell of TALLEST_CELLS) {
+            if (cell.dark === 1) continue;
+            if (storeysClassOf(cell.m, smCfg.thresholds) >= entering) cumCells++;
+          }
+          tallestMapTable.push({ minHeight: entering === 0 ? 0 : smCfg.thresholds[entering - 1], cumCells });
         }
-        storeysMapTable.push({ minStoreys: entering === 0 ? 0 : smCfg.thresholds[entering - 1], cumCells, cumStoreys });
+      } else {
+        storeysMapTable = [];
+        for (let step = 1; step <= smCfg.classCount; step++) {
+          const entering = smCfg.classCount - step;
+          let cumCells = 0;
+          let cumStoreys = 0;
+          for (const cell of smCells) {
+            if (cell.dark === 1) continue;
+            if (storeysClassOf(cell.s, smCfg.thresholds) >= entering) { cumCells++; cumStoreys += cell.s; }
+          }
+          storeysMapTable.push({ minStoreys: entering === 0 ? 0 : smCfg.thresholds[entering - 1], cumCells, cumStoreys });
+        }
       }
     } catch (error) { console.warn("storeys map unavailable", error); }
   }
@@ -2299,26 +2335,56 @@ async function main() {
           try { storeysMapMesh.ref.setReveal(frame.storeysMapMinClass, frame.storeysMapFlashClass, frame.storeysMapStepElapsed); }
           catch (error) { console.warn("storeys map reveal unavailable", error); }
         }
-        const row050 = frame.storeysMapStep > 0 ? storeysMapTable[frame.storeysMapStep - 1] : undefined;
-        // The bottom class's entry label is a "below the lowest
-        // threshold" bound composed from thresholds[0], NOT the
-        // table's minStoreys (which is 0 for the entering class 0
-        // and would read as the nonsense "0-storeys-and-above
-        // class"). Since session 2 the clock gives the bottom
-        // class its own entry step, so this label is what shows
-        // for a full stepSec before the completion caption.
-        const phaseText050 = frame.storeysMapPhase === "empty" ? "組み上げ前 — 地図はまだ暗い"
-          : frame.storeysMapPhase === "hold" && row050 ? `完成 — 全${recipe.performance!.storeysMap!.classCount}クラス · 色づくセル ${row050.cumCells} · ${row050.cumStoreys}階`
-          : row050 && frame.storeysMapMinClass === 0 ? `${recipe.performance!.storeysMap!.thresholds[0]}階未満のクラス — ここまで ${row050.cumCells}セル · ${row050.cumStoreys}階`
-          : row050 ? `${row050.minStoreys}階以上のクラス — ここまで ${row050.cumCells}セル · ${row050.cumStoreys}階`
-          : "";
-        const captionText = `${recipe.title} / ${phaseText050} · 集約 ${storeysMapMeta.aggregatedBuildings}棟 · 階数の記録がない ${storeysMapMeta.excludedNoStoreys}棟は数えない · 合計 ${storeysMapMeta.totalStoreys}階 · 記録の薄い ${storeysMapMeta.cellsFlatDark}セルは暗いまま`;
-        if (captionText !== storeysMapCaptionShown) {
-          storeysMapCaptionShown = captionText;
-          (stageState as any).caption = captionText;
-          const captionEl = document.getElementById("stage-caption");
-          if (captionEl) captionEl.textContent = captionText;
-          renderProbeText();
+        if (tallestMapMeta) {
+          // EXP-056: the max-height map's captions. The quantity
+          // is a MAX, not a sum, and the texts say so: classes
+          // are named by their real height threshold with
+          // cumulative CELL counts only (no cumulative value —
+          // a max has none), the top step names the field's
+          // single tallest building, and the standing line
+          // counts the buildings with no height record (never
+          // counted — they simply never compete for a cell's
+          // max) and the cells where no building carries a
+          // height at all (dark in every phase). The bottom
+          // class is named by its below-threshold bound, as in
+          // EXP-050's session 2.
+          const row056 = frame.storeysMapStep > 0 ? tallestMapTable[frame.storeysMapStep - 1] : undefined;
+          const phaseText056 = frame.storeysMapPhase === "empty" ? "組み上げ前 — 地図はまだ暗い"
+            : frame.storeysMapPhase === "hold" && row056 ? `完成 — 全${recipe.performance!.storeysMap!.classCount}クラス · 色づくセル ${row056.cumCells} · 最も高い棟 ${tallestMapMeta.maxHeightM}m`
+            : row056 && frame.storeysMapStep === 1 ? `${row056.minHeight}m以上のクラス — ここまで ${row056.cumCells}セル · 最も高い棟は ${tallestMapMeta.maxHeightM}m`
+            : row056 && frame.storeysMapMinClass === 0 ? `${recipe.performance!.storeysMap!.thresholds[0]}m未満のクラス — ここまで ${row056.cumCells}セル`
+            : row056 ? `${row056.minHeight}m以上のクラス — ここまで ${row056.cumCells}セル`
+            : "";
+          const captionText056 = `${recipe.title} / ${phaseText056} · 集約 ${tallestMapMeta.aggregatedBuildings}棟 · 高さの記録がない ${tallestMapMeta.excludedNoHeight}棟は数えない · 高さの記録のない ${tallestMapMeta.cellsFlatDark}セルは暗いまま`;
+          if (captionText056 !== storeysMapCaptionShown) {
+            storeysMapCaptionShown = captionText056;
+            (stageState as any).caption = captionText056;
+            const captionEl = document.getElementById("stage-caption");
+            if (captionEl) captionEl.textContent = captionText056;
+            renderProbeText();
+          }
+        } else {
+          const row050 = frame.storeysMapStep > 0 ? storeysMapTable[frame.storeysMapStep - 1] : undefined;
+          // The bottom class's entry label is a "below the lowest
+          // threshold" bound composed from thresholds[0], NOT the
+          // table's minStoreys (which is 0 for the entering class 0
+          // and would read as the nonsense "0-storeys-and-above
+          // class"). Since session 2 the clock gives the bottom
+          // class its own entry step, so this label is what shows
+          // for a full stepSec before the completion caption.
+          const phaseText050 = frame.storeysMapPhase === "empty" ? "組み上げ前 — 地図はまだ暗い"
+            : frame.storeysMapPhase === "hold" && row050 ? `完成 — 全${recipe.performance!.storeysMap!.classCount}クラス · 色づくセル ${row050.cumCells} · ${row050.cumStoreys}階`
+            : row050 && frame.storeysMapMinClass === 0 ? `${recipe.performance!.storeysMap!.thresholds[0]}階未満のクラス — ここまで ${row050.cumCells}セル · ${row050.cumStoreys}階`
+            : row050 ? `${row050.minStoreys}階以上のクラス — ここまで ${row050.cumCells}セル · ${row050.cumStoreys}階`
+            : "";
+          const captionText = `${recipe.title} / ${phaseText050} · 集約 ${storeysMapMeta.aggregatedBuildings}棟 · 階数の記録がない ${storeysMapMeta.excludedNoStoreys}棟は数えない · 合計 ${storeysMapMeta.totalStoreys}階 · 記録の薄い ${storeysMapMeta.cellsFlatDark}セルは暗いまま`;
+          if (captionText !== storeysMapCaptionShown) {
+            storeysMapCaptionShown = captionText;
+            (stageState as any).caption = captionText;
+            const captionEl = document.getElementById("stage-caption");
+            if (captionEl) captionEl.textContent = captionText;
+            renderProbeText();
+          }
         }
       }
       if (frame.usageRidgeIndex !== undefined) {
