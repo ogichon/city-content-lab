@@ -36,13 +36,16 @@ export const PLACES: Record<string, PlaceDef> = {
   // place carries none: the ground is the photo basemap and
   // terrain alone, and the subject is the point desc's tower
   // (src/skytreePointsMesh.ts) anchored at the tower itself.
-  // The default camera is EXP-066's wide (the recipe overrides
-  // it with the same keyframe).
+  // The default camera is EXP-066's principal shot (the
+  // recipe overrides it with the same keyframe). Session 2
+  // brought the framing in close (CHECK 1: the session-1
+  // wides left the band a ~20 px pillar): the eye now sits
+  // at 256 m, below the decks, looking up the shaft.
   sumida: {
     label: "墨田（東京スカイツリー）",
     note: "ビューア用タイルセットなし — 地面写真と地形のみ。被写体は実メッシュ由来の点群（EXP-066）",
     tilesets: [],
-    camera: { lng: 139.810709, lat: 35.7100375, distance: 3400, heading: 335, pitch: -20, roll: 0 },
+    camera: { lng: 139.810709, lat: 35.7100375, distance: 2450, heading: 335, pitch: -6, roll: 0 },
   },
 };
 
@@ -563,17 +566,21 @@ export interface Recipe {
     // the 9,000 points sampled from the tower's real LOD3 mesh
     // (src/skytreePoints.ts) over the Sumida photo ground — no
     // tilesets exist for the field and none are loaded — and a
-    // band of light climbs the tower's MEASURED heights over
-    // climbSec of the cycleSec loop (stage.ts's gazeBandAt):
-    // only the points whose real surface height lies within
-    // bandHalfM (feathering across featherM) of the band's
-    // centre light. bottomM / topM are the dataset's own
-    // extremes (23.558 / 634.884 — geometry-derived; the
-    // feature's bldg:measuredHeight of 355.5 m is false and is
-    // used nowhere, EXP-064 constraint 1). The rest of the
-    // cycle is the held dark above the top. Existing recipes
-    // never set this, so their behaviour is unchanged.
-    skytreeBand?: { cycleSec: number; climbSec: number; bandHalfM: number; featherM: number; bottomM: number; topM: number };
+    // band of light climbs the tower's MEASURED heights
+    // (stage.ts's gazeBandAt): only the points whose real
+    // surface height lies within bandHalfM (feathering across
+    // featherM) of the band's centre light. bottomM / topM
+    // are the dataset's own extremes (23.558 / 634.884 —
+    // geometry-derived; the feature's bldg:measuredHeight of
+    // 355.5 m is false and is used nowhere, EXP-064
+    // constraint 1). climbSec is the cycle's total MOVING
+    // time: the band moves at one constant rate and PAUSES
+    // for dwellSec at each height in decksM (session 2: the
+    // two real observation decks, 350 / 450 m); what remains
+    // of cycleSec after moving + dwells is the held dark
+    // above the top (24 - 19.6 - 2 x 1.2 = 2.0 s). Existing
+    // recipes never set this, so their behaviour is unchanged.
+    skytreeBand?: { cycleSec: number; climbSec: number; bandHalfM: number; featherM: number; bottomM: number; topM: number; decksM: number[]; dwellSec: number };
     // EXP-040 opt-in (viewer.ts / stage.ts). calendar is the real-
     // calendar clock: the loop plays ONE real month of Tokyo
     // Skytree's lighting calendar — the baked day table in
@@ -1769,21 +1776,28 @@ export const RECIPES: Recipe[] = [
   // Solamachi; heights are geometry only, the attribute's
   // 355.5 m is false and unused) stand over the Sumida photo
   // ground, and a band of light climbs the measured heights
-  // over 20 s of the 24 s loop (stage.ts's gazeBandAt): only
-  // the points inside the band (110 m thick, 25 m feather)
-  // light, so the lit slice is the tower's true cross-section
-  // at that height, rising from the triangular lattice foot
-  // (first points at 23.6 m) through both deck rings to the
-  // 634.9 m top; the last 4 s are the held dark above the top.
-  // Framing designed under projCal (K = 1.25) for the tower's
-  // priority points (base centre, top): wide 3,400 m / pitch
-  // -20 (top fy +0.57), medium 2,600 m / -18 (top fy +0.76),
-  // wide 3,400 m / -24 (top fy +0.56) — worst |f_cal| 0.76
-  // <= 0.8 over the whole loop including shot transitions,
-  // the 400 m ground-context ring inside |f| <= 0.65 at every
-  // keyframe (EXP-066.md registers the table; the tests
-  // resample the shipped stageFrame).
-  { id: "exp066-skytree-band", experiment: "EXP-066", title: "視線の帯 / 光の帯は実測の高さを登り、帯の中の点だけが灯る", place: "sumida", time: "night", mode: "standard", cameraOverride: { lng: 139.810709, lat: 35.7100375, distance: 3400, heading: 335, pitch: -20 }, performance: { loop: true, clouds: "off", skytreeBand: { cycleSec: 24, climbSec: 20, bandHalfM: 55, featherM: 25, bottomM: 23.558, topM: 634.884 }, shots: [{ camera: { lng: 139.810709, lat: 35.7100375, distance: 3400, heading: 335, pitch: -20 }, durationSec: 8, ease: "inout" }, { camera: { lng: 139.810709, lat: 35.7100375, distance: 2600, heading: 275, pitch: -18 }, durationSec: 8, ease: "inout" }, { camera: { lng: 139.810709, lat: 35.7100375, distance: 3400, heading: 30, pitch: -24 }, durationSec: 8, ease: "out" }] }, seed: 42, codeVersion: CODE_VERSION },
+  // (stage.ts's gazeBandAt): only the points inside the band
+  // (110 m thick, 25 m feather) light, so the lit slice is
+  // the tower's true cross-section at that height, rising
+  // from the triangular lattice foot (first points at
+  // 23.6 m) through both deck rings to the 634.9 m top.
+  // Session 2 (CHECK 1's prescription — session 1's 2,600-
+  // 3,400 m wides left the lit band a ~20 px white pillar):
+  // the band now moves for 19.6 s of the 24 s loop, PAUSES
+  // 1.2 s at each observation deck (350 / 450 m), and the
+  // held dark is the remaining 2.0 s; and the framing came
+  // in close under projCal (K = 1.25), the tower's priority
+  // points (base centre, top) targeted at the top fy
+  // 0.75-0.85: principal 2,450 m / pitch -6 (top fy +0.80,
+  // eye at 256 m), west 2,350 m / -4 (top fy +0.83, eye
+  // 164 m), north-east 2,550 m / -8 (top fy +0.77, eye
+  // 355 m) — the eyes sit BELOW the decks looking up the
+  // shaft (session 1's eyes were at 800-1,160 m, above the
+  // antenna, looking down). The target is the tower in
+  // every shot, so the tower stays at fx = 0 across the
+  // cuts. EXP-066.md registers the table; the tests resample
+  // the shipped stageFrame over the whole loop.
+  { id: "exp066-skytree-band", experiment: "EXP-066", title: "視線の帯 / 光の帯は実測の高さを登り、帯の中の点だけが灯る", place: "sumida", time: "night", mode: "standard", cameraOverride: { lng: 139.810709, lat: 35.7100375, distance: 2450, heading: 335, pitch: -6 }, performance: { loop: true, clouds: "off", skytreeBand: { cycleSec: 24, climbSec: 19.6, bandHalfM: 55, featherM: 25, bottomM: 23.558, topM: 634.884, decksM: [350, 450], dwellSec: 1.2 }, shots: [{ camera: { lng: 139.810709, lat: 35.7100375, distance: 2450, heading: 335, pitch: -6 }, durationSec: 8, ease: "inout" }, { camera: { lng: 139.810709, lat: 35.7100375, distance: 2350, heading: 275, pitch: -4 }, durationSec: 8, ease: "inout" }, { camera: { lng: 139.810709, lat: 35.7100375, distance: 2550, heading: 30, pitch: -8 }, durationSec: 8, ease: "out" }] }, seed: 42, codeVersion: CODE_VERSION },
 ];
 
 export function effectiveCamera(recipe: Recipe): PlaceDef["camera"] {

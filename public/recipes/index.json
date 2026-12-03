@@ -3818,29 +3818,34 @@
       "cameraOverride": {
         "lng": 139.810709,
         "lat": 35.7100375,
-        "distance": 3400,
+        "distance": 2450,
         "heading": 335,
-        "pitch": -20
+        "pitch": -6
       },
       "performance": {
         "loop": true,
         "clouds": "off",
         "skytreeBand": {
           "cycleSec": 24,
-          "climbSec": 20,
+          "climbSec": 19.6,
           "bandHalfM": 55,
           "featherM": 25,
           "bottomM": 23.558,
-          "topM": 634.884
+          "topM": 634.884,
+          "decksM": [
+            350,
+            450
+          ],
+          "dwellSec": 1.2
         },
         "shots": [
           {
             "camera": {
               "lng": 139.810709,
               "lat": 35.7100375,
-              "distance": 3400,
+              "distance": 2450,
               "heading": 335,
-              "pitch": -20
+              "pitch": -6
             },
             "durationSec": 8,
             "ease": "inout"
@@ -3849,9 +3854,9 @@
             "camera": {
               "lng": 139.810709,
               "lat": 35.7100375,
-              "distance": 2600,
+              "distance": 2350,
               "heading": 275,
-              "pitch": -18
+              "pitch": -4
             },
             "durationSec": 8,
             "ease": "inout"
@@ -3860,9 +3865,9 @@
             "camera": {
               "lng": 139.810709,
               "lat": 35.7100375,
-              "distance": 3400,
+              "distance": 2550,
               "heading": 30,
-              "pitch": -24
+              "pitch": -8
             },
             "durationSec": 8,
             "ease": "out"

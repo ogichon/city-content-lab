@@ -2718,18 +2718,25 @@ async function main() {
         // are loaded): the point tower IS the stage picture.
         // The caption narrates the band's height from the SAME
         // published centre (a 10 m readout), names the held
-        // dark above the top, and always carries the dataset's
+        // dark above the top, and — while the band dwells at
+        // an observation deck (session 2) — names the deck it
+        // rests at. It always carries the dataset's
         // provenance count. Rewritten only when the composed
         // text changes; the probe repaints in the same tick
         // (the EXP-039 caption discipline).
         (stageState as any).gazeBand = frame.gazeBand;
         (stageState as any).gazeBandPhase = frame.gazeBandPhase;
+        (stageState as any).gazeBandDeck = frame.gazeBandDeck;
         if (skytreeMesh) {
           try { skytreeMesh.ref.setBand(frame.gazeBand); }
           catch (error) { console.warn("skytree band unavailable", error); }
         }
         let bandText066: string;
         if (frame.gazeBandPhase === "dark") bandText066 = "帯は頂上を過ぎた — 塔は暗く、次の登行を待つ";
+        else if (frame.gazeBandPhase === "dwell") {
+          const deckName066 = frame.gazeBandDeck === 350 ? "天望デッキ" : frame.gazeBandDeck === 450 ? "天望回廊" : "展望デッキ";
+          bandText066 = `帯は${deckName066}（標高 ${frame.gazeBandDeck} m）に留まる — 視線はデッキの高さで止まる`;
+        }
         else if (frame.gazeBand < SKYTREE_META.minZM) bandText066 = `帯は足元へ近づく — 最初の点は標高 ${Math.round(SKYTREE_META.minZM * 10) / 10} m`;
         else if (frame.gazeBand > SKYTREE_META.maxZM) bandText066 = "帯は頂上を過ぎる";
         else bandText066 = `帯は標高 ${Math.round(frame.gazeBand / 10) * 10} m を登る`;
