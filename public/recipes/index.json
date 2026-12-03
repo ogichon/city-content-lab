@@ -2931,7 +2931,7 @@
       "cameraOverride": {
         "lng": 139.6917,
         "lat": 35.6896,
-        "distance": 5600,
+        "distance": 5150,
         "heading": 0,
         "pitch": -45
       },
@@ -2948,11 +2948,11 @@
             319
           ],
           "shades": [
-            0.282,
-            0.435,
-            0.598,
-            0.773,
-            0.959
+            0.075,
+            0.151,
+            0.253,
+            0.439,
+            0.941
           ],
           "startSec": 2,
           "stepSec": 3.6,
@@ -2964,7 +2964,7 @@
             "camera": {
               "lng": 139.6917,
               "lat": 35.6896,
-              "distance": 5600,
+              "distance": 5150,
               "heading": 0,
               "pitch": -45
             },
@@ -2986,7 +2986,7 @@
             "camera": {
               "lng": 139.6917,
               "lat": 35.6896,
-              "distance": 5600,
+              "distance": 5150,
               "heading": 0,
               "pitch": -45
             },
