@@ -174,7 +174,14 @@ export interface Recipe {
     // are simultaneous, so both fronts share the one published
     // frontRadius). Absent, the single center is the recipe target
     // and behaviour is EXP-028's exactly. See EXP-049.md.
-    front?: { speed: number; flashSec: number; cycleSec: number; places?: Array<{ at: number; label: string }>; centers?: Array<{ lng: number; lat: number; label: string }> };
+    front?: { speed: number; flashSec: number; cycleSec: number; places?: Array<{ at: number; label: string }>; centers?: Array<{ lng: number; lat: number; label: string }>; ember?: { hex: number; intensity: number } };
+    // EXP-054 opt-in (viewer.ts front style): ember is the passed
+    // state — a building the front has already passed this cycle
+    // (frontRadius - dist > speed * flashSec) holds a faint steady
+    // emissive instead of returning to the dark base, so the ground
+    // the front has crossed stays readable. The flash itself (the
+    // arrival instant) is unchanged; EXP-028/048/049 never set this,
+    // so their behaviour is unchanged. See EXP-054.md.
     // EXP-048 opt-in (viewer.ts / frontRingMesh.ts). frontRing
     // draws EXP-028's front itself as a ring: a custom MeshDesc
     // annulus (src/frontRingMesh.ts) centred on the recipe target,
@@ -725,6 +732,18 @@ export const RECIPES: Recipe[] = [
   // river crossing at r = 1,765 m; landmark bands are by radius,
   // 目安, as in EXP-028). Clouds off, as in EXP-028.
   { id: "exp049-two-fronts", experiment: "EXP-049", title: "二つの前線 / 落雷は東京駅と秋葉原 — 届いた方の前線で光る", place: "tokyo", time: "night", mode: "standard", cameraOverride: { lng: 139.7671, lat: 35.6812, distance: 2800, heading: 355, pitch: -47 }, performance: { loop: true, clouds: "off", front: { speed: 343, flashSec: 0.45, cycleSec: 12, centers: [{ lng: 139.7671, lat: 35.6812, label: "東京駅" }, { lng: 139.7733, lat: 35.6987, label: "秋葉原" }], places: [{ at: 0, label: "東京駅・秋葉原" }, { at: 650, label: "丸の内・神田" }, { at: 1007, label: "内神田で二つの輪が触れる" }, { at: 1765, label: "交点が隅田川を渡る" }, { at: 2500, label: "交点は両国・富士見へ" }, { at: 3200, label: "前線は街の端へ" }] }, frontRing: { bandWidth: 60, height: 15, bandScale: 0.04 }, shots: [{ camera: { lng: 139.7702, lat: 35.6899, distance: 2800, heading: 10, pitch: -47 }, durationSec: 8, ease: "inout" }, { camera: { lng: 139.7702, lat: 35.6899, distance: 2800, heading: 25, pitch: -47 }, durationSec: 8, ease: "inout" }, { camera: { lng: 139.7856, lat: 35.6863, distance: 1700, heading: 105, pitch: -46 }, durationSec: 8, ease: "inout" }] }, seed: 42, codeVersion: CODE_VERSION },
+  // EXP-054: the EXP-049 re-draw under its recorded prescription
+  // (queue 4, P1). Same law, same centers, same clock, same rings
+  // and markers as exp049 (the retained take); what changes is the
+  // framing — designed under the CALIBRATED projector (projCal:
+  // the pinhole's fx/fy x 1.25, effective vertical FOV 36.9 deg —
+  // EXP-054.md) so the priority window (intersection birth ->
+  // Sumida crossing, both cycles) holds all four points at
+  // |f_cal| <= 0.724 — the shot boundaries (8 s / 13.2 s), and the
+  // passed-state ember (front.ember) that keeps the crossed ground
+  // readable. The cameraOverride target stays on strike A: the
+  // viewer anchors ring A and the markers at the recipe target.
+  { id: "exp054-two-fronts", experiment: "EXP-054", title: "二つの前線、ふたたび / 落雷は東京駅と秋葉原 — 届いた方の前線で光り、前線の過ぎた街は微かに残る", place: "tokyo", time: "night", mode: "standard", cameraOverride: { lng: 139.7671, lat: 35.6812, distance: 3400, heading: 345, pitch: -45 }, performance: { loop: true, clouds: "off", front: { speed: 343, flashSec: 0.45, cycleSec: 12, centers: [{ lng: 139.7671, lat: 35.6812, label: "東京駅" }, { lng: 139.7733, lat: 35.6987, label: "秋葉原" }], places: [{ at: 0, label: "東京駅・秋葉原" }, { at: 650, label: "丸の内・神田" }, { at: 1007, label: "内神田で二つの輪が触れる" }, { at: 1765, label: "交点が隅田川を渡る" }, { at: 2500, label: "交点は両国・富士見へ" }, { at: 3200, label: "前線は街の端へ" }], ember: { hex: 0xffa64d, intensity: 0.45 } }, frontRing: { bandWidth: 60, height: 15, bandScale: 0.04 }, shots: [{ camera: { lng: 139.7702, lat: 35.6899, distance: 4000, heading: 20, pitch: -45 }, durationSec: 8, ease: "inout" }, { camera: { lng: 139.7702, lat: 35.6899, distance: 4000, heading: 355, pitch: -45 }, durationSec: 5.2, ease: "inout" }, { camera: { lng: 139.7702, lat: 35.6899, distance: 4000, heading: 50, pitch: -45 }, durationSec: 10.8, ease: "inout" }] }, seed: 42, codeVersion: CODE_VERSION },
   // EXP-029: the cadence line's fourth piece, theme-bank T4 (see
   // EXP-029.md). One rule: only buildings whose record is missing
   // disappear. Night over Chuo (Ginza -> Tsukiji), where the attribute
