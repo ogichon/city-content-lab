@@ -504,8 +504,11 @@ async function main() {
   // active only on shadowOnly recipes (exp026-shadow-only and its D1
   // clone). Any other query state — and every non-shadowOnly recipe —
   // leaves the layer props, the sun sweep and the probe byte-identical
-  // to today. The laws live in stage.ts (shadowTestCondition /
-  // shadowModelProps); see EXP-026.md's 2026-12-03 addendum.
+  // to the production path. Since EXP-065 the production payload
+  // itself carries depthWrite: true; base preserves the pre-fix
+  // payload (depthWrite: false) as the historical baseline. The laws
+  // live in stage.ts (shadowTestCondition / shadowModelProps); see
+  // EXP-026.md's 2026-12-03 addendum and EXP-065.md.
   const shadowTest = recipe.performance?.shadowOnly ? shadowTestCondition(params.get("shadowtest")) : undefined;
   const stage = params.has("stage") && !!recipe.performance?.shots.length;
   let stageStarted = false;
@@ -1708,12 +1711,23 @@ async function main() {
       // meshes' shadow casting (the SDK applies the layer model's
       // castShadow to every tile mesh; CCL never set it, so buildings
       // cast nothing today). opacity 0 + transparent removes the colour
-      // pass; depthWrite false keeps the invisible volumes from
-      // occluding the ground they shadow. See EXP-026.md.
+      // pass. depthWrite is TRUE (EXP-065): EXP-026 originally shipped
+      // false here, reasoning that it would keep the invisible volumes
+      // from occluding the ground they shadow — but the layer's initial
+      // depthWrite is applied before ModelMesh.initDepthMaterial clones
+      // the colour material, so false was inherited by every tile's
+      // shadow depth material and no shadow depth was ever written
+      // (EXP-026.md, 2026-12-03 addendum: static proof + the 5-condition
+      // real-Chrome test, in which depthWrite: true restored full
+      // shadows over a normally readable photo ground). The feared
+      // occlusion does not occur in this composition: the terrain
+      // renders in the opaque pass before the transparent casters, so
+      // the invisible volumes never hide the ground behind them.
       // The props come from stage.ts's shadowModelProps law: with no
-      // ?shadowtest flag the payload is exactly the object above; the
-      // diagnostic conditions (opaque / dwtrue / depthfix) each vary
-      // one term of it. See EXP-026.md's 2026-12-03 addendum.
+      // ?shadowtest flag the payload is the production object above;
+      // the diagnostic conditions vary it (base keeps the pre-fix
+      // depthWrite: false payload as the historical baseline). See
+      // EXP-026.md's 2026-12-03 addendum and EXP-065.md.
       ...(recipe.performance?.shadowOnly ? shadowModelProps(shadowTest) : {}),
     } } as any);
     const applyFeature = ({ featureSetId, evaluator }: any) => { evaluators.set(featureSetId, evaluator); evaluator.evaluate(style); };

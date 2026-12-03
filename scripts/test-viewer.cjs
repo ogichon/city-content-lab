@@ -194,14 +194,15 @@ assert.ok(viewer.includes('params.get("inscatter") === "off"'), 'viewer reads th
 assert.ok(viewer.includes('_instance?.inscatter'), 'viewer reads the effective inscatter back from the live pass');
 assert.ok(viewer.includes('apInscatter'), 'probe publishes the apInscatter read-back');
 console.log('PASS: B1 inscatter diagnostic flag (payload law, query parsing, probe read-back)');
-// EXP-026 shadow diagnostic (?shadowtest=): the five conditions for
-// isolating the shadow blocker. The laws are pure (stage.ts): parsing
-// accepts exactly the four named conditions, and the layer payload
-// per condition is pinned exactly — the unflagged payload must stay
-// byte-identical to the shadowOnly spread EXP-026 shipped, base and
-// depthfix share it (base differs only in the frozen sun, depthfix
-// only in the runtime patch), opaque drops the invisibility terms
-// entirely, and dwtrue flips only depthWrite.
+// EXP-026 shadow diagnostic (?shadowtest=) + EXP-065 production law.
+// The laws are pure (stage.ts): parsing accepts exactly the four
+// named conditions, and the layer payload per condition is pinned
+// exactly — since EXP-065 the unflagged (production) payload carries
+// depthWrite: true and dwtrue equals it, base and depthfix keep the
+// pre-fix payload byte-identical to what production shipped before
+// EXP-065 (base is the historical baseline, differing only in the
+// frozen sun; depthfix only in the runtime patch), and opaque drops
+// the invisibility terms entirely.
 assert.equal(timeline.shadowTestCondition('opaque'), 'opaque');
 assert.equal(timeline.shadowTestCondition('depthfix'), 'depthfix');
 assert.equal(timeline.shadowTestCondition('dwtrue'), 'dwtrue');
@@ -210,11 +211,11 @@ assert.equal(timeline.shadowTestCondition(null), undefined);
 assert.equal(timeline.shadowTestCondition(undefined), undefined);
 assert.equal(timeline.shadowTestCondition(''), undefined);
 assert.equal(timeline.shadowTestCondition('off'), undefined);
-assert.equal(JSON.stringify(timeline.shadowModelProps(undefined)), '{"castShadow":true,"transparent":true,"opacity":0,"depthWrite":false}', 'unflagged shadowOnly payload byte-identical');
-assert.equal(JSON.stringify(timeline.shadowModelProps('depthfix')), '{"castShadow":true,"transparent":true,"opacity":0,"depthWrite":false}', 'depthfix payload equals the baseline payload');
-assert.equal(JSON.stringify(timeline.shadowModelProps('base')), '{"castShadow":true,"transparent":true,"opacity":0,"depthWrite":false}', 'base payload equals the unflagged baseline payload (matched-sun baseline)');
+assert.equal(JSON.stringify(timeline.shadowModelProps(undefined)), '{"castShadow":true,"transparent":true,"opacity":0,"depthWrite":true}', 'unflagged payload is the EXP-065 production payload (depthWrite: true)');
+assert.equal(JSON.stringify(timeline.shadowModelProps('dwtrue')), '{"castShadow":true,"transparent":true,"opacity":0,"depthWrite":true}', 'dwtrue payload equals the production payload');
+assert.equal(JSON.stringify(timeline.shadowModelProps('base')), '{"castShadow":true,"transparent":true,"opacity":0,"depthWrite":false}', 'base payload byte-identical to the pre-fix production payload (historical baseline)');
+assert.equal(JSON.stringify(timeline.shadowModelProps('depthfix')), '{"castShadow":true,"transparent":true,"opacity":0,"depthWrite":false}', 'depthfix payload equals the pre-fix (base) payload');
 assert.equal(JSON.stringify(timeline.shadowModelProps('opaque')), '{"castShadow":true}', 'opaque payload is castShadow only');
-assert.equal(JSON.stringify(timeline.shadowModelProps('dwtrue')), '{"castShadow":true,"transparent":true,"opacity":0,"depthWrite":true}', 'dwtrue payload flips only depthWrite');
 assert.equal(timeline.SHADOW_TEST_SUN_ISO, '2026-10-01T15:30:00+09:00', 'shadowtest sun freeze instant');
 assert.ok(viewer.includes('shadowTestCondition(params.get("shadowtest"))'), 'viewer parses the shadowtest query flag');
 assert.ok(viewer.includes('recipe.performance?.shadowOnly ? shadowTestCondition'), 'shadowtest gated on shadowOnly recipes');
@@ -226,7 +227,7 @@ assert.ok(viewer.includes('` · shadowtest ${'), 'probe line carries the shadowt
 assert.ok(viewer.includes('(stageState as any).shadowTest = shadowTest'), 'probe publishes the parsed condition verbatim (base probes as "shadowtest base")');
 assert.ok(viewer.includes('SHADOW_TEST_SUN_ISO'), 'sun freeze wired through the pinned instant');
 assert.ok(viewer.includes('shadowTest ? SHADOW_TEST_SUN_ISO : frame.sunDate'), 'sun frozen for every flagged condition, base included');
-console.log('PASS: EXP-026 shadowtest diagnostic (condition parsing, per-condition payloads, sun freeze, probe fields)');
+console.log('PASS: EXP-026/EXP-065 shadowtest diagnostic + production law (condition parsing, per-condition payloads, sun freeze, probe fields)');
 // EXP-030: the frozen-instant contract, pinned after CHECK 1's
 // brightness anomaly turned out to be look-blend sampling rather
 // than any per-shot state (see EXP-030.md session 2). The contract:
