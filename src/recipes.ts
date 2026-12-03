@@ -531,6 +531,43 @@ export interface Recipe {
     // the date and the caption still cut hard. Existing
     // recipes never set this, so their behaviour is unchanged.
     calendarRidge?: { dayCount: number; transitionSec: number; volThresholds: number[] };
+    // EXP-059 opt-in (viewer.ts / stage.ts / lensRidgeMesh.ts).
+    // lensRidge is the radius gate's INTERSECTION: EXP-039's
+    // prism field itself (the same 1,173 cells, the same
+    // real-volume heights, the same coverage dark rule —
+    // src/volumeCells.ts unchanged), the buildings NOT drawn,
+    // the ground the void (with voidGround) — but a prism
+    // stands only while its cell's centre lies within radiusM
+    // of BOTH of two travelling ground points (the EXP-052
+    // gate doubled: the vertex shader evaluates the MINIMUM
+    // of the two gate factors per cell, stage.ts's
+    // lensGateFactorAt). Each walker travels its own gate
+    // route (gateRoutes[0] / [1], stage.ts's gateCameraAt over
+    // each — the EXP-052 session-2 decoupling doubled: the
+    // visible camera parks on EXP-039's wide, both routes
+    // travel as virtual viewpoints). The pairing is P1b, the
+    // route-measurement gate's passing design (EXP-059.md):
+    // both walkers phased at C (Marunouchi) — walker 1 runs
+    // C -> A -> B -> C, walker 2 the counter-rotation
+    // C -> B -> A -> C — so the lens (the overlap of the two
+    // 800 m discs) is born at the opening coincidence (83
+    // full cells, the Otemachi peak among them), dies for
+    // 6.84 s, is reborn at the mid-loop crossing on the
+    // Yurakucho side (85 cells, peak 137.8 m), dies again,
+    // and returns with the seam. Outside the lens the field
+    // does not merely lie flat: the map itself is dimmed to
+    // near the dark mass (the lens desc's fragment shader) —
+    // the field exists only where the two walkers' worlds
+    // overlap. Existing recipes never set this, so their
+    // behaviour is unchanged.
+    lensRidge?: {
+      radiusM: number;
+      bandM: number;
+      gateRoutes: [
+        { start: Partial<PlaceDef["camera"]> & { lng?: number; lat?: number }; shots: Array<{ camera: Partial<PlaceDef["camera"]> & { lng?: number; lat?: number }; durationSec: number; ease?: "linear" | "inout" | "out" }> },
+        { start: Partial<PlaceDef["camera"]> & { lng?: number; lat?: number }; shots: Array<{ camera: Partial<PlaceDef["camera"]> & { lng?: number; lat?: number }; durationSec: number; ease?: "linear" | "inout" | "out" }> },
+      ];
+    };
     // EXP-045 opt-in (viewer.ts / stage.ts). tochoCalendar is
     // the in-field calendar: the loop plays ONE real month of
     // the Tokyo Metropolitan Government Building's special
@@ -1515,6 +1552,39 @@ export const RECIPES: Recipe[] = [
   // 10,000 m the worst is 0.786 <= 0.8 (EXP-058.md).
   // cameraOverride IS the wide, so the loop seam is static.
   { id: "exp058-calendar-ridge", experiment: "EXP-058", title: "暦の稜線 / 立つクラスはその日のスカイツリーのライティングが決める", place: "tokyo", time: "night", mode: "standard", cameraOverride: { lng: 139.7671, lat: 35.6812, distance: 10000, heading: 315, pitch: -45 }, performance: { loop: true, clouds: "off", voidGround: true, calendarRidge: { dayCount: 31, transitionSec: 0.35, volThresholds: [1535.46, 15785.67, 159963.93, 937121.72] }, shots: [{ camera: { lng: 139.7671, lat: 35.6812, distance: 10000, heading: 315, pitch: -45 }, durationSec: 8, ease: "inout" }, { camera: { lng: 139.76742, lat: 35.68416, distance: 1700, heading: 315, pitch: -48 }, durationSec: 8, ease: "out" }, { camera: { lng: 139.7671, lat: 35.6812, distance: 10000, heading: 315, pitch: -45 }, durationSec: 8, ease: "out" }] }, seed: 42, codeVersion: CODE_VERSION },
+  // EXP-059 『重なる円盤』 (queue 4 P5): the radius gate's
+  // intersection. EXP-039's prism field stands only inside
+  // the overlap (the lens) of two 800 m discs carried by two
+  // walkers on the EXP-052 route system. The pairing is P1b,
+  // the route-measurement gate's passing design (EXP-059.md):
+  // both walkers phased at C (Marunouchi) — walker 1 runs
+  // C -> A -> B -> C, walker 2 the counter-rotation
+  // C -> B -> A -> C (each route: start = the C keyframe,
+  // three 8 s inout shots over the EXP-052 keyframes A/B/C
+  // verbatim) — so the walkers coincide at C at the seam,
+  // separate, cross once mid-loop on the A-B leg (the
+  // Yurakucho side), and re-converge on C. The gate measured
+  // the lens's life on this pairing: 83 full cells at the
+  // opening coincidence including the field's 219.6 m peak at
+  // factor 1.0, a maximum of 85 full cells at t ~= 11.98 s
+  // (tallest lens cell 137.8 m), and two empty stretches of
+  // 6.84 s (13.68 s of the 24 s loop) — the lens is born and
+  // dies twice per loop. The A-phased pairing (P1) failed
+  // bar (1) on a technicality (its count-maximum moment holds
+  // no >= 100 m cell; the tall lens exists only in a joint
+  // window) — the phase is load-bearing, EXP-059.md. The
+  // gate factor is the MINIMUM of the two walkers' factors
+  // (stage.ts's lensGateFactorAt; the desc's vertex shader
+  // evaluates the same law per cell from two centre
+  // uniforms). Outside the lens the map itself is dimmed to
+  // near the dark mass: the field exists only where the two
+  // walkers' worlds overlap (EXP-052's outside = flat map
+  // shading does NOT carry over — the death must read as a
+  // death, EXP-059.md). The visible camera is EXP-052
+  // session 2's parked wide VERBATIM (EXP-039's wide:
+  // cameraOverride and all three shots the same keyframe),
+  // the established watch position for this route system.
+  { id: "exp059-lens", experiment: "EXP-059", title: "重なる円盤 / 柱は2つの歩く点の周り800mが重なる所だけ立つ", place: "tokyo", time: "night", mode: "standard", cameraOverride: { lng: 139.7671, lat: 35.6812, distance: 7600, heading: 315, pitch: -45 }, performance: { loop: true, clouds: "off", voidGround: true, lensRidge: { radiusM: 800, bandM: 100, gateRoutes: [{ start: { lng: 139.76489, lat: 35.68945, distance: 1500, heading: 315, pitch: -50 }, shots: [{ camera: { lng: 139.7725, lat: 35.6762, distance: 1500, heading: 322, pitch: -50 }, durationSec: 8, ease: "inout" }, { camera: { lng: 139.74518, lat: 35.68986, distance: 1500, heading: 315, pitch: -50 }, durationSec: 8, ease: "inout" }, { camera: { lng: 139.76489, lat: 35.68945, distance: 1500, heading: 315, pitch: -50 }, durationSec: 8, ease: "inout" }] }, { start: { lng: 139.76489, lat: 35.68945, distance: 1500, heading: 315, pitch: -50 }, shots: [{ camera: { lng: 139.74518, lat: 35.68986, distance: 1500, heading: 315, pitch: -50 }, durationSec: 8, ease: "inout" }, { camera: { lng: 139.7725, lat: 35.6762, distance: 1500, heading: 322, pitch: -50 }, durationSec: 8, ease: "inout" }, { camera: { lng: 139.76489, lat: 35.68945, distance: 1500, heading: 315, pitch: -50 }, durationSec: 8, ease: "inout" }] }] }, shots: [{ camera: { lng: 139.7671, lat: 35.6812, distance: 7600, heading: 315, pitch: -45 }, durationSec: 8, ease: "inout" }, { camera: { lng: 139.7671, lat: 35.6812, distance: 7600, heading: 315, pitch: -45 }, durationSec: 8, ease: "inout" }, { camera: { lng: 139.7671, lat: 35.6812, distance: 7600, heading: 315, pitch: -45 }, durationSec: 8, ease: "inout" }] }, seed: 42, codeVersion: CODE_VERSION },
 ];
 
 export function effectiveCamera(recipe: Recipe): PlaceDef["camera"] {

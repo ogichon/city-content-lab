@@ -13,6 +13,7 @@ import { TallestMapDesc } from "./tallestMapMesh";
 import { TALLEST_CELLS, TALLEST_META } from "./tallestCells";
 import { UsageRidgeDesc } from "./usageRidgeMesh";
 import { RadiusRidgeDesc } from "./radiusRidgeMesh";
+import { LensRidgeDesc } from "./lensRidgeMesh";
 import { CalendarRidgeDesc } from "./calendarRidgeMesh";
 import { VOLUME_CELLS } from "./volumeCells";
 import { USAGE_RIDGE_META } from "./usageCells";
@@ -342,6 +343,22 @@ async function main() {
   // itself (VOLUME_RIDGE_META).
   let radiusRidgeMesh: any;
   let radiusRidgeCaptionShown = "";
+  // EXP-059: lens-ridge state — the same pattern as the
+  // radius ridge's, for the two-centre field. lensRidgeMesh
+  // is the LensRidgeDesc handle (undefined for every other
+  // recipe); the tick publishes frame.lensCenters (stage.ts's
+  // lensGateCentersAt: each walker on its own gate route, the
+  // EXP-052 decoupling doubled) converted into the mesh's
+  // tangent frame and drives BOTH gate centres, and narrates
+  // frame.lensPhase (stage.ts's lensPhaseAt — the measured
+  // life of the lens). The caption's counts come from the
+  // aggregation itself (VOLUME_RIDGE_META); the phase facts
+  // (83 cells / 219.6 m at the opening coincidence, 85 cells /
+  // 137.8 m at the mid-loop crossing, 6.84 s empty stretches)
+  // are the route gate's measured profile, recomputed through
+  // the shipped functions in the test suite.
+  let lensRidgeMesh: any;
+  let lensRidgeCaptionShown = "";
   // EXP-058: calendar-ridge state — the same pattern as the
   // ridge's, for the calendar-driven field. calendarRidgeMesh
   // is the CalendarRidgeDesc handle (undefined for every other
@@ -1470,9 +1487,10 @@ async function main() {
   // quantity's flat channel. EXP-051's usageRidge is the same
   // opt-in again for the usage-split field, and EXP-052's
   // radiusRidge for the radius-gated field, and EXP-058's
-  // calendarRidge for the calendar-driven field. Every other recipe
+  // calendarRidge for the calendar-driven field, and EXP-059's
+  // lensRidge for the two-centre lens field. Every other recipe
   // iterates place.tilesets exactly as before.
-  for (const url of recipe.performance?.calendarRidge ? [] : recipe.performance?.radiusRidge ? [] : recipe.performance?.usageRidge ? [] : recipe.performance?.storeysMap ? [] : recipe.performance?.storeysRidge ? [] : recipe.performance?.volumeRidge ? [] : place.tilesets) {
+  for (const url of recipe.performance?.lensRidge ? [] : recipe.performance?.calendarRidge ? [] : recipe.performance?.radiusRidge ? [] : recipe.performance?.usageRidge ? [] : recipe.performance?.storeysMap ? [] : recipe.performance?.storeysRidge ? [] : recipe.performance?.volumeRidge ? [] : place.tilesets) {
     const source = view.addSource({ type: "3d-tiles", url } as any);
     // Keep the tile object visible: per-feature show controls growth in the batch texture.
     // Metalness/roughness are uniform model properties in Navara 0.2.1.
@@ -1675,6 +1693,27 @@ async function main() {
         radiusRidge: { radiusM: recipe.performance.radiusRidge.radiusM, bandM: recipe.performance.radiusRidge.bandM },
       } as any);
     } catch (error) { console.warn("radius ridge unavailable", error); }
+  }
+  if (stage && recipe.performance?.lensRidge) {
+    // EXP-059: the lens ridge. Register the LensRidgeDesc
+    // (EXP-052's RadiusRidgeDesc subclassed: the same merged
+    // prism field and per-cell centres, plus a SECOND gate
+    // centre in the vertex shader — the gate factor is the
+    // minimum of the two walkers' factors) and add it at the
+    // PLACE target (the aggregation anchor, as for EXP-052),
+    // terrain-referenced, riding the same ccl-bloom effect.
+    // The stage tick drives it through
+    // handle.ref.setGateCenters() + setExtrude(1) from
+    // stage.ts's published lensCenters — there is no flip
+    // clock; the lens alone decides.
+    try {
+      view.registerMesh("lensRidge", LensRidgeDesc as any);
+      lensRidgeMesh = view.addMesh({
+        geodetic: { lng: place.camera.lng, lat: place.camera.lat, height: 0, heightReference: "terrain" },
+        effectIds: ["ccl-bloom"],
+        lensRidge: { radiusM: recipe.performance.lensRidge.radiusM, bandM: recipe.performance.lensRidge.bandM },
+      } as any);
+    } catch (error) { console.warn("lens ridge unavailable", error); }
   }
   if (stage && recipe.performance?.calendarRidge) {
     // EXP-058: the calendar ridge. Register the
@@ -2533,6 +2572,53 @@ async function main() {
           renderProbeText();
         }
       }
+      if (frame.lensCenters !== undefined) {
+        // EXP-059: the lens. Publish the two centres and hand
+        // them to the ridge mesh's shader, each converted from
+        // lng/lat into the mesh's tangent frame at the anchor
+        // (the same conversion as EXP-052's, applied twice).
+        // The mesh's per-cell lens gate (lensGateFactorAt's
+        // law, evaluated in the vertex shader as the minimum
+        // of the two walkers' factors) does the rest: there
+        // is no flip clock, so the global extrusion is driven
+        // to 1 and the lens alone decides every prism's
+        // height. The caption NARRATES the lens's life from
+        // stage.ts's measured phase (lensPhaseAt): the two
+        // meetings named by their districts (Marunouchi at
+        // the opening coincidence, the Yurakucho side at the
+        // mid-loop crossing), the deaths stated as the
+        // overlap disappearing with their measured empty
+        // seconds, and the return across the seam. The phase
+        // facts are the route gate's measured profile
+        // (EXP-059.md), recomputed through the shipped
+        // functions in the test suite — not runtime estimates.
+        (stageState as any).lensCenters = frame.lensCenters;
+        (stageState as any).lensPhase = frame.lensPhase;
+        if (lensRidgeMesh) {
+          try {
+            const kx059 = 111320 * Math.cos(place.camera.lat * Math.PI / 180);
+            const gx1 = -(frame.lensCenters[0].lng - place.camera.lng) * kx059;
+            const gz1 = (frame.lensCenters[0].lat - place.camera.lat) * 110540;
+            const gx2 = -(frame.lensCenters[1].lng - place.camera.lng) * kx059;
+            const gz2 = (frame.lensCenters[1].lat - place.camera.lat) * 110540;
+            lensRidgeMesh.ref.setGateCenters(gx1, gz1, gx2, gz2);
+            lensRidgeMesh.ref.setExtrude(1);
+          } catch (error) { console.warn("lens ridge gate unavailable", error); }
+        }
+        const phaseText059 = frame.lensPhase === 0 ? "丸の内 — 2つの歩く点が重なり合い、大手町の峰（219.6m）を含む重なりが立つ"
+          : frame.lensPhase === 1 ? "重なりが消える — 2つの円盤はもう触れていない（この空は約6.8秒つづく）"
+          : frame.lensPhase === 2 ? "有楽町側 — 離れた2つの点がすれ違い、重なりが生まれる（最大85セル · 峰 137.8m）"
+          : frame.lensPhase === 3 ? "重なりが消える — 2つの円盤はもう触れていない（この空は約6.8秒つづく）"
+          : "丸の内へ — 2つの点が近づき、重なりが生まれ直す";
+        const captionText = `${recipe.title} / ${phaseText059} · 集約 ${VOLUME_RIDGE_META.aggregatedBuildings}棟 · 体積の記録がない ${VOLUME_RIDGE_META.excludedNoVolume}棟は数えない · 記録の薄い ${VOLUME_RIDGE_META.cellsFlatDark}セルは暗いまま — 柱が立つのは、2つの歩く点の周り半径${recipe.performance?.lensRidge?.radiusM ?? 800}mが重なる所だけ`;
+        if (captionText !== lensRidgeCaptionShown) {
+          lensRidgeCaptionShown = captionText;
+          (stageState as any).caption = captionText;
+          const captionEl = document.getElementById("stage-caption");
+          if (captionEl) captionEl.textContent = captionText;
+          renderProbeText();
+        }
+      }
       if (frame.calendarIndex !== undefined) {
         // EXP-040: same per-frame pattern as the usage tick —
         // resolve the day entry from the baked table (the table
@@ -2764,7 +2850,7 @@ async function main() {
       stop(); stageStarted = false; stageReady = true;
       Object.assign(stageState, { playing: false, shotIndex: 0, progress: 0 });
       document.getElementById("stage-caption")?.classList.remove("playing");
-      view.setCamera(camera); progress = -1; waterLevel = 0; bandLevel = 100000; frontRadius = -1; frontCentersNow = undefined; frontIntersectionsNow = undefined; auditStepNow = 0; auditGoneThrough = 0; for (const s of auditClassSets) s.clear(); lookIndexNow = 0; lookBlendNow = 0; lookLabelShown = ""; dropElapsedNow = -1; dropCycleNow = 0; dropLandedSet.clear(); dropCaptionShown = ""; corridorPhaseNow = 0; corridorProgressNow = 0; corridorBlockerSet.clear(); corridorHiddenSet.clear(); corridorCaptionShown = ""; recordElapsedNow = -1; recordCycleNow = 0; for (const s of recordClassSets) s.clear(); recordCaptionShown = ""; floorsElapsedNow = -1; floorsCycleNow = 0; floorsAxisNow = "storeys"; floorsLitSet.clear(); floorsCaptionShown = ""; radiusElapsedNow = -1; radiusCenterNow = undefined; radiusLitSet.clear(); radiusEnteredMap.clear(); radiusCaptionShown = ""; usageIndexNow = -1; usageElapsedNow = -1; usageCategoryNow = undefined; usageLitSet.clear(); usageCaptionShown = ""; ruElapsedNow = -1; ruCenterNow = undefined; ruIndexNow = -1; ruPhaseElapsedNow = -1; ruCategoryNow = undefined; ruLitSet.clear(); ruEnteredMap.clear(); ruCaptionShown = ""; skylineIndexNow = -1; skylineElapsedNow = -1; skylineThresholdNow = undefined; skylineLitSet.clear(); skylineCaptionShown = ""; volumeWeightNow = undefined; volumeLabelNow = undefined; volumePopSet.clear(); volumeCaptionShown = ""; volumeClassCycleNow = undefined; volumeClassElapsedNow = 0; for (const s of volClassSets) s.clear(); for (const s of heightClassSets) s.clear(); vclassPopSet.clear(); volumeClassCaptionShown = ""; calendarIndexNow = -1; calendarKindNow = undefined; calendarLitSet.clear(); calendarCaptionShown = ""; tochoIndexNow = -1; tochoKindNow = undefined; tochoLitSet.clear(); tochoCaptionShown = ""; calendarRidgeCaptionShown = "";
+      view.setCamera(camera); progress = -1; waterLevel = 0; bandLevel = 100000; frontRadius = -1; frontCentersNow = undefined; frontIntersectionsNow = undefined; auditStepNow = 0; auditGoneThrough = 0; for (const s of auditClassSets) s.clear(); lookIndexNow = 0; lookBlendNow = 0; lookLabelShown = ""; dropElapsedNow = -1; dropCycleNow = 0; dropLandedSet.clear(); dropCaptionShown = ""; corridorPhaseNow = 0; corridorProgressNow = 0; corridorBlockerSet.clear(); corridorHiddenSet.clear(); corridorCaptionShown = ""; recordElapsedNow = -1; recordCycleNow = 0; for (const s of recordClassSets) s.clear(); recordCaptionShown = ""; floorsElapsedNow = -1; floorsCycleNow = 0; floorsAxisNow = "storeys"; floorsLitSet.clear(); floorsCaptionShown = ""; radiusElapsedNow = -1; radiusCenterNow = undefined; radiusLitSet.clear(); radiusEnteredMap.clear(); radiusCaptionShown = ""; usageIndexNow = -1; usageElapsedNow = -1; usageCategoryNow = undefined; usageLitSet.clear(); usageCaptionShown = ""; ruElapsedNow = -1; ruCenterNow = undefined; ruIndexNow = -1; ruPhaseElapsedNow = -1; ruCategoryNow = undefined; ruLitSet.clear(); ruEnteredMap.clear(); ruCaptionShown = ""; skylineIndexNow = -1; skylineElapsedNow = -1; skylineThresholdNow = undefined; skylineLitSet.clear(); skylineCaptionShown = ""; volumeWeightNow = undefined; volumeLabelNow = undefined; volumePopSet.clear(); volumeCaptionShown = ""; volumeClassCycleNow = undefined; volumeClassElapsedNow = 0; for (const s of volClassSets) s.clear(); for (const s of heightClassSets) s.clear(); vclassPopSet.clear(); volumeClassCaptionShown = ""; calendarIndexNow = -1; calendarKindNow = undefined; calendarLitSet.clear(); calendarCaptionShown = ""; tochoIndexNow = -1; tochoKindNow = undefined; tochoLitSet.clear(); tochoCaptionShown = ""; calendarRidgeCaptionShown = ""; lensRidgeCaptionShown = "";
       if (waterPlane) {
         waterPlaneLevel = 0;
         try { waterPlane.update({ geodetic: { height: WATER_GROUND_DATUM } } as any); }
