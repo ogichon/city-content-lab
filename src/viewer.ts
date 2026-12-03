@@ -622,9 +622,20 @@ async function main() {
       const dist = frontDistanceAt(frontCentersNow ?? [{ lng: camera.lng, lat: camera.lat }], p?._x, p?._y);
       const behind = frontRadius - dist;
       const lit = behind >= 0 && behind <= recipe.performance.front.speed * recipe.performance.front.flashSec;
-      return lit
-        ? { color: new Color().setHex(0x141c2c), emissive: new Color().setHex(0xdde3ff), emissiveIntensity: 1.8, metalness: 0, roughness: 1, opacity: 1, show: true }
-        : { color: new Color().setHex(0x141c2c), emissive: new Color().setHex(0x000000), emissiveIntensity: 0, metalness: 0, roughness: 1, opacity: 1, show: true };
+      if (lit) return { color: new Color().setHex(0x141c2c), emissive: new Color().setHex(0xdde3ff), emissiveIntensity: 1.8, metalness: 0, roughness: 1, opacity: 1, show: true };
+      // EXP-054 opt-in (front.ember): the passed state. A building
+      // the front has already passed this cycle (behind beyond the
+      // flash window) holds the recipe's faint ember instead of
+      // returning to the dark base, so the crossed ground stays
+      // readable; before arrival it is the dark base as always.
+      // EXP-028/048/049 never set ember, so their two-state read is
+      // unchanged. The ember's luminance (0xffa64d, Rec.709 ~0.81,
+      // x 0.45 = ~0.36 pre-exposure) stays under the 0.55 selective
+      // bloom threshold — lit but calm, apart from the 1.8 flash in
+      // hue and intensity (the EXP-031 settle precedent).
+      const ember = recipe.performance.front.ember;
+      if (ember && behind > recipe.performance.front.speed * recipe.performance.front.flashSec) return { color: new Color().setHex(0x141c2c), emissive: new Color().setHex(ember.hex), emissiveIntensity: ember.intensity, metalness: 0, roughness: 1, opacity: 1, show: true };
+      return { color: new Color().setHex(0x141c2c), emissive: new Color().setHex(0x000000), emissiveIntensity: 0, metalness: 0, roughness: 1, opacity: 1, show: true };
     }
     if (recipe.performance?.drop) {
       // EXP-031: the free-fall drop. One rule — a building lights at

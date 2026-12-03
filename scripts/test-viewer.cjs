@@ -68,7 +68,7 @@ const stageCode = stripTypeScriptTypes(read('src/stage.ts')).replace(/^import .*
 const recipeCode = stripTypeScriptTypes(recipes).replaceAll('export ', '');
 const timeline = vm.runInNewContext(recipeCode + '\n' + stageCode + '\n({stageFrame, RECIPES, PLACES, frontDistanceAt, frontIntersectionPoints});');
 const performances = timeline.RECIPES.filter(r => r.performance);
-assert.equal(performances.length, 42);
+assert.equal(performances.length, 43);
 for (const recipe of performances.filter(r => r.performance.progressCurve !== 'tide' && !r.performance.water)) {
   // The house form is 3 shots. EXP-051 session 2 is the one
   // scoped exception: its 8 shots are beat-aligned (a travel +
@@ -1842,7 +1842,7 @@ assert.deepEqual(spikePerf, JSON.parse(JSON.stringify(exp028orig.performance)), 
 // flag — the spike, the piece, and EXP-049's two-fronts piece
 // (whose own contract block below pins its use) — and the
 // established EXP-028 piece does not.
-assert.deepEqual(JSON.parse(JSON.stringify(timeline.RECIPES.filter(r => r.performance?.frontRing).map(r => r.id))), ['exp048-spike-ring', 'exp048-front-ring', 'exp049-two-fronts'], 'frontRing is set on the spike, the piece and exp049 alone');
+assert.deepEqual(JSON.parse(JSON.stringify(timeline.RECIPES.filter(r => r.performance?.frontRing).map(r => r.id))), ['exp048-spike-ring', 'exp048-front-ring', 'exp049-two-fronts', 'exp054-two-fronts'], 'frontRing is set on the spike, the piece, exp049 and its exp054 re-draw alone');
 assert.equal(exp028orig.performance.frontRing, undefined, 'exp028-sound-front does not set frontRing');
 // Timeline parity: the flag is viewer-side only, so stageFrame
 // output — camera AND the front clock the ring will ride — is
@@ -1973,8 +1973,9 @@ assert.deepEqual(centers049, [{ lng: 139.7671, lat: 35.6812, label: '東京駅' 
 // Center A is the recipe target — the same anchor EXP-048's ring
 // and style use — so ring A and center A coincide structurally.
 assert.deepEqual({ lng: centers049[0].lng, lat: centers049[0].lat }, { lng: exp049.cameraOverride.lng, lat: exp049.cameraOverride.lat }, 'center A = the recipe target');
-// front.centers is set on exp049 alone in the whole recipe set.
-assert.deepEqual(JSON.parse(JSON.stringify(timeline.RECIPES.filter(r => r.performance?.front?.centers).map(r => r.id))), ['exp049-two-fronts'], 'front.centers is set on exp049 alone');
+// front.centers is set on exp049 and its exp054 re-draw alone in
+// the whole recipe set.
+assert.deepEqual(JSON.parse(JSON.stringify(timeline.RECIPES.filter(r => r.performance?.front?.centers).map(r => r.id))), ['exp049-two-fronts', 'exp054-two-fronts'], 'front.centers is set on exp049 and exp054 alone');
 // The strike separation, restated through the shipped helper:
 // 2,014 m (EXP-049.md's measurement); the rings' intersections
 // are born at half of it, at cycle time (D/2)/343 = 2.94 s.
@@ -2144,7 +2145,7 @@ assert.ok(viewer.includes('(stageState as any).frontIntersections = frame.frontI
 assert.ok(viewer.includes('intersectionMeshes[i].ref.setPoint('), 'tick places each marker via setPoint');
 assert.ok(viewer.includes('frontIntersectionsNow = undefined'), 'pageshow reset clears the intersections');
 assert.ok(viewer.includes('m.ref.setPoint(0, 0, false)'), 'pageshow reset hides the markers');
-console.log('PASS: EXP-049 two fronts (centers named on exp049 alone, stageFrame publishes frontCenters, min-distance arrival math on census anchors, bisector flash = intersection passing time, single-center regression = EXP-028 formula, front clock parity with EXP-048, two-ring wiring driven + reset, session-2 intersection points: birth at midpoint / Sumida crossing anchor / published two-center only, marker wiring isolated + driven + reset, session-2 framing re-measured: priority window holds both intersections + both centres in frame in both cycles, projection-pinned)');
+console.log('PASS: EXP-049 two fronts (centers named on exp049 and its exp054 re-draw, stageFrame publishes frontCenters, min-distance arrival math on census anchors, bisector flash = intersection passing time, single-center regression = EXP-028 formula, front clock parity with EXP-048, two-ring wiring driven + reset, session-2 intersection points: birth at midpoint / Sumida crossing anchor / published two-center only, marker wiring isolated + driven + reset, session-2 framing re-measured: priority window holds both intersections + both centres in frame in both cycles, projection-pinned)');
 
 // EXP-050 contract: the storeys map is opt-in
 // (performance.storeysMap), its assembly clock is stage.ts's
@@ -2758,3 +2759,132 @@ assert.ok(viewer.includes('(stageState as any).rrCenter = frame.rrCenter'), 'tic
 assert.ok(viewer.includes('平らなセルは円盤の外'), 'caption states the flat = outside-the-radius distinction');
 assert.ok(viewer.includes('記録の薄い ${VOLUME_RIDGE_META.cellsFlatDark}セルは暗いまま'), 'caption states the dark = thin-record distinction');
 console.log('PASS: EXP-052 radius ridge (gate law pinned at the band edges: full at R-band, half at R, zero at R+band, monotone, non-finite never inside; rrCenter published only for exp052, follows the decoupled gate route (gateCameraAt) and equals EXP-035 radiusCenter at the shared A keyframe; visible camera parked on EXP-039 wide verbatim with the whole field projection-pinned inside |f| <= 0.95; route expectations through the shipped stageFrame + baked cells: 92 full cells at A, collapse to 4 (sum 1 m) at the palace, peak at gate 1.0 / 600 m at the finale, standing at fx +0.10 / fy +0.14 in the wide; dark pin precedes the gate in the shader; base desc untouched)');
+
+// EXP-054 contract: 『二つの前線』再抽選 — EXP-049's piece re-drawn
+// under its recorded prescription (queue 4 P1; EXP-054.md). Same
+// law, centers, clock, rings and markers as exp049 (the retained
+// take); what is new is (1) the framing, designed under the
+// CALIBRATED projector and pinned below, (2) the shot boundaries
+// (8 s / 13.2 s, so the Sumida crossing falls mid-shot in both
+// cycles), and (3) front.ember, the passed state, set on exp054
+// alone. Rendering is NOT established by this test; the visual
+// CHECK is separate (EXP-054.md).
+const exp054 = performances.find(r => r.id === 'exp054-two-fronts');
+assert.ok(exp054, 'exp054-two-fronts performance exists');
+assert.equal(exp054.experiment, 'EXP-054', 'piece belongs to EXP-054');
+assert.ok(exp054.title.includes('二つの前線'), 'title names the piece');
+assert.ok(exp054.title.includes('東京駅と秋葉原'), 'caption names both strike places');
+assert.ok(exp054.title.includes('届いた方の前線で光り'), 'caption states the law');
+assert.ok(exp054.title.includes('前線の過ぎた街は微かに残る'), 'caption states the ember honestly');
+// Clone fidelity vs exp049: field, ring config, front clock,
+// centers and readout bands are verbatim; the framing, the shot
+// durations and front.ember are the re-draw.
+for (const field of ['place', 'time', 'mode', 'seed']) assert.deepEqual(exp054[field], exp049[field], `exp054 keeps ${field}`);
+assert.deepEqual(JSON.parse(JSON.stringify(exp054.performance.frontRing)), JSON.parse(JSON.stringify(exp049.performance.frontRing)), 'exp054 rings use the EXP-049 band treatment verbatim');
+const front054 = JSON.parse(JSON.stringify(exp054.performance.front));
+const ember054 = front054.ember;
+delete front054.ember;
+assert.deepEqual(front054, JSON.parse(JSON.stringify(exp049.performance.front)), 'exp054 front (law, clock, centers, readout bands) is exp049 verbatim apart from the ember');
+assert.deepEqual(ember054, { hex: 0xffa64d, intensity: 0.45 }, 'ember = amber 0xffa64d x 0.45 (luma ~0.36 pre-exposure, under the 0.55 bloom threshold — EXP-054.md)');
+assert.deepEqual(JSON.parse(JSON.stringify(timeline.RECIPES.filter(r => r.performance?.front?.ember).map(r => r.id))), ['exp054-two-fronts'], 'front.ember is set on exp054 alone');
+// The re-drawn framing: the override target stays on strike A
+// (the viewer anchors ring A and the markers at the recipe
+// target); shots 1-3 are M-centred (Uchikanda, the strike
+// midpoint) at 4,000 m / pitch -45, headings arcing 20 -> 355 ->
+// 50, with durations 8 / 5.2 / 10.8 (boundaries at 8 s / 13.2 s).
+assert.deepEqual(JSON.parse(JSON.stringify(exp054.cameraOverride)), { lng: 139.7671, lat: 35.6812, distance: 3400, heading: 345, pitch: -45 }, 'exp054 override: strike A target, 3,400 m looking NNW');
+assert.deepEqual(JSON.parse(JSON.stringify(exp054.performance.shots)), [
+  { camera: { lng: 139.7702, lat: 35.6899, distance: 4000, heading: 20, pitch: -45 }, durationSec: 8, ease: 'inout' },
+  { camera: { lng: 139.7702, lat: 35.6899, distance: 4000, heading: 355, pitch: -45 }, durationSec: 5.2, ease: 'inout' },
+  { camera: { lng: 139.7702, lat: 35.6899, distance: 4000, heading: 50, pitch: -45 }, durationSec: 10.8, ease: 'inout' },
+], 'exp054 shots: M-centred arc, durations 8 / 5.2 / 10.8 — the cycle-2 crossing (t = 17.15) sits 3.95 s into shot 3, the cycle-2 birth (14.94) 1.74 s in');
+// Shot boundaries land where the durations put them.
+assert.equal(timeline.stageFrame(exp054, 7.9).shotIndex, 0, 'shot 1 until 8 s');
+assert.equal(timeline.stageFrame(exp054, 8.1).shotIndex, 1, 'shot 2 from 8 s');
+assert.equal(timeline.stageFrame(exp054, 13.1).shotIndex, 1, 'shot 2 until 13.2 s');
+assert.equal(timeline.stageFrame(exp054, 13.3).shotIndex, 2, 'shot 3 from 13.2 s');
+// The front clock is untouched by the re-draw: radius and
+// progress parity with the EXP-048 piece at every sample, and
+// the published centers/intersections are exp049's exactly.
+for (const t of [0, 0.9, 3, 5.2, 8.75, 11.9, 12, 14.94, 17.15, 20.75, 23.9]) {
+  const a = timeline.stageFrame(exp048piece, t);
+  const b = timeline.stageFrame(exp054, t);
+  assert.equal(b.frontRadius, a.frontRadius, `exp054 frontRadius identical at ${t}s`);
+  assert.equal(b.progress, a.progress, `exp054 progress identical at ${t}s`);
+  assert.deepEqual(JSON.parse(JSON.stringify(b.frontCenters)), centers049, `exp054 publishes both centers at ${t}s`);
+  assert.deepEqual(JSON.parse(JSON.stringify(b.frontIntersections)), JSON.parse(JSON.stringify(timeline.stageFrame(exp049, t).frontIntersections)), `exp054 intersections = exp049's at ${t}s`);
+}
+// Ember wiring: the front style's third state is gated on the
+// recipe field, behind the flash window; the flash and dark
+// returns are the EXP-028 ones verbatim (asserted by the front
+// blocks above).
+assert.ok(viewer.includes('const ember = recipe.performance.front.ember'), 'front style reads the opt-in ember');
+assert.ok(viewer.includes('if (ember && behind > recipe.performance.front.speed * recipe.performance.front.flashSec)'), 'ember applies only past the flash window (the passed state)');
+assert.ok(viewer.includes('emissive: new Color().setHex(ember.hex), emissiveIntensity: ember.intensity'), 'ember state uses the recipe hex/intensity');
+// THE CALIBRATED PROJECTOR (the standing calibration, EXP-054.md
+// step 1): the shipped pinhole geometry (proj049/proj052) with
+// fx/fy magnified by K = 1.25 — tanV = tan(22.5 deg) / 1.25,
+// effective vertical FOV 36.9 deg, aspect 1.6 unchanged. Fitted
+// to the real-Chrome CHECK anchors (EXP-052 peak px measurements;
+// EXP-049 CHECK 3 intersection positions and edge clipping); the
+// conservative model understated screen extents in the front
+// framings by 1.12-1.29x. Design rule henceforth: priority
+// points at |f_cal| <= 0.8.
+const projCal = (cam, lng, lat) => {
+  const kx = 111320 * Math.cos(35.6812 * Math.PI / 180);
+  const tx = (cam.lng - 139.7671) * kx, ty = (cam.lat - 35.6812) * 110540;
+  const px = (lng - 139.7671) * kx, py = (lat - 35.6812) * 110540;
+  const th = cam.heading * Math.PI / 180, ph = cam.pitch * Math.PI / 180;
+  const f = { x: Math.sin(th) * Math.cos(ph), y: Math.cos(th) * Math.cos(ph), z: Math.sin(ph) };
+  const E = { x: tx - cam.distance * f.x, y: ty - cam.distance * f.y, z: -cam.distance * f.z };
+  let r = { x: f.y, y: -f.x, z: 0 };
+  const rl = Math.hypot(r.x, r.y); r = { x: r.x / rl, y: r.y / rl, z: 0 };
+  const u2 = { x: r.y * f.z - r.z * f.y, y: r.z * f.x - r.x * f.z, z: r.x * f.y - r.y * f.x };
+  const v = { x: px - E.x, y: py - E.y, z: -E.z };
+  const depth = v.x * f.x + v.y * f.y + v.z * f.z;
+  if (depth <= 0) return { fx: 99, fy: 99 };
+  const tanV = Math.tan(22.5 * Math.PI / 180) / 1.25;
+  return { fx: (v.x * r.x + v.y * r.y + v.z * r.z) / (depth * 1.6 * tanV), fy: (v.x * u2.x + v.y * u2.y + v.z * u2.z) / (depth * tanV) };
+};
+function windowWorstCal(recipe) {
+  let worst = 0;
+  for (const t0 of [0, 12]) for (let tau = 2.94; tau <= 5.151; tau += 0.05) {
+    const fr = timeline.stageFrame(recipe, t0 + tau);
+    for (const p of [...fr.frontCenters, ...fr.frontIntersections]) {
+      const q = projCal(fr.camera, p.lng, p.lat);
+      worst = Math.max(worst, Math.abs(q.fx), Math.abs(q.fy));
+    }
+  }
+  return worst;
+}
+// Retro-validation: under the calibrated projector, EXP-049's
+// framing breaks its own priority window (worst |f_cal| = 1.122,
+// the WNW point off-frame at the cycle-2 crossing) — exactly the
+// failure CHECK 3 recorded. The calibration retro-predicts it.
+const worst049cal = windowWorstCal(exp049);
+assert.ok(worst049cal > 1.05 && worst049cal < 1.20, `exp049 priority window under projCal breaks (registered 1.122, got ${worst049cal.toFixed(3)})`);
+// EXP-054's window holds under the same projector, with the
+// registered worst point (Akihabara's fy at the cycle-1 birth).
+const worst054cal = windowWorstCal(exp054);
+assert.ok(worst054cal <= 0.8, `exp054 priority window inside margin 0.8 under projCal (got ${worst054cal.toFixed(3)})`);
+assert.ok(worst054cal > 0.68 && worst054cal < 0.76, `exp054 window worst is the registered 0.724 (got ${worst054cal.toFixed(3)})`);
+// Registered expectations (EXP-054.md, from the calibrated
+// geometry, before implementation): the crossing in both cycles
+// and the births at M.
+function projAt(recipe, t, lng, lat) { return projCal(timeline.stageFrame(recipe, t).camera, lng, lat); }
+function interAt(recipe, t) { return timeline.stageFrame(recipe, t).frontIntersections.map(p => projCal(timeline.stageFrame(recipe, t).camera, p.lng, p.lat)); }
+const cross1 = interAt(exp054, 1765 / 343);
+assert.ok(Math.abs(cross1[0].fx - 0.708) < 0.03 && Math.abs(cross1[0].fy - 0.073) < 0.03, `cycle-1 crossing ESE at (+0.71, +0.07) (got ${cross1[0].fx.toFixed(3)} / ${cross1[0].fy.toFixed(3)})`);
+assert.ok(Math.abs(cross1[1].fx + 0.641) < 0.03 && Math.abs(cross1[1].fy - 0.234) < 0.03, `cycle-1 crossing WNW at (-0.64, +0.23) (got ${cross1[1].fx.toFixed(3)} / ${cross1[1].fy.toFixed(3)})`);
+assert.ok(Math.abs(Math.abs(cross1[0].fx - cross1[1].fx) - 1.349) < 0.04, 'cycle-1 crossing separation 1.35 of the frame width');
+const cross2 = interAt(exp054, 12 + 1765 / 343);
+assert.ok(Math.abs(cross2[0].fx - 0.694) < 0.03 && Math.abs(cross2[0].fy + 0.059) < 0.03, `cycle-2 crossing ESE at (+0.69, -0.06) (got ${cross2[0].fx.toFixed(3)} / ${cross2[0].fy.toFixed(3)})`);
+assert.ok(Math.abs(cross2[1].fx + 0.668) < 0.03 && Math.abs(cross2[1].fy - 0.062) < 0.03, `cycle-2 crossing WNW at (-0.67, +0.06) (got ${cross2[1].fx.toFixed(3)} / ${cross2[1].fy.toFixed(3)})`);
+assert.ok(Math.abs(Math.abs(cross2[0].fx - cross2[1].fx) - 1.362) < 0.04, 'cycle-2 crossing separation 1.36 of the frame width');
+const birth1 = projAt(exp054, 1007 / 343, 139.7702, 35.6899);
+assert.ok(Math.abs(birth1.fx - 0.114) < 0.03 && Math.abs(birth1.fy - 0.344) < 0.03, `cycle-1 birth at M (+0.11, +0.34) (got ${birth1.fx.toFixed(3)} / ${birth1.fy.toFixed(3)})`);
+const birth2 = projAt(exp054, 12 + 1007 / 343, 139.7702, 35.6899);
+assert.ok(Math.abs(birth2.fx) < 0.02 && Math.abs(birth2.fy) < 0.02, `cycle-2 birth at M is frame centre (got ${birth2.fx.toFixed(3)} / ${birth2.fy.toFixed(3)})`);
+const mid1 = interAt(exp054, 4);
+assert.ok(Math.abs(mid1[0].fx - 0.496) < 0.03 && Math.abs(mid1[1].fx + 0.353) < 0.03, 'mid-window cycle-1 pair at (+0.50 / -0.35)');
+console.log('PASS: EXP-054 two fronts re-draw (exp049 clone fidelity apart from framing/durations/ember, ember isolated to exp054 and gated past the flash window in the style, shot boundaries at 8/13.2 s with the crossing mid-shot in both cycles, front clock + centers + intersections parity with exp049, calibrated projector pinned: exp049 window retro-breaks at 1.122 while exp054 holds at 0.724 <= 0.8, crossing positions and separations registered for both cycles, cycle-2 birth at frame centre)');
