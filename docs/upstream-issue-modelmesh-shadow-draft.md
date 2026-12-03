@@ -1,7 +1,7 @@
-# DRAFT — NOT FILED
+# UPSTREAM ISSUE — FILING APPROVED
 
-> **Status: DRAFT. This issue has NOT been filed anywhere. It is awaiting the repository owner's approval before submission to the Navara / Re:Earth Web SDK maintainers.**
-> Prepared 2026-12-01 from the diagnostic record in `docs/experiments/EXP-026.md` (CITY CONTENT LAB, experiment EXP-026).
+> **Status: The repository owner approved filing this issue, with the 2026-12-02 D1 addition (the `shadowMapViewers` section below), on 2026-12-03.**
+> Prepared 2026-12-01 from the diagnostic record in `docs/experiments/EXP-026.md` (CITY CONTENT LAB, experiment EXP-026); D1 addendum added 2026-12-02.
 
 ---
 
@@ -70,6 +70,26 @@ The view exposes `shadowMapViewersEnabled` (`three/dist/index.d.ts:11420`). Enab
 - Shadow maps **empty** of building depth ⇒ caster side, consistent with the `onBeforeShadow` suspect above.
 
 We have not run this yet; we are happy to run it and share the captures if that would help.
+
+## Update (2026-12-02): we ran the diagnostic — and found a second, independent defect
+
+Since writing the section above, we ran the `shadowMapViewersEnabled` diagnostic in a real Chrome session (2026-12-02, against the same failing piece). It did not discriminate caster-side vs receive-side, because **the viewer mechanism itself never populates** — and the reason appears to be a second, independent defect in the SDK, unrelated to the shadow-casting question above.
+
+What we observed at runtime:
+
+- With `shadowMapViewersEnabled = true` set on the view, the getter reads back `true` throughout — yet the viewer count we published from the view state stayed at **0 at every sample over 2+ loops**, and no cascade thumbnails were ever drawn on screen.
+- The documented preconditions on our side were all met: the flag is on; the renderer's `shadowMap.enabled` is set (the view is created with `shadow: true`); and the standard photoreal scene (DefaultPlugin + `@navaramap/three-default-descs`) does place a CSM sun in `scenes.light`.
+
+Why the viewers stay empty (code evidence from the shipped 0.2.1 bundles — see the caveat below):
+
+- `ShadowMapViewers.render` (`src/ShadowMapViewers.ts:16–47`) looks for a child of `scenes.light` that is an `instanceof CascadedDirectionalLights` (lines 20–22), and only then creates one viewer per cascade light that has a `shadow.map`. The `shadow.map` condition is never reached, because the `instanceof` check fails first.
+- That `instanceof` is checked against the copy of `@navaramap/three-csm` bundled inside `@navaramap/three` itself (imported at `ShadowMapViewers.ts:1`; the SDK depends on `@navaramap/three-csm: 0.2.1`). The sun instance in the standard scene, however, is created by a **different bundled copy** of the same classes, inside `@navaramap/three-default-descs` (its `CascadedShadowMaps` is what produces the `directionalLights`). The shipped application bundle contains two declarations of the class, and `instanceof` — an identity check on the class object — never matches across the two copies. The lookup therefore returns `undefined` every frame, and the viewers array is cleared back to 0. (The flag reading back `true` is consistent with this: the flag and the population are unrelated code paths.)
+- This looks structural rather than specific to our configuration: the SDK core never constructs `CascadedDirectionalLights` itself (within `src`, the class is referenced only by `ShadowMapViewers.ts`; CSM is exported "for advanced users" at `src/index.ts:213–214`), and real instances always arrive through a host `LightDesc` (`src/core/LightDesc.ts:176–190`, whose `onCreate` is the only entry into `scenes.light`). So in the standard DefaultPlugin + default-descs composition, the mismatch occurs whenever both dists are bundled — which is the normal way to consume the SDK.
+- The public API offers no alternative route around this: `shadowMapViewersEnabled` (a boolean, `dist/index.d.ts:11422–11426`) is the only runtime handle on the cascade shadow maps. The CSM entity itself is reachable only through default-descs internals (sun handle → `getCSM().directionalLights.cascadedLights[i].shadow.map`), which is not a public surface.
+
+One caveat, stated plainly: the two-copy mechanism was established by **reading the shipped bundle's code**, not by evaluating `instanceof` directly in a console at runtime. The runtime facts (flag reads back `true`, viewers stay 0, no thumbnails) are measured; the mechanism is code evidence.
+
+So, in addition to the questions below: is this cross-bundle `instanceof` failure in `ShadowMapViewers` also a known issue? Until the viewers populate, the caster-side / receive-side discrimination for the main report above remains out of reach from the public API — we would still be glad to run any alternative diagnostic you suggest.
 
 ## Minimal reproduction sketch
 
