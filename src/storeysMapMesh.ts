@@ -92,14 +92,20 @@ const mapFragmentShader = /* glsl */ `
       c = dark;
     } else if (vClass < uMinClass - 0.5) {
       // A standing cell whose class has not entered yet: the
-      // same hue pushed to 0.4x the dark mass (displayed
-      // ~0.05, far below class 0's ~0.25), so every class's
-      // arrival is a visible lightening. Session 1 rendered
-      // these at the shared dark (~0.12), where the
-      // unrevealed field read as the lower classes' own
-      // blue-grey and arrivals barely registered (CHECK 1,
-      // criterion b).
-      c = dark * 0.4;
+      // same hue pushed below the dark mass, so every class's
+      // arrival is a visible lightening. The factor is
+      // calibrated to the DISPLAYED value, not the raw
+      // output: the stage's night exposure stack
+      // (1.7 x 1.25 = 2.125) plus three's filmic tone curve
+      // and linear->sRGB output encode lift the raw value
+      // several-fold at the dark end, so session 2's 0.4
+      // (chosen by raw-output arithmetic for ~0.05)
+      // displayed at a relative luminance of ~0.25 — the
+      // dark slate of CHECK 2. 0.2 lands the displayed
+      // value at ~0.05 under the calibrated chain (the B1
+      // addendum in EXP-050.md). The coverage-dark branch
+      // above is deliberately untouched.
+      c = dark * 0.2;
     } else if (vClass > uFlashClass - 0.5 && vClass < uFlashClass + 0.5 && uFlashAge < uFlashSec) {
       // The entering class flashes — the fronts' flash colour
       // at the fronts' intensity (EXP-028/037: 0xdde3ff x 1.8).

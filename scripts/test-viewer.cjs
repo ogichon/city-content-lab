@@ -2302,7 +2302,7 @@ assert.ok(viewer.includes('記録の薄い'), 'caption names the coverage-dark c
 assert.ok(viewer.includes('組み上げ前 — 地図はまだ暗い'), 'caption names the empty phase');
 assert.ok(viewer.includes('階未満のクラス'), 'session 2: the bottom class is captioned by its below-threshold bound');
 assert.ok(viewer.includes('thresholds[0]'), 'the below-threshold bound is composed from thresholds[0], not the table 0');
-assert.ok(mapMeshSrc.includes('c = dark * 0.4;'), 'session 2: unrevealed standing cells render below the dark mass');
+assert.ok(mapMeshSrc.includes('c = dark * 0.2;'), 'B1: unrevealed standing cells render below the dark mass at the display-calibrated factor (0.4 displayed as slate ~0.25; 0.2 lands at ~0.05 after the exposure/sRGB chain)');
 assert.ok(mapMeshSrc.includes('if (vInfo.z > 0.5)'), 'coverage-dark keeps its own first branch — its colour is phase-invariant');
 console.log('PASS: EXP-050 storeys map (class design recomputed from the aggregation: percentile thresholds, counts, cumulative rows; inversion anchor pinned — volume peak in the bottom class; assembly clock pure: descending accumulation, entry flash, bottom class narrated through its own entry step before hold, hard reset; published only for exp050; base-desc hooks default to EXP-039/044 behaviour)');
 
