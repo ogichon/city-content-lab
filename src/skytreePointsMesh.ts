@@ -58,16 +58,24 @@
 // slice reads as a continuous skin rather than dotted noise
 // (EXP-064 question #2 is the Chrome CHECK's to settle).
 //
-// Colour: one cool LED white (0xd7e6ff), peak 1.9 — the
-// front-ring order (1.75), comfortably over the ccl-bloom
-// threshold 0.55 at a sprite's core and falling with the disc
-// profile, so the band glows without a surface to blow out
-// (EXP-027's failure was a whole emissive SURFACE; EXP-064
-// question #3 — points + bloom instead — is likewise the
-// CHECK's to settle). Additive blending, depth test ON (the
+// Colour: one cool LED white (0xd7e6ff), peak 1.2 —
+// session 1 peaked at 1.9 (the front-ring order) and
+// CHECK 1 found the band's core blown to solid white: at
+// the session-1 distances the 3.6 m discs overlapped
+// heavily in screen space, and additive stacking of
+// several disc cores multiplied the peak locally until
+// the slice's shape drowned. 1.2 keeps a single disc's
+// core at ~2.2x the ccl-bloom threshold 0.55 (the halo
+// stays tight) and leaves headroom for the deck zones'
+// stacking, so individual discs stay distinguishable as
+// a skin. Session 2's closer framing (the discs are
+// ~1.4x larger on screen) does the rest. (EXP-027's
+// failure was a whole emissive SURFACE; EXP-064 question
+// #3 — points + bloom instead — is likewise the CHECK's
+// to settle.) Additive blending, depth test ON (the
 // skin must sit into the terrain/photo ground honestly),
-// depth write OFF (points never occlude each other; the facing
-// fade does the skin's work).
+// depth write OFF (points never occlude each other; the
+// facing fade does the skin's work).
 //
 // Placement: the viewer's addMesh anchors the desc geodetically
 // at the tower's true position (SKYTREE_META lon/lat),
@@ -106,8 +114,9 @@ const DEFAULT_FEATHER_M = 25;
 const LIFT_M = 0.4;
 /** Sprite diameter in world metres (dataset spacing ~2.87 m). */
 const POINT_SIZE_M = 3.6;
-/** Peak intensity at a sprite's core (front-ring order). */
-const PEAK = 1.9;
+/** Peak intensity at a sprite's core (session 2: 1.9 -> 1.2,
+ *  CHECK 1's blown-white core; see the header). */
+const PEAK = 1.2;
 /** Far-side residue: the skin's volume stays faintly readable. */
 const FAR_SIDE = 0.07;
 /** projCal's calibrated tanV (EXP-054): tan(22.5 deg) / 1.25. */

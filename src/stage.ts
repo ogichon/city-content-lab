@@ -790,27 +790,58 @@ export function lensPhaseAt(elapsedSec: number, totalSec: number): { index: numb
 }
 
 // EXP-066: the gaze band's climb, as a pure clock. The band
-// rises LINEARLY through the tower's measured heights: at
-// t = 0 its centre sits exactly one band (half + feather) BELOW
-// the lowest point (23.56 m — the dataset's minimum, not the
+// rises through the tower's measured heights at a CONSTANT
+// rate while it moves (rate = the full span / climbSec, where
+// climbSec is the cycle's total MOVING time): at t = 0 its
+// centre sits exactly one band (half + feather) BELOW the
+// lowest point (23.56 m — the dataset's minimum, not the
 // ground: the foot complex carries no points, EXP-064's
 // filter), so the piece opens dark and the first points catch
-// as the band's feather reaches them; at t = climbSec the
-// centre sits one band ABOVE the highest point (634.88 m, the
-// geometry's real top) and the tower is dark again; the rest
-// of the cycle is the held dark before the wrap — the breath
-// between climbs. Linear, because the law is a climb at
-// constant rate through real heights: any easing would make
-// the band's speed a lie about the metres it passes. Pure,
-// shared between stageFrame (publication) and the tests; the
-// desc only receives the centre (skytreePointsMesh.ts's
-// setBand) and the viewer only narrates the phase.
-export function gazeBandAt(elapsedSec: number, cfg: { cycleSec: number; climbSec: number; bandHalfM: number; featherM: number; bottomM: number; topM: number }): { centerM: number; phase: "climb" | "dark" } {
+// as the band's feather reaches them; the centre ends one
+// band ABOVE the highest point (634.88 m, the geometry's real
+// top) and the tower is dark again. Constant rate, because
+// the law is a climb through real heights: any easing would
+// make the band's speed a lie about the metres it passes.
+// Session 2 (CHECK 1's prescription): the climb now PAUSES
+// at each observation deck (cfg.decksM — the Tembo Deck at
+// 350 m and the Tembo Galleria at 450 m, the tower's real
+// viewing heights) for cfg.dwellSec, the band resting at the
+// deck as if gazing; and the held dark after the climb is
+// what remains of the cycle (24 - 19.6 moving - 2 x 1.2
+// dwell = 2.0 s). Session 1's design said "4 s parked", but
+// CHECK 1 measured ~7-8 s of perceived dark: the parked
+// phase plus the fade tails at the sparse extremes (the
+// antenna's few points thin out well before the centre
+// clears the top, and the foot's first points are sparse).
+// The overshoot itself stays at one full band at both ends,
+// so both ends of the moving span are exactly dark at the
+// instants they are reached and the cycle wrap (top-dark to
+// foot-dark) is invisible. Pure, shared between stageFrame
+// (publication) and the tests; the desc only receives the
+// centre (skytreePointsMesh.ts's setBand) and the viewer
+// narrates the phase (and the deck, while dwelling).
+export function gazeBandAt(elapsedSec: number, cfg: { cycleSec: number; climbSec: number; bandHalfM: number; featherM: number; bottomM: number; topM: number; decksM: number[]; dwellSec: number }): { centerM: number; phase: "climb" | "dwell" | "dark"; deckM?: number } {
   const t = ((elapsedSec % cfg.cycleSec) + cfg.cycleSec) % cfg.cycleSec;
   const from = cfg.bottomM - cfg.bandHalfM - cfg.featherM;
   const to = cfg.topM + cfg.bandHalfM + cfg.featherM;
-  if (t >= cfg.climbSec) return { centerM: to, phase: "dark" };
-  return { centerM: from + (to - from) * (t / cfg.climbSec), phase: "climb" };
+  const rate = (to - from) / cfg.climbSec;
+  const decks = [...cfg.decksM].filter((d) => d > from && d < to).sort((a, b) => a - b);
+  // Segment walk with the calendarDayAt epsilon discipline
+  // (1e-9 on the edges): a segment edge belongs to the NEXT
+  // segment, so at a deck's arrival instant the phase is
+  // already the dwell and the centre is exactly the deck.
+  let tCursor = 0;
+  let prev = from;
+  for (const deck of decks) {
+    const climbEnd = tCursor + (deck - prev) / rate;
+    if (t + 1e-9 < climbEnd) return { centerM: prev + rate * (t - tCursor), phase: "climb" };
+    if (t + 1e-9 < climbEnd + cfg.dwellSec) return { centerM: deck, phase: "dwell", deckM: deck };
+    tCursor = climbEnd + cfg.dwellSec;
+    prev = deck;
+  }
+  const climbEnd = tCursor + (to - prev) / rate;
+  if (t + 1e-9 < climbEnd) return { centerM: prev + rate * (t - tCursor), phase: "climb" };
+  return { centerM: to, phase: "dark" };
 }
 
 // ?stage=<recipeId> is the sole autoplay convention. Each shot is a travel
@@ -888,11 +919,13 @@ export function stageFrame(recipe: Recipe, elapsedSec: number) {
       // performance.skytreeBand get undefined and the viewer
       // never touches the band state.
       let gazeBand: number | undefined;
-      let gazeBandPhase: "climb" | "dark" | undefined;
+      let gazeBandPhase: "climb" | "dwell" | "dark" | undefined;
+      let gazeBandDeck: number | undefined;
       if (performance.skytreeBand) {
         const band = gazeBandAt(elapsed, performance.skytreeBand);
         gazeBand = band.centerM;
         gazeBandPhase = band.phase;
+        gazeBandDeck = band.deckM;
       }
       // EXP-029: the vanishing audit. Pure functions of the loop ratio:
       // auditStep is the step currently in its amber flag window
@@ -1347,7 +1380,7 @@ export function stageFrame(recipe: Recipe, elapsedSec: number) {
       // extra orbit (+1.2 deg/s) and distance breathing compounded with the
       // shot interpolation and pushed the camera into the lifted slab field,
       // so they are no longer applied during performances.
-      return { camera, shotIndex: i, progress: performance.progressCurve === "tide" ? 0.5 - 0.5 * Math.cos(2 * Math.PI * (elapsed / total)) : elapsed / total, waterLevel: performance.water ? waterLevelAt(performance.water, elapsed / total) : 0, sunDate, bandHeight, frontRadius, frontPlace, frontCenters, frontIntersections, auditStep, auditGoneThrough, auditLabel, lookIndex, lookBlend, lookLabel, lookLine, dropElapsed, dropCycle, corridorPhase, corridorProgress, recordElapsed, recordCycle, floorsElapsed, floorsCycle, floorsAxis, radiusCenter, radiusElapsed, usageIndex, usageElapsed, usageCategory, ruCenter, ruElapsed, ruIndex, ruPhaseElapsed, ruCategory, skylineIndex, skylineElapsed, skylineThreshold, volumeCycle, volumeWeight, volumeLabel, volumeClassCycle, volumeClassElapsed, volumeClassLabel, ridgeExtrude, ridgePhase, storeysExtrude, storeysPhase, storeysMapStep, storeysMapStepElapsed, storeysMapMinClass, storeysMapFlashClass, storeysMapPhase, usageRidgeIndex, usageRidgeBeatElapsed, usageRidgeExtrude, usageRidgePhase, rrCenter, calendarIndex, calendarElapsed, tochoIndex, tochoElapsed, calendarRidgeIndex, calendarRidgeElapsed, lensCenters, lensPhase, lensPhaseElapsed, rimCenter, rimElapsed, gazeBand, gazeBandPhase, playing: !finished };
+      return { camera, shotIndex: i, progress: performance.progressCurve === "tide" ? 0.5 - 0.5 * Math.cos(2 * Math.PI * (elapsed / total)) : elapsed / total, waterLevel: performance.water ? waterLevelAt(performance.water, elapsed / total) : 0, sunDate, bandHeight, frontRadius, frontPlace, frontCenters, frontIntersections, auditStep, auditGoneThrough, auditLabel, lookIndex, lookBlend, lookLabel, lookLine, dropElapsed, dropCycle, corridorPhase, corridorProgress, recordElapsed, recordCycle, floorsElapsed, floorsCycle, floorsAxis, radiusCenter, radiusElapsed, usageIndex, usageElapsed, usageCategory, ruCenter, ruElapsed, ruIndex, ruPhaseElapsed, ruCategory, skylineIndex, skylineElapsed, skylineThreshold, volumeCycle, volumeWeight, volumeLabel, volumeClassCycle, volumeClassElapsed, volumeClassLabel, ridgeExtrude, ridgePhase, storeysExtrude, storeysPhase, storeysMapStep, storeysMapStepElapsed, storeysMapMinClass, storeysMapFlashClass, storeysMapPhase, usageRidgeIndex, usageRidgeBeatElapsed, usageRidgeExtrude, usageRidgePhase, rrCenter, calendarIndex, calendarElapsed, tochoIndex, tochoElapsed, calendarRidgeIndex, calendarRidgeElapsed, lensCenters, lensPhase, lensPhaseElapsed, rimCenter, rimElapsed, gazeBand, gazeBandPhase, gazeBandDeck, playing: !finished };
     }
     remaining -= shot.durationSec;
     from = to;
