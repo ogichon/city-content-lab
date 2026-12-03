@@ -718,12 +718,28 @@ async function main() {
       // front, not a filled disc. Blend and decay constants are the
       // recipe's (tint 0.12, decaySec 2.0; the spike's model puts
       // the tinted state's per-face CV at ~0.78x the base's).
+      // The blend is computed by hand on toArray()'s linear values
+      // and stored via setRGBLinear: the SDK's Color wrapper
+      // (@navaramap/three) has NO lerp method — session 1 called
+      // .lerp() here, which threw on the first passed building;
+      // refresh()'s catch then discarded the tile's evaluator for
+      // good and the tile fell back to the batch texture's white
+      // default (EXP-060 session 2; scripts/test-viewer.cjs now
+      // pins every Color method call in src/ against the wrapper's
+      // documented API surface).
       const ember = recipe.performance.front.ember;
       if (ember && behind > recipe.performance.front.speed * recipe.performance.front.flashSec) {
         if (ember.tint !== undefined) {
           const tau = (behind - recipe.performance.front.speed * recipe.performance.front.flashSec) / recipe.performance.front.speed;
           const f = ember.decaySec ? Math.exp(-tau / ember.decaySec) : 1;
-          const tinted = new Color().setHex(0x141c2c).lerp(new Color().setHex(ember.hex), ember.tint * f);
+          const baseLin = new Color().setHex(0x141c2c).toArray();
+          const amberLin = new Color().setHex(ember.hex).toArray();
+          const k = ember.tint * f;
+          const tinted = new Color().setRGBLinear(
+            baseLin[0] + (amberLin[0] - baseLin[0]) * k,
+            baseLin[1] + (amberLin[1] - baseLin[1]) * k,
+            baseLin[2] + (amberLin[2] - baseLin[2]) * k,
+          );
           return { color: tinted, emissive: new Color().setHex(0x000000), emissiveIntensity: 0, metalness: 0, roughness: 1, opacity: 1, show: true };
         }
         return { color: new Color().setHex(0x141c2c), emissive: new Color().setHex(ember.hex), emissiveIntensity: ember.intensity, metalness: 0, roughness: 1, opacity: 1, show: true };
