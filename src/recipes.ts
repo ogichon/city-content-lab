@@ -430,7 +430,15 @@ export interface Recipe {
     // only the cells, the caption's counts and the desc class
     // follow the field. EXP-050's recipe never sets it, so its
     // behaviour is unchanged.
-    storeysMap?: { classCount: number; thresholds: number[]; shades: number[]; startSec: number; stepSec: number; flashSec: number; field?: "shinjuku" };
+    // EXP-056 extension: "tallest" keeps the Tokyo Station
+    // field but changes the QUANTITY — per-cell MAX building
+    // height instead of the storeys sum (src/tallestCells.ts,
+    // TallestMapDesc — the same desc, the cell source and the
+    // classed value overridden). The clock and shaders are
+    // shared; the captions follow the max semantics (counts
+    // and a named maximum, never a sum). Neither EXP-050's nor
+    // EXP-055's recipe sets it, so their behaviour is unchanged.
+    storeysMap?: { classCount: number; thresholds: number[]; shades: number[]; startSec: number; stepSec: number; flashSec: number; field?: "shinjuku" | "tallest" };
     // EXP-051 opt-in (viewer.ts / stage.ts / usageRidgeMesh.ts).
     // usageRidge is the usage ridge: EXP-039's prism field with
     // each cell's volume split by usage category (src/
@@ -1352,6 +1360,45 @@ export const RECIPES: Recipe[] = [
   // wide -> medium -> wide. Design, gate and CHECK criteria:
   // EXP-055.md.
   { id: "exp055-shinjuku-storeys", experiment: "EXP-055", title: "新宿の階の地図 / 色は階数の合計のクラスだけが決める", place: "tocho", time: "night", mode: "standard", cameraOverride: { lng: 139.6917, lat: 35.6896, distance: 5150, heading: 0, pitch: -45 }, performance: { loop: true, clouds: "off", voidGround: true, storeysMap: { classCount: 5, thresholds: [124, 204, 271, 319], shades: [0.075, 0.151, 0.253, 0.439, 0.941], startSec: 2, stepSec: 3.6, flashSec: 0.45, field: "shinjuku" }, shots: [{ camera: { lng: 139.6917, lat: 35.6896, distance: 5150, heading: 0, pitch: -45 }, durationSec: 8, ease: "inout" }, { camera: { lng: 139.70204, lat: 35.69529, distance: 2000, heading: 0, pitch: -50 }, durationSec: 8, ease: "out" }, { camera: { lng: 139.6917, lat: 35.6896, distance: 5150, heading: 0, pitch: -45 }, durationSec: 8, ease: "out" }] }, seed: 42, codeVersion: CODE_VERSION },
+  // EXP-056 『一番高い棟の地図』 (queue-4 P4): EXP-050's flat
+  // class map with the quantity changed — a tile's colour is
+  // decided only by the class of the SINGLE TALLEST BUILDING
+  // standing in its cell (per-cell MAX of the recorded
+  // measuredHeight; NOT a sum). Same field, same cells
+  // (src/tallestCells.ts — geometry verbatim from
+  // src/storeysCells.ts), same clock, same shaders; the
+  // transfer was gated on measured difference (queue-4 P4,
+  // all bars passed): 45 cells at >=150 m with a contiguous
+  // 19-cell Marunouchi-Otemachi district, top-20 overlap 9
+  // against the volume portrait and 0 against the storeys
+  // portrait. Thresholds are the defined-max population's
+  // [50 / 80 / 95 / 99] percentiles (45.4 / 67.9 / 141.3 /
+  // 199.4 m; class counts 576 / 346 / 173 / 46 / 12 over the
+  // 1,153 cells with a defined max; the 20 cells where no
+  // building carries a height at all stay dark in every
+  // phase). The emblem is the claim: the field's tallest
+  // building (235.2 m, just south of Tokyo Station) stands
+  // in a cell ranked 773rd by volume and 1,008th by storeys
+  // — invisible in both accumulation portraits; its own
+  // storeys sum is 9. The shade ladder is the form's
+  // displayed-luminance ladder (EXP-055 session 2's design,
+  // adopted unchanged — same shader, same night preset:
+  // displayed 0.20 / 0.42 / 0.60 / 0.76 / 0.90, steps
+  // 0.22 / 0.18 / 0.16 / 0.14 under the B1 chain). Framing:
+  // EXP-050's grammar (wide -> medium -> wide, target /
+  // heading / pitch verbatim), but the wide is pulled back
+  // to 10,000 m — EXP-050's verbatim 7,600 m wide breaks the
+  // calibrated discipline for the full cell set under
+  // projCal (worst |f_cal| = 1.126, the south-east rim);
+  // 10,000 m holds every centre + ring vertex at worst
+  // 0.786 <= 0.8, with the 235.2 m peak cell at frame centre
+  // (-0.02, -0.06). The medium is centred on the class>=3
+  // cells' measured centroid (139.76717 / 35.68049 — the
+  // station district itself) at EXP-050's 1,800 m / 315 /
+  // -50: 200 standing cells in frame, every class present,
+  // 36 of the 58 top-two-class cells. Design, gate and
+  // CHECK criteria: EXP-056.md.
+  { id: "exp056-tallest-map", experiment: "EXP-056", title: "一番高い棟の地図 / 色はそのセルでいちばん高い棟1棟の高さのクラスだけが決める", place: "tokyo", time: "night", mode: "standard", cameraOverride: { lng: 139.7671, lat: 35.6812, distance: 10000, heading: 315, pitch: -45 }, performance: { loop: true, clouds: "off", voidGround: true, storeysMap: { classCount: 5, thresholds: [45.4, 67.9, 141.3, 199.4], shades: [0.075, 0.151, 0.253, 0.439, 0.941], startSec: 2, stepSec: 3.6, flashSec: 0.45, field: "tallest" }, shots: [{ camera: { lng: 139.7671, lat: 35.6812, distance: 10000, heading: 315, pitch: -45 }, durationSec: 8, ease: "inout" }, { camera: { lng: 139.76717, lat: 35.68049, distance: 1800, heading: 315, pitch: -50 }, durationSec: 8, ease: "out" }, { camera: { lng: 139.7671, lat: 35.6812, distance: 10000, heading: 315, pitch: -45 }, durationSec: 8, ease: "out" }] }, seed: 42, codeVersion: CODE_VERSION },
   // EXP-051 『用途の稜線』: EXP-036 x EXP-039 — the hexagonal
   // ridge morphs through usages. Same ground, different cities:
   // each 6 s beat, every cell's prism height is that cell's
