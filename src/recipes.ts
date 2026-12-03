@@ -174,7 +174,7 @@ export interface Recipe {
     // are simultaneous, so both fronts share the one published
     // frontRadius). Absent, the single center is the recipe target
     // and behaviour is EXP-028's exactly. See EXP-049.md.
-    front?: { speed: number; flashSec: number; cycleSec: number; places?: Array<{ at: number; label: string }>; centers?: Array<{ lng: number; lat: number; label: string }>; ember?: { hex: number; intensity: number } };
+    front?: { speed: number; flashSec: number; cycleSec: number; places?: Array<{ at: number; label: string }>; centers?: Array<{ lng: number; lat: number; label: string }>; ember?: { hex: number; intensity?: number; tint?: number; decaySec?: number } };
     // EXP-054 opt-in (viewer.ts front style): ember is the passed
     // state — a building the front has already passed this cycle
     // (frontRadius - dist > speed * flashSec) holds a faint steady
@@ -182,6 +182,18 @@ export interface Recipe {
     // the front has crossed stays readable. The flash itself (the
     // arrival instant) is unchanged; EXP-028/048/049 never set this,
     // so their behaviour is unchanged. See EXP-054.md.
+    // EXP-060 opt-in: when ember names tint/decaySec instead of
+    // intensity, the passed state takes the tint x decay form —
+    // the ember leaves the emissive channel (an unlit addend,
+    // identical on every face: the arithmetic of EXP-054's CHECK 2
+    // failure) and becomes a diffuse blend, color = base lerped
+    // toward hex by tint x exp(-tau / decaySec), tau = seconds
+    // since the building's flash ended, emissive 0 — so the
+    // scene lighting carries the building's own per-face shading
+    // through the ember, and the warmth cools back to the base
+    // behind the front (a wake, not a filled disc). The legacy
+    // intensity form stays for exp054's retained take verbatim.
+    // See EXP-060.md.
     // EXP-048 opt-in (viewer.ts / frontRingMesh.ts). frontRing
     // draws EXP-028's front itself as a ring: a custom MeshDesc
     // annulus (src/frontRingMesh.ts) centred on the recipe target,
@@ -820,6 +832,23 @@ export const RECIPES: Recipe[] = [
   // readable. The cameraOverride target stays on strike A: the
   // viewer anchors ring A and the markers at the recipe target.
   { id: "exp054-two-fronts", experiment: "EXP-054", title: "二つの前線、ふたたび / 落雷は東京駅と秋葉原 — 届いた方の前線で光り、前線の過ぎた街は微かに残る", place: "tokyo", time: "night", mode: "standard", cameraOverride: { lng: 139.7671, lat: 35.6812, distance: 3400, heading: 345, pitch: -45 }, performance: { loop: true, clouds: "off", front: { speed: 343, flashSec: 0.45, cycleSec: 12, centers: [{ lng: 139.7671, lat: 35.6812, label: "東京駅" }, { lng: 139.7733, lat: 35.6987, label: "秋葉原" }], places: [{ at: 0, label: "東京駅・秋葉原" }, { at: 650, label: "丸の内・神田" }, { at: 1007, label: "内神田で二つの輪が触れる" }, { at: 1765, label: "交点が隅田川を渡る" }, { at: 2500, label: "交点は両国・富士見へ" }, { at: 3200, label: "前線は街の端へ" }], ember: { hex: 0xffa64d, intensity: 0.22 } }, frontRing: { bandWidth: 60, height: 15, bandScale: 0.04 }, shots: [{ camera: { lng: 139.7702, lat: 35.6899, distance: 4000, heading: 20, pitch: -45 }, durationSec: 8, ease: "inout" }, { camera: { lng: 139.7702, lat: 35.6899, distance: 4000, heading: 355, pitch: -45 }, durationSec: 5.2, ease: "inout" }, { camera: { lng: 139.7702, lat: 35.6899, distance: 4000, heading: 50, pitch: -45 }, durationSec: 10.8, ease: "inout" }] }, seed: 42, codeVersion: CODE_VERSION },
+  // EXP-060: the EXP-054 re-draw drawn a third time under ITS
+  // recorded prescription (queue 5, W1). Law, centers, clock,
+  // rings, markers and the CALIBRATED framing are exp054's
+  // verbatim — the priority window still holds at |f_cal| <=
+  // 0.724 and the shot boundaries stay at 8 s / 13.2 s. The ONLY
+  // substantive change is the ember's form: EXP-054's flat
+  // emissive replacement read as paint at both tested intensities
+  // (the spike's arithmetic: its displayed per-face CV is 0.022
+  // against the base material's 0.332 — no intensity restores
+  // variance a uniform addend destroys), so the passed state is
+  // now a shading-preserving TINT in the diffuse channel,
+  // decaying with time since passage (front.ember tint/decaySec;
+  // viewer.ts): the passed city warms just behind the front and
+  // cools back to the dark base toward the strike centers — a
+  // wake, not a filled disc. exp049 and exp054 stay live as
+  // retained takes. See EXP-060.md.
+  { id: "exp060-two-fronts-tint", experiment: "EXP-060", title: "二つの前線、みたび / 落雷は東京駅と秋葉原 — 届いた方の前線で光り、前線の過ぎた街は熱を帯びて冷めていく", place: "tokyo", time: "night", mode: "standard", cameraOverride: { lng: 139.7671, lat: 35.6812, distance: 3400, heading: 345, pitch: -45 }, performance: { loop: true, clouds: "off", front: { speed: 343, flashSec: 0.45, cycleSec: 12, centers: [{ lng: 139.7671, lat: 35.6812, label: "東京駅" }, { lng: 139.7733, lat: 35.6987, label: "秋葉原" }], places: [{ at: 0, label: "東京駅・秋葉原" }, { at: 650, label: "丸の内・神田" }, { at: 1007, label: "内神田で二つの輪が触れる" }, { at: 1765, label: "交点が隅田川を渡る" }, { at: 2500, label: "交点は両国・富士見へ" }, { at: 3200, label: "前線は街の端へ" }], ember: { hex: 0xffa64d, tint: 0.12, decaySec: 2.0 } }, frontRing: { bandWidth: 60, height: 15, bandScale: 0.04 }, shots: [{ camera: { lng: 139.7702, lat: 35.6899, distance: 4000, heading: 20, pitch: -45 }, durationSec: 8, ease: "inout" }, { camera: { lng: 139.7702, lat: 35.6899, distance: 4000, heading: 355, pitch: -45 }, durationSec: 5.2, ease: "inout" }, { camera: { lng: 139.7702, lat: 35.6899, distance: 4000, heading: 50, pitch: -45 }, durationSec: 10.8, ease: "inout" }] }, seed: 42, codeVersion: CODE_VERSION },
   // EXP-029: the cadence line's fourth piece, theme-bank T4 (see
   // EXP-029.md). One rule: only buildings whose record is missing
   // disappear. Night over Chuo (Ginza -> Tsukiji), where the attribute

@@ -685,19 +685,41 @@ async function main() {
       if (lit) return { color: new Color().setHex(0x141c2c), emissive: new Color().setHex(0xdde3ff), emissiveIntensity: 1.8, metalness: 0, roughness: 1, opacity: 1, show: true };
       // EXP-054 opt-in (front.ember): the passed state. A building
       // the front has already passed this cycle (behind beyond the
-      // flash window) holds the recipe's faint ember instead of
-      // returning to the dark base, so the crossed ground stays
-      // readable; before arrival it is the dark base as always.
-      // EXP-028/048/049 never set ember, so their two-state read is
-      // unchanged. The ember's luminance (0xffa64d, Rec.709 ~0.81,
-      // x 0.22 = ~0.18 pre-exposure) stays under the 0.55 selective
-      // bloom threshold — lit but calm, apart from the 1.8 flash in
-      // hue and intensity (the EXP-031 settle precedent). Session 1
-      // shipped x 0.45 (~0.36); CHECK 1 found that read as a strong
-      // ochre wash, not a faint afterglow, and session 2 halved it
-      // (see EXP-054.md).
+      // flash window) holds the recipe's ember instead of returning
+      // to the dark base, so the crossed ground stays readable;
+      // before arrival it is the dark base as always. EXP-028/048/
+      // 049 never set ember, so their two-state read is unchanged.
+      // Two ember forms share this branch, gated on the recipe:
+      // (legacy, exp054) a faint steady EMISSIVE — 0xffa64d (Rec.709
+      // ~0.81) x 0.22 = ~0.18 pre-exposure, under the 0.55 selective
+      // bloom threshold. EXP-054's CHECK 2 found that form reads as
+      // flat paint at any intensity: an emissive addend is identical
+      // on every face, so it destroys the per-face variance the
+      // base material carries (the spike's displayed CV: 0.022
+      // against the base's 0.332).
+      // (EXP-060, tint x decay) the ember moves into the DIFFUSE
+      // channel: color = the dark base lerped toward the amber by
+      // tint x exp(-tau / decaySec), tau = seconds since this
+      // building's flash ended — a pure function of behind and the
+      // recipe's own speed/flashSec, no stored state. Emissive is
+      // 0, so the flash stays the only emissive state, and the
+      // scene lighting multiplies the tint per face: the building's
+      // own shading (roof vs wall, orientation) carries the warmth,
+      // which then cools back to the base behind the front — the
+      // passed city reads as a wake, brightest just behind the
+      // front, not a filled disc. Blend and decay constants are the
+      // recipe's (tint 0.12, decaySec 2.0; the spike's model puts
+      // the tinted state's per-face CV at ~0.78x the base's).
       const ember = recipe.performance.front.ember;
-      if (ember && behind > recipe.performance.front.speed * recipe.performance.front.flashSec) return { color: new Color().setHex(0x141c2c), emissive: new Color().setHex(ember.hex), emissiveIntensity: ember.intensity, metalness: 0, roughness: 1, opacity: 1, show: true };
+      if (ember && behind > recipe.performance.front.speed * recipe.performance.front.flashSec) {
+        if (ember.tint !== undefined) {
+          const tau = (behind - recipe.performance.front.speed * recipe.performance.front.flashSec) / recipe.performance.front.speed;
+          const f = ember.decaySec ? Math.exp(-tau / ember.decaySec) : 1;
+          const tinted = new Color().setHex(0x141c2c).lerp(new Color().setHex(ember.hex), ember.tint * f);
+          return { color: tinted, emissive: new Color().setHex(0x000000), emissiveIntensity: 0, metalness: 0, roughness: 1, opacity: 1, show: true };
+        }
+        return { color: new Color().setHex(0x141c2c), emissive: new Color().setHex(ember.hex), emissiveIntensity: ember.intensity, metalness: 0, roughness: 1, opacity: 1, show: true };
+      }
       return { color: new Color().setHex(0x141c2c), emissive: new Color().setHex(0x000000), emissiveIntensity: 0, metalness: 0, roughness: 1, opacity: 1, show: true };
     }
     if (recipe.performance?.drop) {
