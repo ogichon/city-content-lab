@@ -500,7 +500,7 @@ async function main() {
     return;
   }
   const recipe = getRecipe(requestedId);
-  // EXP-026 shadow diagnostic (?shadowtest=opaque|dwtrue|depthfix):
+  // EXP-026 shadow diagnostic (?shadowtest=opaque|dwtrue|depthfix|base):
   // active only on shadowOnly recipes (exp026-shadow-only and its D1
   // clone). Any other query state — and every non-shadowOnly recipe —
   // leaves the layer props, the sun sweep and the probe byte-identical
