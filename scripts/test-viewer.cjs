@@ -68,7 +68,7 @@ const stageCode = stripTypeScriptTypes(read('src/stage.ts')).replace(/^import .*
 const recipeCode = stripTypeScriptTypes(recipes).replaceAll('export ', '');
 const timeline = vm.runInNewContext(recipeCode + '\n' + stageCode + '\n({stageFrame, RECIPES, PLACES, frontDistanceAt, frontIntersectionPoints});');
 const performances = timeline.RECIPES.filter(r => r.performance);
-assert.equal(performances.length, 49);
+assert.equal(performances.length, 50);
 for (const recipe of performances.filter(r => r.performance.progressCurve !== 'tide' && !r.performance.water)) {
   // The house form is 3 shots. EXP-051 session 2 is the one
   // scoped exception: its 8 shots are beat-aligned (a travel +
@@ -4089,3 +4089,203 @@ assert.ok(viewer.includes('tallestMapMeta = SHINJUKU_TALLEST_META'), 'caption co
 assert.ok(viewer.includes('tallestBuildingName'), 'the caption peak texts read the named tallest building when the meta carries one');
 assert.ok(viewer.includes('高さの記録のないセルはない'), 'the standing line states the zero-dark-cell field honestly');
 console.log('PASS: EXP-062 Shinjuku tallest map (gate pinned from the baked module: coverage 0.9173, 17 cells >=150 m, largest cluster 6, top-20 overlap 0 vs the storeys portrait; geometry identical to EXP-055 cell-for-cell; class design recomputed — the whole field\'s percentile thresholds, counts, cumulative rows; dark rule never fires — zero dark cells; anchors pinned — the 226 m Tocho named in the census record at frame centre, the storeys peak in the bottom class (the inversion mirrored), the volume peak class 3; shade ladder forward-computed through the B1 chain to the form\'s displayed targets; shared clock published for exp062; framing under projCal: EXP-055\'s wide verbatim at worst 0.788 <= 0.8, spires + the eastern outlier registered, medium contents pinned with all 20 top-two-class cells)');
+
+// EXP-063 contract: the rim is opt-in (performance.rimBand),
+// its band law is stage.ts's pure withinBand (the annulus
+// sibling of withinRadius — closed at both edges, the interior
+// dark), its centre is stage.ts's cameraGroundPoint of the
+// GATE ROUTE's camera (gateCameraAt over rimBand.gateRoute —
+// EXP-052 session 2's decoupling; the route is EXP-052's own
+// verbatim, so rimCenter equals exp052's rrCenter at every t),
+// published as rimCenter / rimElapsed ONLY for this recipe,
+// its form is the building form (the real tileset buildings,
+// the EXP-035/042 FeatureEvaluator grammar — no mesh, no
+// voidGround), and its framing is EXP-052 session 2's parked
+// wide VERBATIM (EXP-039's wide), chosen over EXP-042's own
+// framing because a ring centred on the visible camera's own
+// ground point can never be entire in frame. The gate
+// expectations below are the queue-5 W5 gate's measurements
+// (EXP-063.md): band buildings A 1,998 / B 145 / C 1,889
+// against the bar of 30, the band never empty on the route
+// (minimum 133 buildings at t = 7.05; in baked-cell terms 60 /
+// 37 / 67 standing cells at the anchors, route minimum 20).
+const tl063 = vm.runInNewContext(recipeCode + '\n' + stageCode + '\n({stageFrame, withinBand, withinRadius, RECIPES, PLACES});');
+const exp063 = performances.find(r => r.id === 'exp063-rim');
+assert.ok(exp063, 'exp063-rim performance exists');
+const keyA063 = { lng: 139.7725, lat: 35.6762, distance: 1500, heading: 322, pitch: -50 };
+const keyB063 = { lng: 139.74518, lat: 35.68986, distance: 1500, heading: 315, pitch: -50 };
+const keyC063 = { lng: 139.76489, lat: 35.68945, distance: 1500, heading: 315, pitch: -50 };
+assert.deepEqual(JSON.parse(JSON.stringify(exp063.performance.rimBand)), { innerM: 700, outerM: 900, flashSec: 0.45, gateRoute: { start: keyA063, shots: [{ camera: keyB063, durationSec: 8, ease: 'inout' }, { camera: keyC063, durationSec: 8, ease: 'inout' }, { camera: keyA063, durationSec: 8, ease: 'inout' }] } }, 'rim config = EXP-063.md design (band 700-900 m, the family flash, EXP-052 gate route)');
+assert.deepEqual(JSON.parse(JSON.stringify(exp063.performance.rimBand.gateRoute)), JSON.parse(JSON.stringify(exp052.performance.radiusRidge.gateRoute)), 'the rim route is EXP-052 gate route verbatim');
+assert.equal(exp063.performance.voidGround, undefined, 'exp063 stands on the real ground (building form, not the void)');
+assert.equal(exp063.performance.clouds, 'off', 'exp063 draws no volumetric clouds');
+assert.equal(exp063.time, 'night', 'exp063 uses the night grade');
+assert.equal(exp063.performance.radius, undefined, 'exp063 does not set EXP-035 radius (the disc)');
+assert.equal(exp063.performance.radiusUsage, undefined, 'exp063 does not set EXP-042 radiusUsage');
+assert.equal(exp063.performance.radiusRidge, undefined, 'exp063 does not set EXP-052 radiusRidge (the mesh form)');
+assert.equal(exp063.performance.usage, undefined, 'exp063 does not set EXP-036 usage');
+for (const r of tl063.RECIPES) {
+  if (r.id === 'exp063-rim') continue;
+  assert.equal(r.performance?.rimBand, undefined, `${r.id} must not set rimBand`);
+}
+// Framing: the visible camera is EXP-052 session 2's parked
+// wide VERBATIM — cameraOverride and every shot the same
+// keyframe (= EXP-039's wide), so the picture never moves and
+// the seam is static; three 8 s shots tile the 24 s loop, and
+// the gate route tiles the same 24 s.
+const wide063 = { lng: 139.7671, lat: 35.6812, distance: 7600, heading: 315, pitch: -45 };
+assert.deepEqual(JSON.parse(JSON.stringify(exp063.cameraOverride)), wide063, 'cameraOverride = the parked wide keyframe');
+assert.deepEqual(JSON.parse(JSON.stringify(exp063.cameraOverride)), JSON.parse(JSON.stringify(exp052.cameraOverride)), 'the wide is EXP-052 cameraOverride verbatim');
+assert.equal(exp063.performance.shots.length, 3, 'three shots (the house form)');
+assert.deepEqual(JSON.parse(JSON.stringify(exp063.performance.shots.map(s => s.camera))), [wide063, wide063, wide063], 'every shot is the wide keyframe (the camera is parked)');
+assert.deepEqual(JSON.parse(JSON.stringify(exp063.performance.shots.map(s => s.durationSec))), [8, 8, 8], 'three 8 s shots');
+assert.deepEqual(JSON.parse(JSON.stringify(exp063.performance.shots.map(s => s.ease))), ['inout', 'inout', 'inout'], 'all shots ease inout');
+assert.equal(exp063.performance.shots.reduce((s, x) => s + x.durationSec, 0), 24, 'the shots tile the 24 s loop');
+for (const t of [0, 4, 8, 12, 16, 20, 23.9]) {
+  assert.deepEqual(JSON.parse(JSON.stringify(tl063.stageFrame(exp063, t).camera)), { ...wide063, roll: 0 }, `t=${t}: the visible camera never leaves the wide`);
+}
+// Publication: rimCenter / rimElapsed only for exp063; the
+// centre is the gate route's ground point — IDENTICAL to
+// exp052's rrCenter at every sampled t (same route, same
+// base, same derivation), landing on the designed ground
+// points at the anchors; and it is NOT the parked visible
+// camera's ground point (the decoupling is real).
+for (const r of tl063.RECIPES) {
+  if (!r.performance) continue;
+  const f = tl063.stageFrame(r, 3.7);
+  if (r.id === 'exp063-rim') { assert.ok(f.rimCenter !== undefined, 'exp063 publishes rimCenter'); assert.equal(f.rimElapsed, 3.7, 'rimElapsed is the loop elapsed'); }
+  else { assert.equal(f.rimCenter, undefined, `${r.id} must not publish rimCenter`); assert.equal(f.rimElapsed, undefined, `${r.id} must not publish rimElapsed`); }
+}
+const near063 = (p, lng, lat, tol) => Math.abs(p.lng - lng) < tol && Math.abs(p.lat - lat) < tol;
+for (const t of [0, 4, 8, 12, 16, 20, 23.9]) {
+  assert.deepEqual(tl063.stageFrame(exp063, t).rimCenter, tl063.stageFrame(exp052, t).rrCenter, `t=${t}: rimCenter IS exp052 rrCenter (the same route)`);
+}
+assert.ok(near063(tl063.stageFrame(exp063, 0).rimCenter, 139.77906, 35.66933, 1e-4), 't=0: the point is at A (Tsukiji)');
+assert.ok(near063(tl063.stageFrame(exp063, 8).rimCenter, 139.75272, 35.68369, 1e-4), 't=8: the point is at B (the palace optimum)');
+assert.ok(near063(tl063.stageFrame(exp063, 16).rimCenter, 139.77243, 35.68328, 1e-4), 't=16: the point is at C (Marunouchi)');
+// The band law, pinned at the edges and across it: closed at
+// both edges (700 and 900 are IN), the interior dark (the
+// piece's one rule — where withinRadius would light), the
+// exterior dark, a non-finite or missing centroid never in.
+const wb063 = tl063.withinBand;
+const ctr063 = { lng: 139.7671, lat: 35.6812 };
+const east063 = d => ctr063.lng + d / (111320 * Math.cos(ctr063.lat * Math.PI / 180));
+const north063 = d => ctr063.lat + d / 110540;
+assert.equal(wb063(ctr063.lng, ctr063.lat, ctr063.lng, ctr063.lat, 700, 900), false, 'band: the centre itself is dark (the point does not light)');
+assert.equal(wb063(ctr063.lng, ctr063.lat, east063(400), ctr063.lat, 700, 900), false, 'band: the disc interior (400 m) is dark');
+assert.equal(tl063.withinRadius(ctr063.lng, ctr063.lat, east063(400), ctr063.lat, 900), true, 'contrast: withinRadius would light the interior — the band does not');
+assert.equal(wb063(ctr063.lng, ctr063.lat, east063(699), ctr063.lat, 700, 900), false, 'band: 699 m is outside (inner edge)');
+assert.equal(wb063(ctr063.lng, ctr063.lat, east063(700.5), ctr063.lat, 700, 900), true, 'band: just inside 700 m is IN (closed inner edge)');
+assert.equal(wb063(ctr063.lng, ctr063.lat, east063(800), ctr063.lat, 700, 900), true, 'band: 800 m is in');
+assert.equal(wb063(ctr063.lng, ctr063.lat, ctr063.lng, north063(800), 700, 900), true, 'band: 800 m north is in');
+assert.equal(wb063(ctr063.lng, ctr063.lat, east063(899.5), ctr063.lat, 700, 900), true, 'band: just inside 900 m is IN (closed outer edge)');
+assert.equal(wb063(ctr063.lng, ctr063.lat, east063(901), ctr063.lat, 700, 900), false, 'band: 901 m is outside (outer edge)');
+// The closed edges themselves, swept: withinBand agrees with
+// the [700, 900] interval on the distance its own formula
+// computes, at every step of a 650-950 m sweep (the degree
+// round-trip moves a nominal edge point by ~1e-4 m, so the
+// sweep pins the LAW, not the floating-point noise).
+for (let d = 650; d <= 950; d += 7) {
+  const x = east063(d);
+  const dx = (x - ctr063.lng) * 111320 * Math.cos(ctr063.lat * Math.PI / 180);
+  assert.equal(wb063(ctr063.lng, ctr063.lat, x, ctr063.lat, 700, 900), dx >= 700 && dx <= 900, `band law agrees with the closed interval at nominal ${d} m (computed ${dx.toFixed(4)} m)`);
+}
+assert.equal(wb063(ctr063.lng, ctr063.lat, east063(2000), ctr063.lat, 700, 900), false, 'band: far outside is dark');
+assert.equal(wb063(ctr063.lng, ctr063.lat, Number.NaN, ctr063.lat, 700, 900), false, 'band: a non-finite centroid is never in');
+assert.equal(wb063(ctr063.lng, ctr063.lat, undefined, undefined, 700, 900), false, 'band: a missing centroid is never in');
+// Band anchors (REAL features from the census in EXP-063.md;
+// distances are the gate's, recomputed here through the
+// shipped stageFrame + withinBand): lit063(t, feature) = the
+// feature's centroid in the band of the walking point at t.
+const lit063 = (t, lng, lat) => { const f = tl063.stageFrame(exp063, t); return tl063.withinBand(f.rimCenter.lng, f.rimCenter.lat, lng, lat, 700, 900); };
+assert.equal(lit063(16, 139.78125479951262, 35.68276789992247), true, 'C band anchor lights at t=16 (bldg_ba05a4d6, 799.9 m from C)');
+assert.equal(lit063(16, 139.7749031369863, 35.68628074442955), false, 'C interior anchor stays dark at t=16 (bldg_8be1f281, 400.0 m — inside the disc, outside the band)');
+assert.equal(lit063(16, 139.7784921634679, 35.67571361776887), false, 'C exterior anchor stays dark at t=16 (bldg_a20e70ca, 1000.0 m)');
+assert.equal(lit063(8, 139.75100810598872, 35.67657814709153), true, 'B band anchor lights at t=8 (bldg_2670d6ad, 801.2 m from B, the city side of the void)');
+assert.equal(lit063(0, 139.7806144155827, 35.67645356210141), true, 'A band anchor lights at t=0 (bldg_9d2341d0, 799.9 m from A)');
+assert.equal(lit063(0, 139.7861476762381, 35.6642790214576), true, 'A southern-arc anchor lights at t=0 (bldg_9ea45cdf, 850.1 m from A)');
+assert.equal(lit063(0, 139.78125479951262, 35.68276789992247), false, 'the C band anchor is dark at t=0 (it belongs to another moment of the route)');
+// Band population through the baked field (cellsMod, the
+// EXP-052 disc method): standing cells whose centre lies in
+// the band at the anchors — the gate's cell counts (60 / 37 /
+// 67) — and the route minimum over the loop is 20 cells at
+// t ~= 6.25 (never zero: the rim thins toward the palace but
+// does not vanish in cell terms either).
+const meta063 = cellsMod.VOLUME_RIDGE_META;
+const kx063 = 111320 * Math.cos(meta063.anchor.lat * Math.PI / 180);
+const bandCells063 = t => {
+  const c = tl063.stageFrame(exp063, t).rimCenter;
+  const ex = (c.lng - meta063.anchor.lng) * kx063, nz = (c.lat - meta063.anchor.lat) * 110540;
+  let n = 0;
+  for (const cell of cellsMod.VOLUME_CELLS) {
+    if (cell.dark) continue;
+    const d = Math.hypot(-cell.c[0] - ex, cell.c[1] - nz);
+    if (d >= 700 && d <= 900) n++;
+  }
+  return n;
+};
+assert.equal(bandCells063(0), 60, 't=0 (A): 60 standing cells in the band');
+assert.equal(bandCells063(8), 37, 't=8 (B): 37 standing cells in the band (the broken rim over the void)');
+assert.equal(bandCells063(16), 67, 't=16 (C): 67 standing cells in the band');
+let minBand063 = Infinity, minBandAt063 = -1;
+for (let t = 0; t < 24; t += 0.25) { const n = bandCells063(t); if (n < minBand063) { minBand063 = n; minBandAt063 = t; } }
+assert.equal(minBand063, 20, 'the loop minimum of band cells is 20 (the rim never vanishes)');
+assert.equal(minBandAt063, 6.25, 'the loop minimum is on the A -> B leg, approaching the palace');
+// Framing registration under projCal (K = 1.25, the EXP-054
+// block's projector): the walking points and the ring's
+// cardinal extremes at r = 900 m. B and C sit comfortably
+// inside; at A the ring's south-eastern extreme over the bay
+// reaches fy -0.96 (no buildings stand there — the azimuth
+// gap in the gate's coverage) and the southern arc's real
+// band cells reach fy -0.938: inside the frame, along its
+// bottom edge — registered, not hidden.
+const cam063 = tl063.stageFrame(exp063, 0).camera;
+const off063 = (c, e, n) => ({ lng: c.lng + e / (111320 * Math.cos(c.lat * Math.PI / 180)), lat: c.lat + n / 110540 });
+const ringWorst063 = (t) => {
+  const c = tl063.stageFrame(exp063, t).rimCenter;
+  let worst = 0;
+  for (let a = 0; a < 360; a += 15) {
+    const p = off063(c, 900 * Math.sin(a * Math.PI / 180), 900 * Math.cos(a * Math.PI / 180));
+    const q = projCal(cam063, p.lng, p.lat);
+    worst = Math.max(worst, Math.abs(q.fx), Math.abs(q.fy));
+  }
+  return worst;
+};
+const regC063 = projCal(cam063, 139.77906, 35.66933);
+assert.ok(Math.abs(regC063.fx + 0.048) < 0.01 && Math.abs(regC063.fy + 0.564) < 0.01, `A centre at (-0.05, -0.56) (got ${regC063.fx.toFixed(3)} / ${regC063.fy.toFixed(3)})`);
+const regB063 = projCal(cam063, 139.75272, 35.68369);
+assert.ok(Math.abs(regB063.fx + 0.163) < 0.01 && Math.abs(regB063.fy - 0.283) < 0.01, `B centre at (-0.16, +0.28) (got ${regB063.fx.toFixed(3)} / ${regB063.fy.toFixed(3)})`);
+const regA063 = projCal(cam063, 139.77243, 35.68328);
+assert.ok(Math.abs(regA063.fx - 0.127) < 0.01 && Math.abs(regA063.fy + 0.051) < 0.01, `C centre at (+0.13, -0.05) (got ${regA063.fx.toFixed(3)} / ${regA063.fy.toFixed(3)})`);
+assert.ok(Math.abs(ringWorst063(8) - 0.476) < 0.01, `B ring worst |f_cal| is 0.476 (got ${ringWorst063(8).toFixed(3)})`);
+assert.ok(Math.abs(ringWorst063(16) - 0.354) < 0.01, `C ring worst |f_cal| is 0.354 (got ${ringWorst063(16).toFixed(3)})`);
+assert.ok(ringWorst063(0) > 0.9 && ringWorst063(0) < 0.97, `A ring geometric worst is the registered 0.960 over the bay (got ${ringWorst063(0).toFixed(3)})`);
+const bandCellWorst063 = t => {
+  const c = tl063.stageFrame(exp063, t).rimCenter;
+  const ex = (c.lng - meta063.anchor.lng) * kx063, nz = (c.lat - meta063.anchor.lat) * 110540;
+  let worst = 0;
+  for (const cell of cellsMod.VOLUME_CELLS) {
+    if (cell.dark) continue;
+    const d = Math.hypot(-cell.c[0] - ex, cell.c[1] - nz);
+    if (d < 700 || d > 900) continue;
+    const q = projCal(cam063, meta063.anchor.lng + (-cell.c[0]) / kx063, meta063.anchor.lat + cell.c[1] / 110540);
+    worst = Math.max(worst, Math.abs(q.fx), Math.abs(q.fy));
+  }
+  return worst;
+};
+assert.ok(Math.abs(bandCellWorst063(0) - 0.938) < 0.01, `A band cells worst |f_cal| is 0.938 (got ${bandCellWorst063(0).toFixed(3)}) — inside the frame, bottom edge`);
+assert.ok(Math.abs(bandCellWorst063(8) - 0.472) < 0.01, `B band cells worst |f_cal| is 0.472 (got ${bandCellWorst063(8).toFixed(3)})`);
+assert.ok(Math.abs(bandCellWorst063(16) - 0.351) < 0.01, `C band cells worst |f_cal| is 0.351 (got ${bandCellWorst063(16).toFixed(3)})`);
+// Viewer wiring: the band branch via the shared withinBand,
+// the entered-map (entry flashes), the current-state lit set,
+// the tick's publication, and the captions (the rule + the
+// rim's life by leg, the palace break named).
+assert.ok(viewer.includes('withinBand(rimCenterNow.lng'), 'viewer applies the shared band law to the published centre');
+assert.ok(viewer.includes('rimLitSet'), 'viewer counts rim features truthfully');
+assert.ok(viewer.includes('rimEnteredMap'), 'viewer tracks band entry for the flash');
+assert.ok(viewer.includes('frame.rimCenter !== undefined'), 'tick publishes the rim state');
+assert.ok(viewer.includes('縁の帯（'), 'caption names the band and the count');
+assert.ok(viewer.includes('縁は築地から皇居へ'), 'caption leg 0: the arc leaves Tsukiji');
+assert.ok(viewer.includes('皇居の空白で縁は途切れ、丸の内で輪に戻る'), 'caption leg 1: the palace break is named, not hidden');
+assert.ok(viewer.includes('丸の内の輪は築地へ戻る'), 'caption leg 2: the ring returns');
+console.log('PASS: EXP-063 rim (band law pinned at both closed edges with the interior dark; centre = EXP-052 gate route ground point, identical to rrCenter; gate population pinned — anchors 60/37/67 standing cells, route minimum 20, building counts A 1,998 / B 145 / C 1,889 in EXP-063.md; real-building anchors in/out of the band; framing = EXP-052 parked wide verbatim, ring extremes registered under projCal incl. A southern arc at the bottom edge)');

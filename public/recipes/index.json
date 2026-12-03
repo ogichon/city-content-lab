@@ -3702,6 +3702,111 @@
       },
       "seed": 42,
       "codeVersion": "0.1.0"
+    },
+    {
+      "id": "exp063-rim",
+      "experiment": "EXP-063",
+      "title": "円盤の縁 / 縁の帯に入った棟だけが、縁として灯る",
+      "place": "tokyo",
+      "time": "night",
+      "mode": "standard",
+      "cameraOverride": {
+        "lng": 139.7671,
+        "lat": 35.6812,
+        "distance": 7600,
+        "heading": 315,
+        "pitch": -45
+      },
+      "performance": {
+        "loop": true,
+        "clouds": "off",
+        "rimBand": {
+          "innerM": 700,
+          "outerM": 900,
+          "flashSec": 0.45,
+          "gateRoute": {
+            "start": {
+              "lng": 139.7725,
+              "lat": 35.6762,
+              "distance": 1500,
+              "heading": 322,
+              "pitch": -50
+            },
+            "shots": [
+              {
+                "camera": {
+                  "lng": 139.74518,
+                  "lat": 35.68986,
+                  "distance": 1500,
+                  "heading": 315,
+                  "pitch": -50
+                },
+                "durationSec": 8,
+                "ease": "inout"
+              },
+              {
+                "camera": {
+                  "lng": 139.76489,
+                  "lat": 35.68945,
+                  "distance": 1500,
+                  "heading": 315,
+                  "pitch": -50
+                },
+                "durationSec": 8,
+                "ease": "inout"
+              },
+              {
+                "camera": {
+                  "lng": 139.7725,
+                  "lat": 35.6762,
+                  "distance": 1500,
+                  "heading": 322,
+                  "pitch": -50
+                },
+                "durationSec": 8,
+                "ease": "inout"
+              }
+            ]
+          }
+        },
+        "shots": [
+          {
+            "camera": {
+              "lng": 139.7671,
+              "lat": 35.6812,
+              "distance": 7600,
+              "heading": 315,
+              "pitch": -45
+            },
+            "durationSec": 8,
+            "ease": "inout"
+          },
+          {
+            "camera": {
+              "lng": 139.7671,
+              "lat": 35.6812,
+              "distance": 7600,
+              "heading": 315,
+              "pitch": -45
+            },
+            "durationSec": 8,
+            "ease": "inout"
+          },
+          {
+            "camera": {
+              "lng": 139.7671,
+              "lat": 35.6812,
+              "distance": 7600,
+              "heading": 315,
+              "pitch": -45
+            },
+            "durationSec": 8,
+            "ease": "inout"
+          }
+        ]
+      },
+      "seed": 42,
+      "codeVersion": "0.1.0"
     }
   ]
 }
