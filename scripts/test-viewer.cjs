@@ -68,7 +68,7 @@ const stageCode = stripTypeScriptTypes(read('src/stage.ts')).replace(/^import .*
 const recipeCode = stripTypeScriptTypes(recipes).replaceAll('export ', '');
 const timeline = vm.runInNewContext(recipeCode + '\n' + stageCode + '\n({stageFrame, RECIPES, PLACES, frontDistanceAt, frontIntersectionPoints, aerialPerspectiveUpdate, shadowTestCondition, shadowModelProps, SHADOW_TEST_SUN_ISO, tintSpikeCondition, tintStepCondition});');
 const performances = timeline.RECIPES.filter(r => r.performance);
-assert.equal(performances.length, 56);
+assert.equal(performances.length, 57);
 for (const recipe of performances.filter(r => r.performance.progressCurve !== 'tide' && !r.performance.water)) {
   // The house form is 3 shots. EXP-051 session 2 is the one
   // scoped exception: its 8 shots are beat-aligned (a travel +
@@ -5220,3 +5220,146 @@ const desc072 = read('src/yamanoteLineMesh.ts');
 for (const marker of ['attribute float aArc;', 'headDist(vArc, 1.0)', 'headDist(vArc, -1.0)', 'depthTest: true', 'o.tint ?? DEFAULT_TINT', 'const DEFAULT_TINT: [number, number, number] = [0.023, 0.354, 0];', 'setPulse(phaseM: number)', 'CHUO_SEGMENT', 'YAMANOTE_RING']) assert.ok(desc072.includes(marker), `desc: ${marker}`);
 assert.ok(viewer.includes('lineStationAt(frame.linePulseHead ?? 0, YAMANOTE_STATIONS)'), 'viewer reads the station through the shared lineStationAt law');
 console.log('PASS: EXP-072 running line (spike retained as the session-1 take — one line, one framing, chuo off, 60 m, written tint at base 0.62 / pulse 1.5; session 2: ribbon lowered to 45 m (corridor max 39.3 m + margin), tint solved displayed-first through chain C — written (0.023, 0.354, 0) displays (127, 189, 88), head x2.4 displays (172, 221, 134) and stays green; pulse clock CONTINUOUS across the 30 s camera loop (head 17,500 m at 35 s, lap wrap pinned, phase continuous through the wrap) and the station law monotone over two laps with 東京 reachable; dataset verbatim from the gate assembly — ring 34,457 m closed, <= 25 m spacing, 30 stations in canonical outer-loop order, Chuo 10,167 m Tokyo->Shinjuku; wide framing under projCal worst (0.768, 0.715) within 0.8, reproducing the offline analysis; tilesets drawn, viewer + desc wiring, OSM attribution in the caption)');
+
+// EXP-073『編集の火花』(queue 8 draw 3): the subject is a
+// PROCESS — one year of OpenStreetMap edits in the EXP-039
+// field replayed as decaying sparks over the real fabric.
+// The dataset (src/editSparks.ts, baked by
+// scripts/build_edit_sparks.py from the gate's saved Overpass
+// adiff extracts) holds HUMAN edits only: the PLATEAU import
+// account's edits are excluded and disclosed, relation edits
+// carry no position and are excluded — both counts baked into
+// EDIT_SPARK_META and asserted here against the gate record.
+const tl073 = vm.runInNewContext(recipeCode + '\n' + stageCode + '\n({stageFrame, sparkClockAt, RECIPES, PLACES});');
+const data073 = vm.runInNewContext(stripTypeScriptTypes(read('src/editSparks.ts')).replaceAll('export ', '') + '\n({EDIT_SPARK_META, SPARK_POSITIONS, SPARK_BIRTH});');
+const exp073 = tl073.RECIPES.find(r => r.id === 'exp073-edit-sparks');
+assert.ok(exp073, 'exp073 recipe exists');
+assert.equal(exp073.experiment, 'EXP-073');
+assert.equal(exp073.place, 'tokyo');
+assert.equal(exp073.time, 'night', 'the spark identity needs the night preset (EXP-030/047)');
+assert.ok(exp073.title.includes('編集の火花'), 'title names the piece');
+const cfg073 = exp073.performance.editSparks;
+assert.deepEqual(JSON.parse(JSON.stringify(cfg073)), { loopSec: 30, tauSec: 0.6, heightM: 60, sizeM: 45, peak: 1.5, tint: [1.2, 0.22, 0], startISO: '2025-12-01' }, 'piece config = EXP-073.md session-1 design (year -> 30 s loop; tau 0.6 s decay; 60 m display layer; 45 m sprites; tint solved displayed-first through chain C — written (1.2, 0.22, 0) at peak 1.5 displays hot pale gold at the core, grading to burnt orange down the decay)');
+assert.deepEqual(JSON.parse(JSON.stringify(exp073.performance.shots.map(s => s.camera))), [
+  { lng: 139.7671, lat: 35.6812, distance: 9500, heading: 315, pitch: -45 },
+  { lng: 139.7671, lat: 35.6812, distance: 3400, heading: 315, pitch: -48 },
+  { lng: 139.7671, lat: 35.6812, distance: 9500, heading: 315, pitch: -45 },
+], 'piece shots = field wide / station close / field wide');
+assert.equal(exp073.performance.shots.reduce((s, x) => s + x.durationSec, 0), cfg073.loopSec, 'the shots tile the loop the year maps onto');
+for (const r of tl073.RECIPES) {
+  if (r.id !== 'exp073-edit-sparks') assert.equal(r.performance?.editSparks, undefined, `${r.id} must not set editSparks`);
+}
+// The year clock: linear, real calendar, clamped.
+assert.deepEqual((({ timeSec, dateISO, dateLabel }) => ({ timeSec, dateISO, dateLabel }))(tl073.sparkClockAt(0, cfg073)), { timeSec: 0, dateISO: '2025-12-01', dateLabel: '2025年12月1日' }, 'the year opens on 2025-12-01');
+assert.equal(tl073.sparkClockAt(30 * 31 / 365, cfg073).dateISO, '2026-01-01', 'day 31 is New Year (December has 31 days)');
+assert.equal(tl073.sparkClockAt(15, cfg073).dateISO, '2026-06-01', 'the loop midpoint is 2026-06-01');
+assert.equal(tl073.sparkClockAt(30, cfg073).dateISO, '2026-12-01', 'the loop closes on 2026-12-01 (clamped)');
+assert.equal(tl073.stageFrame(exp073, 0).sparkDate, '2025-12-01', 'stageFrame publishes the opening date');
+assert.equal(tl073.stageFrame(exp073, 15).sparkTime, 15, 'stageFrame publishes the replay time');
+assert.equal(tl073.stageFrame(exp073, 15).sparkDateLabel, '2026年6月1日', 'stageFrame publishes the date label');
+assert.equal(tl073.stageFrame(tl073.RECIPES.find(r => r.id === 'exp039-volume-ridge'), 5).sparkTime, undefined, 'control recipe exposes no spark state');
+// The dataset, reconciled with the gate record (EXP-073.md):
+// 65,616 total actions; the gate's own out-of-window echo
+// count (2,835) reconciles the direct total 62,781 (the
+// gate's 63,796 headline carried 1,015 further cross-window
+// echoes — the bake counts each direct edit once).
+const meta073 = data073.EDIT_SPARK_META;
+assert.equal(meta073.anchorLng, 139.7671); assert.equal(meta073.anchorLat, 35.6812);
+assert.equal(meta073.radiusM, 2800);
+assert.equal(meta073.loopSec, cfg073.loopSec, 'meta loopSec = the recipe loopSec (one source)');
+assert.equal(meta073.startISO, cfg073.startISO, 'meta startISO = the recipe startISO');
+assert.equal(meta073.totalActions, 65616, 'the gate total, verbatim');
+assert.equal(meta073.directInWindow, 62781, 'direct edits, each counted once (65,616 - 2,835 echoes)');
+assert.equal(meta073.inFieldDirect, 41576, 'in-field direct node/way edits (gate 41,766 with echoes)');
+assert.equal(meta073.importInField, 15627, 'the excluded PLATEAU import inside the field (gate 15,683 with echoes; 37.6% of the field)');
+assert.equal(meta073.relationsHumanExcluded, 1527, 'human relation edits excluded for want of a position');
+assert.equal(meta073.count, 25949, 'the spark field: human in-field edits');
+assert.equal(meta073.nodeCreate + meta073.nodeModify + meta073.nodeDelete + meta073.wayCreate + meta073.wayModify + meta073.wayDelete, meta073.count, 'the type split sums to the field (published, not drawn: type wears no visual channel)');
+assert.deepEqual([meta073.nodeCreate, meta073.nodeModify, meta073.nodeDelete, meta073.wayCreate, meta073.wayModify, meta073.wayDelete], [5728, 8780, 1299, 1291, 8612, 239], 'the type split, verbatim from the bake');
+assert.equal(data073.SPARK_POSITIONS.length, meta073.count * 2);
+assert.equal(data073.SPARK_BIRTH.length, meta073.count);
+{
+  const pos = data073.SPARK_POSITIONS, birth = data073.SPARK_BIRTH;
+  let within300 = 0;
+  for (let i = 0; i < meta073.count; i++) {
+    const r = Math.hypot(pos[i * 2], pos[i * 2 + 1]);
+    assert.ok(r <= 2800.2, `spark ${i} inside the field (r ${r.toFixed(1)})`);
+    if (r <= 300) within300++;
+    assert.ok(birth[i] >= 0 && birth[i] < 30, `birth ${i} inside the loop`);
+    if (i > 0) assert.ok(birth[i] >= birth[i - 1], 'births ascend (the year plays in order)');
+  }
+  assert.equal(within300, 2367, 'the station knot: 2,367 edits within 300 m of Tokyo Station (the gate geography — hottest cell at the station itself)');
+  // No replay day is an import spike: the densest human day
+  // holds 784 births (the import's 25,741-edit day is NOT in
+  // this field — separation verified in the time domain too).
+  const perDay = new Array(365).fill(0);
+  for (const b of birth) perDay[Math.min(364, Math.floor(b / 30 * 365))]++;
+  assert.equal(Math.max(...perDay), 784, 'the densest replay day is a human day (784 edits)');
+  assert.equal(perDay.reduce((s, v) => s + v, 0), meta073.count);
+  // Spatial cross-check vs the gate: 412 non-empty 250 m
+  // cells, top-decile share 0.437, hottest cell at the gate's
+  // magnitude (871 here on rounded positions in EPSG:6677;
+  // the gate's 906 was its tangent grid, echoes included).
+  const cell = new Map();
+  for (let i = 0; i < meta073.count; i++) {
+    const k = `${Math.floor(pos[i * 2] / 250)},${Math.floor(pos[i * 2 + 1] / 250)}`;
+    cell.set(k, (cell.get(k) ?? 0) + 1);
+  }
+  const counts = [...cell.values()].sort((a, b) => b - a);
+  assert.equal(counts.length, meta073.cells, 'cell count matches META');
+  assert.equal(counts.length, 412, 'the gate cell count, verbatim');
+  assert.equal(counts[0], meta073.hottestCell, 'hottest cell matches META');
+  const td = Math.max(1, Math.ceil(counts.length * 0.10));
+  assert.ok(Math.abs(counts.slice(0, td).reduce((s, v) => s + v, 0) / meta073.count - meta073.topDecileShare) < 0.001, 'top-decile share matches META');
+  assert.ok(Math.abs(meta073.topDecileShare - 0.4367) < 0.001, 'top-decile share 0.437 — the gate value');
+}
+// Framing registration under the calibrated projector
+// (projCal, K = 1.25): the wide holds the WHOLE field circle
+// (the sparks' extent) and the close holds the station disc.
+const projCal073 = (cam, east, north, h) => {
+  const kx = 111320 * Math.cos(meta073.anchorLat * Math.PI / 180);
+  const tx = (cam.lng - meta073.anchorLng) * kx, ty = (cam.lat - meta073.anchorLat) * 110540;
+  const th = cam.heading * Math.PI / 180, ph = cam.pitch * Math.PI / 180;
+  const f = { x: Math.sin(th) * Math.cos(ph), y: Math.cos(th) * Math.cos(ph), z: Math.sin(ph) };
+  const E = { x: tx - cam.distance * f.x, y: ty - cam.distance * f.y, z: -cam.distance * f.z };
+  let r = { x: f.y, y: -f.x, z: 0 };
+  const rl = Math.hypot(r.x, r.y); r = { x: r.x / rl, y: r.y / rl, z: 0 };
+  const u2 = { x: r.y * f.z - r.z * f.y, y: r.z * f.x - r.x * f.z, z: r.x * f.y - r.y * f.x };
+  const v = { x: east - E.x, y: north - E.y, z: h - E.z };
+  const depth = v.x * f.x + v.y * f.y + v.z * f.z;
+  if (depth <= 0) return { fx: 99, fy: 99 };
+  const tanV = Math.tan(22.5 * Math.PI / 180) / 1.25;
+  return { fx: (v.x * r.x + v.y * r.y + v.z * r.z) / (depth * 1.6 * tanV), fy: (v.x * u2.x + v.y * u2.y + v.z * u2.z) / (depth * tanV) };
+};
+{
+  const wide = exp073.performance.shots[0].camera, close = exp073.performance.shots[1].camera;
+  let wx = 0, wy = 0;
+  for (let i = 0; i < meta073.count; i++) {
+    const p = projCal073(wide, data073.SPARK_POSITIONS[i * 2], data073.SPARK_POSITIONS[i * 2 + 1], cfg073.heightM);
+    wx = Math.max(wx, Math.abs(p.fx)); wy = Math.max(wy, Math.abs(p.fy));
+  }
+  assert.ok(wx <= 0.8 && wy <= 0.8, `wide: every spark holds the calibrated margin (worst ${wx.toFixed(3)}, ${wy.toFixed(3)} <= 0.8)`);
+  assert.ok(Math.abs(wx - 0.571) < 0.03 && Math.abs(wy - 0.738) < 0.03, `wide: the spark-set extents (0.571, 0.738) sit inside the offline circle bound (0.571, 0.782) — got (${wx.toFixed(3)}, ${wy.toFixed(3)})`);
+  let cx = 0, cy = 0;
+  for (let i = 0; i < meta073.count; i++) {
+    const e = data073.SPARK_POSITIONS[i * 2], n = data073.SPARK_POSITIONS[i * 2 + 1];
+    if (Math.hypot(e, n) > 1000) continue;
+    const p = projCal073(close, e, n, cfg073.heightM);
+    cx = Math.max(cx, Math.abs(p.fx)); cy = Math.max(cy, Math.abs(p.fy));
+  }
+  assert.ok(cx <= 0.8 && cy <= 0.8, `close: the station disc (r 1,000 m) holds the calibrated margin (worst ${cx.toFixed(3)}, ${cy.toFixed(3)} <= 0.8)`);
+  assert.ok(Math.abs(cx - 0.574) < 0.03 && Math.abs(cy - 0.790) < 0.03, `close: the extents reproduce the offline analysis (0.574, 0.790) — got (${cx.toFixed(3)}, ${cy.toFixed(3)})`);
+}
+// Viewer + desc wiring (source contracts). The tileset skip
+// list must NOT name editSparks — the fabric is drawn.
+assert.ok(!viewer.includes('editSparks ? []'), 'editSparks is absent from the tileset skip list (the sparks flash over the real fabric)');
+assert.ok(viewer.includes('view.registerMesh("editSparks", EditSparksDesc as any)'), 'viewer registers the spark desc');
+assert.ok(viewer.includes('sparkMesh.ref.setTime(frame.sparkTime)'), 'viewer drives the desc with the published replay time');
+assert.ok(viewer.includes('© OpenStreetMap contributors（ODbL）'), 'the caption carries the OSM attribution in its source line (ODbL)');
+assert.ok(viewer.includes('PLATEAUインポート ${EDIT_SPARK_META.importInField}件'), 'the caption discloses the excluded PLATEAU import by its baked count (the gate condition)');
+assert.ok(viewer.includes('位置のないリレーション ${EDIT_SPARK_META.relationsHumanExcluded}件は除く'), 'the caption discloses the excluded relation edits by their baked count');
+assert.ok(viewer.includes('1秒＝約12日で1年を再生'), 'the caption states the time mapping');
+assert.ok(viewer.includes(' · spark '), 'the probe publishes the spark date');
+const desc073 = read('src/editSparksMesh.ts');
+for (const marker of ['attribute float aBirth;', 'exp(-age / uTau)', 'depthTest: true', 'setTime(sec: number)', 'SPARK_POSITIONS', 'SPARK_BIRTH', 'o.tint ?? DEFAULT_TINT', 'const DEFAULT_TINT: [number, number, number] = [1.2, 0.22, 0];']) assert.ok(desc073.includes(marker), `desc: ${marker}`);
+console.log('PASS: EXP-073 edit sparks (dataset reconciled with the gate — 65,616 actions, direct 62,781 counted once, field 41,576, import 15,627 excluded and disclosed, relations 1,527 excluded for want of a position, sparks 25,949 human edits; geography verbatim — 412 cells, top-decile 0.437, station knot 2,367 within 300 m, densest day a human 784; the year clock linear and calendar-true (2025-12-01 -> 2026-12-01 over 30 s, midpoint 2026-06-01); colour one amber solved displayed-first through chain C (core (251,198,153) at lum 0.619 just over the bloom threshold, tail grading to (158,81,31)); framing under projCal — wide holds every spark (set 0.571, 0.738 within the circle bound 0.782), close holds the station disc (0.574, 0.790); tilesets drawn, viewer + desc wiring, ODbL attribution + import disclosure in the caption)');
