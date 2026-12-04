@@ -525,6 +525,31 @@ export interface Recipe {
     // Existing recipes never set this, so their behaviour is
     // unchanged. See EXP-077.md.
     bendRoutes?: { heightM: number; widthM: number; routeBase: number; ghostBase: number; taperM: number; tint: [number, number, number]; loopSec: number; routeCount: number };
+    // EXP-081 opt-in (viewer.ts / stage.ts / pocketRoutesMesh.ts).
+    // pocketRoutes is the severed-catchment portrait: the
+    // tilesets ARE drawn (absent from the viewer's tileset-skip
+    // list, as with bendRoutes), and a custom MeshDesc ribbon
+    // field (src/pocketRoutesMesh.ts) draws the 12 baked hero
+    // routes of src/pocketRoutes.ts (real Whereabouts walk
+    // geometries from the EXP-080 gate), each running to ITS OWN
+    // nearest station and paired with its straight-line ghost
+    // derived from the route's own endpoints — the formal
+    // difference from EXP-077's single-station fan. All ribbons
+    // float at heightM over the anchor's tangent plane (the
+    // gate's field centre) with widthM; routeBase / ghostBase
+    // and tint are EXP-077's displayed-first values verbatim
+    // (written (1.0, 0.227, 0) displays warm gold (236, 179,
+    // 125); the ghost at 0.20 displays (173, 103, 46)). taperM
+    // is the endpoint taper's length (stage.ts's bendTaperAt,
+    // reused): ribbons narrow and fade over their final
+    // approach to their own station, so the pairs sharing a
+    // station stay followable. The staging clock is stage.ts's
+    // pocketGroupAt on the loop-reduced elapsed (loopSec equals
+    // the loop total): six groups assemble in the wide, then
+    // hold act emphases. routeCount mirrors POCKET_META
+    // (asserted in the tests). Existing recipes never set this,
+    // so their behaviour is unchanged. See EXP-081.md.
+    pocketRoutes?: { heightM: number; widthM: number; routeBase: number; ghostBase: number; taperM: number; tint: [number, number, number]; loopSec: number; routeCount: number };
     // EXP-073 opt-in (viewer.ts / stage.ts / editSparksMesh.ts).
     // editSparks is the year of edits: the tilesets ARE drawn
     // (the sparks flash over the real PLATEAU fabric — this key
@@ -2078,6 +2103,29 @@ export const RECIPES: Recipe[] = [
   // (~0.79); EXP-078.md registers the design and the tests
   // recompute the margins from the baked towns.
   { id: "exp078-vessel-residents-relief", experiment: "EXP-078", title: "器と住人・再抽選 / 台地の高さは1人あたりの建物量の級だけが決める", place: "tokyo", time: "shadowpm", mode: "standard", cameraOverride: { lng: 139.7671, lat: 35.6812, distance: 10500, heading: 0, pitch: -40 }, performance: { loop: true, clouds: "off", townRelief: { classCount: 5, thresholds: [400, 2000, 10000, 50000], shades: [0.779, 0.296, 0.148, 0.084, 0.052], heights: [2, 6, 10, 16, 24], startSec: 2, stepSec: 3.6, flashSec: 0.45 }, shots: [{ camera: { lng: 139.7671, lat: 35.6812, distance: 10500, heading: 0, pitch: -40 }, durationSec: 24, ease: "inout" }, { camera: { lng: 139.76696, lat: 35.68148, distance: 2400, heading: 0, pitch: -40 }, durationSec: 3, ease: "out" }, { camera: { lng: 139.78575, lat: 35.66779, distance: 2800, heading: 0, pitch: -40 }, durationSec: 3, ease: "out" }] }, seed: 42, codeVersion: CODE_VERSION },
+  // EXP-081: the EXP-080 gate's re-specified seed — the pocket
+  // portrait. 12 hero routes (src/pocketRoutes.ts, baked by
+  // scripts/build_pocket_routes.py from the gate's cache), each
+  // running to ITS OWN nearest station, in six pocket groups;
+  // every route is paired with its straight-line ghost derived
+  // from its own endpoints (the EXP-077 grammar, the endpoints
+  // plural). One 60 m plane: the corridor census (exp032,
+  // 25 m band) tops at 42 m where it covers — the routes thread
+  // gardens, moat edges and canal banks — clearing it with
+  // 18 m; the Koto / Ryogoku-east / Ueno routes run outside
+  // the census AND outside the stage's tileset wards (photo
+  // basemap only there), recorded in EXP-081.md. 30 m ribbons
+  // (the field is ~2.7x EXP-077's span; the wide is 11.5 km).
+  // Staging (stage.ts's pocketGroupAt, 30 s loop, four shots —
+  // a scoped exception to the house three-shot form, pinned in
+  // the tests): the wide assembles the six groups in a
+  // geographic sweep, then three act closes (east water /
+  // south-west walls / the two extremes). Framing under
+  // projCal (K = 1.25) at the 60 m plane: wide worst
+  // (0.564, 0.733), east (0.407, 0.708), south-west
+  // (0.337, 0.769), north (0.593, 0.468) — all <= 0.8;
+  // EXP-081.md registers the design, the tests recompute.
+  { id: "exp081-pocket-routes", experiment: "EXP-081", title: "見えるのに、届かない / 駅は見えるのに、歩くと遠い — 実経路とその幽霊", place: "tokyo", time: "night", mode: "standard", cameraOverride: { lng: 139.781, lat: 35.684, distance: 11500, heading: 35, pitch: -50 }, performance: { loop: true, clouds: "off", pocketRoutes: { heightM: 60, widthM: 30, routeBase: 1, ghostBase: 0.2, taperM: 200, tint: [1.0, 0.227, 0], loopSec: 30, routeCount: 12 }, shots: [{ camera: { lng: 139.781, lat: 35.684, distance: 11500, heading: 35, pitch: -50 }, durationSec: 9, ease: "inout" }, { camera: { lng: 139.800, lat: 35.677, distance: 8500, heading: 35, pitch: -47 }, durationSec: 8, ease: "inout" }, { camera: { lng: 139.758, lat: 35.6755, distance: 5800, heading: 0, pitch: -46 }, durationSec: 7, ease: "inout" }, { camera: { lng: 139.786, lat: 35.7045, distance: 3600, heading: 20, pitch: -46 }, durationSec: 6, ease: "out" }] }, seed: 42, codeVersion: CODE_VERSION },
 ];
 
 export function effectiveCamera(recipe: Recipe): PlaceDef["camera"] {
