@@ -26,7 +26,7 @@ for (const work of works) {
 const established = JSON.parse(fs.readFileSync(path.join(galleryDir, 'established.json'), 'utf8'));
 assert.ok(Array.isArray(established), 'established manifest is an array');
 assert.equal(established.length, 31, 'exactly 30 live pieces and one adopted film');
-assert.equal(new Set(established.map(entry => entry.id)).size, 30, 'unique established IDs');
+assert.equal(new Set(established.map(entry => entry.id)).size, 31, 'unique established IDs');
 for (const entry of established) {
   for (const key of ['id', 'experiment', 'title', 'note', 'medium']) {
     assert.equal(typeof entry[key], 'string', `${entry.id}: ${key} is a string`);
