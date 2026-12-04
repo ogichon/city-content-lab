@@ -5610,7 +5610,7 @@ console.log('PASS: EXP-075 vessel and residents (townClassOf: the emblem poles, 
 // emphases. The gate's specified form (a field-wide detour
 // index map) was REJECTED by measurement — this piece is the
 // narrower truth the gate returned (EXP-076.md).
-const tl077 = vm.runInNewContext(recipeCode + '\n' + stageCode + '\n({stageFrame, bendGroupAt, RECIPES, PLACES});');
+const tl077 = vm.runInNewContext(recipeCode + '\n' + stageCode + '\n({stageFrame, bendGroupAt, bendTaperAt, RECIPES, PLACES});');
 const data077 = vm.runInNewContext(stripTypeScriptTypes(read('src/bendRoutes.ts')).replaceAll('export ', '') + '\n({BEND_META, BEND_ROUTES});');
 const exp077 = tl077.RECIPES.find(r => r.id === 'exp077-bend-routes');
 assert.ok(exp077, 'exp077 recipe exists');
@@ -5620,7 +5620,7 @@ assert.equal(exp077.time, 'night', 'the line identity needs the night preset (EX
 assert.ok(exp077.title.includes('濠と線路'), 'title names the piece');
 assert.equal(tl077.PLACES.tokyo.tilesets.length, 2, 'the tokyo place draws the Chiyoda + Chuo tilesets (the field fabric is real)');
 const cfg077 = exp077.performance.bendRoutes;
-assert.deepEqual(JSON.parse(JSON.stringify(cfg077)), { heightM: 75, widthM: 25, routeBase: 1, ghostBase: 0.14, tint: [1.0, 0.227, 0], loopSec: 30, routeCount: 11 }, 'piece config = EXP-077.md design (one 75 m plane — clears the measured 67 m corridor maximum with 8 m; 25 m ribbons; ghost at 0.14 of the route tint solved displayed-first through chain C)');
+assert.deepEqual(JSON.parse(JSON.stringify(cfg077)), { heightM: 75, widthM: 25, routeBase: 1, ghostBase: 0.2, taperM: 300, tint: [1.0, 0.227, 0], loopSec: 30, routeCount: 11 }, 'piece config = EXP-077.md design (one 75 m plane — clears the measured 67 m corridor maximum with 8 m; 25 m ribbons; ghost at 0.20 of the route tint solved displayed-first through chain C — session 2 raised it from 0.14 for legibility over bright ground; endpoint taper 300 m, bendTaperAt)');
 assert.equal(exp077.performance.shots.reduce((s, x) => s + x.durationSec, 0), cfg077.loopSec, 'the shots tile the 30 s loop (the staging law shares the timeline)');
 assert.deepEqual(JSON.parse(JSON.stringify(exp077.performance.shots.map(s => s.camera))), [
   { lng: 139.7570, lat: 35.6824, distance: 5800, heading: 320, pitch: -52 },
@@ -5656,6 +5656,24 @@ assert.deepEqual(JSON.parse(JSON.stringify(bend077(25).emphasis)), [0.22, 1, 1],
 assert.equal(tl077.stageFrame(exp077, 15).bendPhase, 'palace', 'stageFrame publishes the beat');
 assert.deepEqual(JSON.parse(JSON.stringify(tl077.stageFrame(exp077, 15).bendEmphasis)), [1, 0.22, 0.22], 'stageFrame publishes the emphasis');
 assert.equal(tl077.stageFrame(tl077.RECIPES.find(r => r.id === 'exp039-volume-ridge'), 5).bendPhase, undefined, 'control recipe exposes no bend state');
+// The endpoint taper law (session 2, CHECK 1 D2): width and
+// fade both sit at the 0.30 floor AT the shared endpoint and
+// reach full at taperM out; monotone in between; the station
+// mass's own scale (300 m) is the taper length.
+const taper077 = (d) => tl077.bendTaperAt(d, cfg077);
+assert.deepEqual(JSON.parse(JSON.stringify(taper077(0))), { fade: 0.3, width: 0.3 }, 'taper: at the endpoint both channels sit at the 0.30 floor — the threads arrive, thinned');
+const mid077 = taper077(150);
+assert.ok(Math.abs(mid077.fade - 0.65) < 1e-9 && Math.abs(mid077.width - 0.65) < 1e-9, 'taper: halfway out (smoothstep 0.5) both channels are at 0.65');
+assert.deepEqual(JSON.parse(JSON.stringify(taper077(300))), { fade: 1, width: 1 }, 'taper: full width and strength at taperM');
+assert.deepEqual(JSON.parse(JSON.stringify(taper077(1200))), { fade: 1, width: 1 }, 'taper: clamped at full beyond taperM (the bends live out here)');
+{
+  let prevFade = 0;
+  for (let d = 0; d <= 300; d += 10) {
+    const cur = taper077(d);
+    assert.ok(cur.fade >= prevFade && cur.width >= prevFade, `taper is monotone (d=${d})`);
+    prevFade = cur.fade;
+  }
+}
 // The dataset, verbatim from the gate: 11 heroes in gate
 // order (palace 4 / north 4 / south 3), the gate's own figures.
 const meta077 = data077.BEND_META;
@@ -5745,7 +5763,9 @@ assert.ok(!viewer.includes('bendRoutes ? []'), 'bendRoutes is absent from the ti
 assert.ok(viewer.includes('view.registerMesh("bendRoutes", BendRoutesDesc as any)'), 'viewer registers the bend desc');
 assert.ok(viewer.includes('bendMesh.ref.setEmphasis(frame.bendEmphasis)'), 'viewer drives the desc with the published emphasis');
 assert.ok(viewer.includes('© OpenStreetMap contributors（ODbL）· Re:Earth Whereabouts'), 'the caption carries the OSM attribution + Whereabouts source line (ODbL, every frame)');
+assert.ok(viewer.includes('皇居 — 敷地と濠が直線を拒む · 皇居・東御苑発 直線1,897m→徒歩3,008m（1.59倍）'), 'the palace ACT caption carries its emblem figures (session 2, CHECK 1 D1: 1,897 m -> 3,008 m, 1.59x — the palace beat shows its numbers, not only its assemble window)');
+assert.ok(viewer.includes('taperM: recipe.performance.bendRoutes.taperM'), 'viewer threads the taper length into the bend desc');
 assert.ok(viewer.includes(' · bend '), 'the probe publishes the bend state');
 const desc077 = read('src/bendRoutesMesh.ts');
-for (const marker of ['attribute float aGroup;', 'attribute float aKind;', 'setEmphasis(e: [number, number, number])', 'BEND_ROUTES', 'depthTest: true', 'const DEFAULT_TINT: [number, number, number] = [1.0, 0.227, 0];', 'uEmphasis']) assert.ok(desc077.includes(marker), `desc: ${marker}`);
-console.log('PASS: EXP-077 bend routes (the EXP-076 gate re-specified as a barrier portrait — 11 hero routes from the gate cache: palace 4 / north 4 / south 3, gate figures verbatim (field max 1.79x at the north throat, largest excess 1,149 m, palace bend 555 m gate chord / 549 m drawn chord), every route ending at the station anchor (0,0), spacing <= 25 m, polylines summing to the gate walk lengths; one 75 m plane clearing the measured 67 m corridor max; tint solved displayed-first through chain C — written (1.0, 0.227, 0) displays (236, 179, 125), ghost at 0.14 displays (156, 86, 32); staging law assembles groups in the wide then holds act emphases [1, .22, .22] / [.22, 1, 1], continuous across the whole loop incl. the wrap; framing under projCal: wide (0.391, 0.760), palace (0.461, 0.681), station (0.234, 0.619), all <= 0.8 and reproducing the offline analysis; tilesets drawn, viewer + desc wiring, ODbL attribution in the caption)');
+for (const marker of ['attribute float aGroup;', 'attribute float aKind;', 'attribute float aFade;', 'bendTaperAt', 'setEmphasis(e: [number, number, number])', 'BEND_ROUTES', 'depthTest: true', 'const DEFAULT_TINT: [number, number, number] = [1.0, 0.227, 0];', 'uEmphasis']) assert.ok(desc077.includes(marker), `desc: ${marker}`);
+console.log('PASS: EXP-077 bend routes (the EXP-076 gate re-specified as a barrier portrait — 11 hero routes from the gate cache: palace 4 / north 4 / south 3, gate figures verbatim (field max 1.79x at the north throat, largest excess 1,149 m, palace bend 555 m gate chord / 549 m drawn chord), every route ending at the station anchor (0,0), spacing <= 25 m, polylines summing to the gate walk lengths; one 75 m plane clearing the measured 67 m corridor max; tint solved displayed-first through chain C — written (1.0, 0.227, 0) displays (236, 179, 125), ghost at 0.20 displays (173, 103, 46) at ~0.37x the route luminance (session 2: raised from 0.14 for bright-ground legibility, hierarchy kept); session-2 endpoint taper (bendTaperAt: width and fade to the 0.30 floor at the station over 300 m, full beyond — the knot untangles, the wide fan still converges); the palace act caption carries its emblem figures (1,897 m -> 3,008 m, 1.59x); staging law assembles groups in the wide then holds act emphases [1, .22, .22] / [.22, 1, 1], continuous across the whole loop incl. the wrap; framing under projCal: wide (0.391, 0.760), palace (0.461, 0.681), station (0.234, 0.619), all <= 0.8 and reproducing the offline analysis; tilesets drawn, viewer + desc wiring, ODbL attribution in the caption)');
