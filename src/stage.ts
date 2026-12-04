@@ -504,12 +504,36 @@ export function breathAt(elapsedSec: number, cfg: { cycleSec: number; dayHoldSec
 // ring in ~69 s), NOT a timetable: the pulses are a flow, and
 // the caption says so. Pure, shared between stageFrame and the
 // tests.
+//
+// Session 2 (EXP-072.md): the clock is CONTINUOUS — it runs on
+// stageFrame's raw elapsedSec, never on the loop-reduced
+// elapsed the camera uses. The pulse lap (68.914 s) and the
+// camera loop (30 s) are independent cycles; session 1 fed the
+// clock the loop-reduced time, so head #0 teleported back to
+// arc 0 at every camera-loop wrap (its arc never passed
+// 15,000 m — the readout could never name a station beyond
+// Mejiro, and the comb visibly jumped every 30 s). CHECK 1's
+// non-monotonic readout was exactly this: wraps plus sparse
+// sampling over the short early-station windows.
 export function linePulseAt(elapsedSec: number, cfg: { speedMps: number; spacingM: number; ringLengthM: number }): { phaseM: number; headM: number } {
   const travelled = Math.max(0, elapsedSec) * cfg.speedMps;
   return {
     phaseM: travelled % cfg.spacingM,
     headM: travelled % cfg.ringLengthM,
   };
+}
+
+// EXP-072: the station readout law — the last station head #0
+// has passed at arc headM, over a station table in ascending
+// arc order (the baked YAMANOTE_STATIONS; stage.ts stays
+// table-free, the calendarRidgeFactorsAt pattern). One
+// designated head, one direction: as headM advances the named
+// station advances monotonically around the table, wrapping
+// once per lap. Pure; the viewer and the tests share it.
+export function lineStationAt(headM: number, stations: ReadonlyArray<{ name: string; arcM: number }>): string {
+  let name = stations[0].name;
+  for (const s of stations) if (s.arcM <= headM) name = s.name;
+  return name;
 }
 
 // EXP-051: the usage-ridge clock. The loop is usageCount beats
@@ -1527,10 +1551,16 @@ export function stageFrame(recipe: Recipe, elapsedSec: number) {
       // constant — the recipe carries it, the dataset asserts
       // it). Recipes without performance.yamanoteLine get
       // undefined and the viewer never touches the line state.
+      // Session 2: the clock takes the RAW elapsedSec, not the
+      // loop-reduced elapsed above — the pulse lap is not the
+      // camera loop (see linePulseAt). A finished non-loop
+      // performance still freezes its frame (the house
+      // end-state contract), so a finished frame clocks at
+      // total, exactly as the reduced elapsed does.
       let linePulsePhase: number | undefined;
       let linePulseHead: number | undefined;
       if (performance.yamanoteLine) {
-        const p = linePulseAt(elapsed, performance.yamanoteLine);
+        const p = linePulseAt(finished ? total : elapsedSec, performance.yamanoteLine);
         linePulsePhase = p.phaseM;
         linePulseHead = p.headM;
       }

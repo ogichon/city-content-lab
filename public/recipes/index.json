@@ -4162,7 +4162,12 @@
           "base": 0.62,
           "pulse": 1.5,
           "chuo": false,
-          "ringLengthM": 34457
+          "ringLengthM": 34457,
+          "tint": [
+            0.502,
+            0.761,
+            0.255
+          ]
         },
         "shots": [
           {
@@ -4221,15 +4226,20 @@
         "loop": true,
         "clouds": "off",
         "yamanoteLine": {
-          "heightM": 60,
+          "heightM": 45,
           "widthM": 45,
           "speedMps": 500,
           "spacingM": 4307,
           "sigmaM": 260,
-          "base": 0.62,
-          "pulse": 1.5,
+          "base": 1,
+          "pulse": 1.4,
           "chuo": true,
-          "ringLengthM": 34457
+          "ringLengthM": 34457,
+          "tint": [
+            0.023,
+            0.354,
+            0
+          ]
         },
         "shots": [
           {

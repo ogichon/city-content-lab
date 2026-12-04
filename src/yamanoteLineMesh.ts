@@ -21,21 +21,41 @@
 // no elevation and the real line mixes elevated, at-grade and
 // cut sections, so a drape would be a lie of a different kind;
 // the piece schematises — the ribbon holds the track's exact
-// PLANAR position at one height. Session 1's clearance
-// measurement (the lab's two censuses, exp032 Chiyoda+Chuo and
-// exp045 Shinjuku, per-building heights): every building within
-// 25 m of the centreline tops at 39.3 m, and 99% of buildings
-// within 60 m are below 51.9 m — the recipe's 60 m ribbon
-// clears the corridor's own fabric, sits inside the trackside
-// height band (median 12.5 m, p90 33.2 m) instead of above the
-// tower skyline, and is pierced only where a genuinely taller
-// trackside tower stands (a handful in the census fields) —
-// honest geography, not a placement error. Depth test is ON:
-// foreground fabric occludes the far arc exactly as the city
-// occludes the real line, which is what keeps the raised
-// ribbon from reading as a floating overlay (the spike's
-// condition 2); depth write is OFF (the ribbon never occludes
-// itself at the seam or the Chuo crossing).
+// PLANAR position at one height. Session 1 floated it at 60 m
+// (clearance measurement: every building within 25 m of the
+// centreline tops at 39.3 m; 99% of buildings within 60 m are
+// below 51.9 m — the lab's two censuses, exp032 + exp045).
+// Session 2 lowers the piece to 45 m (the recipe's heightM):
+// the lowest height that keeps the corridor guarantee — it
+// still clears the 25 m band's 39.3 m maximum, with 5.7 m of
+// margin — because CHECK 1's float read was dominated by the
+// visible air gap over the mostly 10–35 m corridor fabric.
+// Taller trackside towers still pierce or occlude the ribbon
+// locally — honest geography, not a placement error (and, on
+// the western plateau, terrain raises building tops relative
+// to the anchor plane, so crossings there are more frequent —
+// recorded in EXP-072.md, not hidden).
+//
+// Occlusion (session 2 diagnosis, from the SDK's source —
+// @navaramap/three 0.2.1, CustomRenderPass.render): the pass
+// renders the globe scene, then the MRT scene, then the opaque
+// scene into ONE G-buffer target with the renderer's autoClear
+// off, and under the stage's defaults the globe's depth is NOT
+// cleared between them (globe.hideUnderground defaults true
+// and globe.transparent is false, so the clearDepth branch is
+// not taken). Model features — the tileset buildings — are
+// routed into the SAME MRT scene as this mesh
+// (event/feature.ts's overlayScene), are opaque there (they
+// write depth in the opaque phase), and this ribbon is
+// transparent-phase in that same render with depthTest: true:
+// a foreground building DOES cut the ribbon. CHECK 1 saw no
+// cut in 102 s because the corridor is open by geography —
+// beside the track almost nothing reaches the ribbon's height,
+// so screen-space crossings are rare, and at the wide framing
+// they are sub-visible. The float was the gap and the colour,
+// not a missing depth test; depthTest stays ON, depthWrite
+// stays OFF (the ribbon never occludes itself at the seam or
+// the Chuo crossing).
 //
 // Geometry: built once on the CPU from the baked centrelines.
 // Each vertex pair straddles the centreline along the local
@@ -53,17 +73,34 @@
 // the same law — heads enter and leave at the terminal
 // stations, which is where the segment's geometry ends.
 //
-// Colour: the Yamanote green (0x80c241, the line's own colour)
-// — identity by hue, separated from the night fabric by value.
-// The base intensity (recipe: 0.62) keeps the whole line lit
-// as a continuous luminous thread BELOW the ccl-bloom
-// threshold 0.55 in emissive luminance (~0.42), so the thread
-// itself stays crisp; a pulse head adds up to 1.5, taking the
-// head's emissive luminance to ~1.4 — the heads bloom, the
-// thread does not. Values are the shader's written values; the
-// displayed result is the CHECK's to judge (EXP-067's lesson:
-// written != displayed — the criteria are registered in
-// displayed terms in EXP-072.md).
+// Colour — session 2 redesign, DISPLAYED-first (B1's chain C:
+// written linear -> exposure 2.125 -> AgX -> sRGB; this shader
+// is unlit, so the material gain g = 1 — EXP-069's g = 0.143
+// was the lit tileset-tint path's, not this one). Session 1
+// wrote the Yamanote green's own linear values (0.502, 0.761,
+// 0.255) at base 0.62, trusting hue identity in the WRITTEN
+// domain; chain C displays that thread as #bdc8a4 (189, 200,
+// 164 — a pale sage-cream) and its head peak as #e5ebd5
+// (229, 235, 213 — near-white): exactly CHECK 1's cream read,
+// reproduced offline before any change was made. The piece's
+// tint is now the colour SOLVED through the chain for a
+// displayed target of the line's own green #80c241: written
+// (0.023, 0.354, 0) displays as (127, 189, 88) — R/G on target;
+// the displayed B sits at AgX's cross-talk floor (the outset
+// rotation leaks G into B, and written B is already 0), which
+// is recorded rather than chased. At base 1.0 the thread's
+// written luminance is 0.26, well under the ccl-bloom
+// threshold 0.55, so the thread stays crisp; the head adds
+// pulse 1.4 (total x2.4: written luminance 0.62, just over
+// the threshold) and displays as (172, 221, 134) — a brighter
+// green (displayed G/R 1.7), NOT white: because the solved
+// tint is nearly pure green, AgX's highlight desaturation has
+// almost no R/B to lift. Robustness: at exposures 1.7–2.4 the
+// thread displays (115–133, 180–194, 76–94) — always green.
+// The derivation is reproducible:
+// ~/workspace/.tmp/exp072s2/derive_color.py + solve_color.py.
+// The spike recipe keeps session 1's written tint and levels
+// explicitly — its cream display is that take's recorded form.
 //
 // Placement: the viewer's addMesh anchors the desc geodetically
 // at the baked centroid (RAIL_META), terrain-referenced at
@@ -96,6 +133,9 @@ type YamanoteLineOptions = {
   base?: number;
   /** Pulse head added intensity at its centre. */
   pulse?: number;
+  /** Written linear tint (session 2: solved displayed-first
+   *  through chain C — see the colour note above). */
+  tint?: [number, number, number];
   /** Draw the Chuo segment as well as the ring. */
   chuo?: boolean;
 };
@@ -107,8 +147,13 @@ const DEFAULT_HEIGHT_M = 60;
 const DEFAULT_WIDTH_M = 45;
 const DEFAULT_SPACING_M = 4307; // ring length / 8 heads per direction
 const DEFAULT_SIGMA_M = 260;
-const DEFAULT_BASE = 0.62;
-const DEFAULT_PULSE = 1.5;
+const DEFAULT_BASE = 1;
+const DEFAULT_PULSE = 1.4;
+// Session 2's solved tint (chain C inversion for a displayed
+// #80c241; displays as (127, 189, 88)). Session 1's written
+// tint — the linear of #80c241 — survives only as the spike
+// recipe's explicit tint.
+const DEFAULT_TINT: [number, number, number] = [0.023, 0.354, 0];
 
 const vertexShader = /* glsl */ `
   attribute float aArc; // arc length along the line, metres
@@ -252,7 +297,7 @@ export class YamanoteLineDesc extends MeshDescWithSelectiveEffect<YamanoteLineCo
         uSigma: { value: o.sigmaM ?? DEFAULT_SIGMA_M },
         uBase: { value: o.base ?? DEFAULT_BASE },
         uPulse: { value: o.pulse ?? DEFAULT_PULSE },
-        uTint: { value: new Vector3(0.502, 0.761, 0.255) }, // 0x80c241, the Yamanote green
+        uTint: { value: new Vector3(...(o.tint ?? DEFAULT_TINT)) }, // written tint (session 2: solved for the DISPLAYED Yamanote green — see the colour note)
       },
       side: DoubleSide,
       transparent: true,
