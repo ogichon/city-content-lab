@@ -4578,6 +4578,87 @@
       },
       "seed": 42,
       "codeVersion": "0.1.0"
+    },
+    {
+      "id": "exp081-pocket-routes",
+      "experiment": "EXP-081",
+      "title": "見えるのに、届かない / 駅は見えるのに、歩くと遠い — 実経路とその幽霊",
+      "place": "tokyo",
+      "time": "night",
+      "mode": "standard",
+      "cameraOverride": {
+        "lng": 139.781,
+        "lat": 35.684,
+        "distance": 11500,
+        "heading": 35,
+        "pitch": -50
+      },
+      "performance": {
+        "loop": true,
+        "clouds": "off",
+        "pocketRoutes": {
+          "heightM": 60,
+          "widthM": 30,
+          "routeBase": 1,
+          "ghostBase": 0.2,
+          "taperM": 200,
+          "tint": [
+            1,
+            0.227,
+            0
+          ],
+          "loopSec": 30,
+          "routeCount": 12
+        },
+        "shots": [
+          {
+            "camera": {
+              "lng": 139.781,
+              "lat": 35.684,
+              "distance": 11500,
+              "heading": 35,
+              "pitch": -50
+            },
+            "durationSec": 9,
+            "ease": "inout"
+          },
+          {
+            "camera": {
+              "lng": 139.8,
+              "lat": 35.677,
+              "distance": 8500,
+              "heading": 35,
+              "pitch": -47
+            },
+            "durationSec": 8,
+            "ease": "inout"
+          },
+          {
+            "camera": {
+              "lng": 139.758,
+              "lat": 35.6755,
+              "distance": 5800,
+              "heading": 0,
+              "pitch": -46
+            },
+            "durationSec": 7,
+            "ease": "inout"
+          },
+          {
+            "camera": {
+              "lng": 139.786,
+              "lat": 35.7045,
+              "distance": 3600,
+              "heading": 20,
+              "pitch": -46
+            },
+            "durationSec": 6,
+            "ease": "out"
+          }
+        ]
+      },
+      "seed": 42,
+      "codeVersion": "0.1.0"
     }
   ]
 }

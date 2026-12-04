@@ -612,6 +612,85 @@ export function bendTaperAt(distFromEndM: number, cfg: { taperM: number }): { fa
   return { fade: 0.3 + 0.7 * s, width: 0.3 + 0.7 * s };
 }
 
+// EXP-081: the pocket staging law. The piece is a portrait of
+// SIX severed-catchment pockets in six route groups (0 =
+// Ryogoku bridge, 1 = Hamarikyu wall, 2 = palace south edge,
+// 3 = Koto canals, 4 = station-north rail throat, 5 = Ueno
+// station mass); the loop assembles the groups one by one in
+// the wide shot (an east-to-north geographic sweep: 0, 3, 1,
+// 2, 4, 5), then holds ACT emphases keyed to the closes: the
+// east act (shot 2) keeps the water groups {0, 3} full, the
+// south-west act (shot 3) the wall/moat/throat groups
+// {1, 2, 4}, the extremes act (shot 4) the two extremes
+// {0, 5} — the field's largest excess (Ryogoku, 819 m) and
+// its shortest straight line (Ueno, 89 m). pocketGroupAt maps
+// the loop-reduced elapsed (the shots tile the loop, so the
+// staging and the camera share one timeline — the breath
+// discipline) to the phase name the caption narrates and the
+// per-group emphasis the desc's shader multiplies in.
+// Emphasis is CONTINUOUS everywhere: arrival ramps are
+// smoothstep, act levels interpolate between keyframed level
+// vectors with smoothstep, and the loop-out fade closes the
+// wrap (no jump anywhere, the wrap included). Pure; the
+// viewer and the tests share it.
+export function pocketGroupAt(elapsedSec: number, cfg: { loopSec: number }): { phase: string; emphasis: [number, number, number, number, number, number] } {
+  const loop = cfg.loopSec;
+  const t = ((elapsedSec % loop) + loop) % loop;
+  const u = t / loop;
+  const ramp = (a: number, b: number) => smoothstep((u - a) / (b - a));
+  // Arrival windows in sweep order (group -> [start, end] in
+  // loop fractions): each group fades in over 0.045 of the
+  // loop, staggered across the wide shot; all six are in by
+  // u = 0.295, just before the wide ends (0.30).
+  const ARRIVE: Record<number, [number, number]> = {
+    0: [0.010, 0.055], 3: [0.058, 0.103], 1: [0.106, 0.151],
+    2: [0.154, 0.199], 4: [0.202, 0.247], 5: [0.250, 0.295],
+  };
+  // Act level keyframes: at each keyframe u, the six groups'
+  // levels (act groups 1.0, the rest at the 0.22 floor — the
+  // bend floor). Between keyframes the levels interpolate
+  // with smoothstep, so act changes settle over 0.045 of the
+  // loop, aligned with the shot boundaries (0.30 / 0.567 /
+  // 0.80 — the shots' own fractions of the 30 s loop).
+  const FLOOR = 0.22;
+  const KEYS: Array<[number, [number, number, number, number, number, number]]> = [
+    [0.300, [1, 1, 1, 1, 1, 1]],
+    [0.345, [1, FLOOR, FLOOR, 1, FLOOR, FLOOR]], // east act {0, 3}
+    [0.567, [1, FLOOR, FLOOR, 1, FLOOR, FLOOR]],
+    [0.612, [FLOOR, 1, 1, FLOOR, 1, FLOOR]], // south-west act {1, 2, 4}
+    [0.800, [FLOOR, 1, 1, FLOOR, 1, FLOOR]],
+    [0.845, [1, FLOOR, FLOOR, FLOOR, FLOOR, 1]], // extremes act {0, 5}
+    [0.970, [1, FLOOR, FLOOR, FLOOR, FLOOR, 1]],
+  ];
+  const level = (g: number): number => {
+    if (u <= KEYS[0][0]) return 1; // still assembling: arrived groups hold full
+    for (let k = 0; k < KEYS.length - 1; k++) {
+      const [u0, v0] = KEYS[k];
+      const [u1, v1] = KEYS[k + 1];
+      if (u <= u1) {
+        const s = smoothstep((u - u0) / (u1 - u0));
+        return v0[g] + (v1[g] - v0[g]) * s;
+      }
+    }
+    return KEYS[KEYS.length - 1][1][g];
+  };
+  // The loop-out fade: the portrait dissolves in the last 3%
+  // and re-assembles from black, so the wrap itself is
+  // continuous (the bend discipline).
+  const fade = 1 - ramp(0.97, 1.0);
+  const emphasis = [0, 1, 2, 3, 4, 5].map(g => ramp(ARRIVE[g][0], ARRIVE[g][1]) * level(g) * fade) as [number, number, number, number, number, number];
+  const phase = u < 0.058 ? "assemble-ryogoku"
+    : u < 0.106 ? "assemble-koto"
+    : u < 0.154 ? "assemble-hamarikyu"
+    : u < 0.202 ? "assemble-palace-south"
+    : u < 0.250 ? "assemble-throat"
+    : u < 0.300 ? "assemble-ueno"
+    : u < 0.567 ? "act-east"
+    : u < 0.800 ? "act-southwest"
+    : "act-extremes";
+  return { phase, emphasis };
+}
+
 // EXP-073: the edit-spark clock. The loop plays ONE real year
 // of OpenStreetMap edits (the baked window, cfg.startISO for
 // 365 days) linearly across the loop's loopSec seconds — the
@@ -1772,6 +1851,22 @@ export function stageFrame(recipe: Recipe, elapsedSec: number) {
         bendPhase = b.phase;
         bendEmphasis = b.emphasis;
       }
+      // EXP-081: the pocket staging. pocketGroupAt (above) is
+      // the single pure law: pocketPhase names the staging
+      // beat for the caption and pocketEmphasis is the
+      // per-group strength (six groups) the viewer hands to
+      // the pocket desc's shader. The law runs on the
+      // loop-reduced elapsed (the shots tile the loop —
+      // staging and camera share one timeline). Recipes
+      // without performance.pocketRoutes get undefined and
+      // the viewer never touches the pocket state.
+      let pocketPhase: string | undefined;
+      let pocketEmphasis: [number, number, number, number, number, number] | undefined;
+      if (performance.pocketRoutes) {
+        const p = pocketGroupAt(elapsed, performance.pocketRoutes);
+        pocketPhase = p.phase;
+        pocketEmphasis = p.emphasis;
+      }
       // EXP-073: the edit sparks. sparkClockAt (above) is the
       // single pure clock: the loop plays the baked year
       // linearly, so the loop-reduced elapsed IS the replay
@@ -1854,7 +1949,7 @@ export function stageFrame(recipe: Recipe, elapsedSec: number) {
       // extra orbit (+1.2 deg/s) and distance breathing compounded with the
       // shot interpolation and pushed the camera into the lifted slab field,
       // so they are no longer applied during performances.
-      return { camera, shotIndex: i, progress: performance.progressCurve === "tide" ? 0.5 - 0.5 * Math.cos(2 * Math.PI * (elapsed / total)) : elapsed / total, waterLevel: performance.water ? waterLevelAt(performance.water, elapsed / total) : 0, sunDate, bandHeight, frontRadius, frontPlace, frontCenters, frontIntersections, auditStep, auditGoneThrough, auditLabel, lookIndex, lookBlend, lookLabel, lookLine, dropElapsed, dropCycle, corridorPhase, corridorProgress, recordElapsed, recordCycle, floorsElapsed, floorsCycle, floorsAxis, radiusCenter, radiusElapsed, usageIndex, usageElapsed, usageCategory, ruCenter, ruElapsed, ruIndex, ruPhaseElapsed, ruCategory, skylineIndex, skylineElapsed, skylineThreshold, volumeCycle, volumeWeight, volumeLabel, volumeClassCycle, volumeClassElapsed, volumeClassLabel, ridgeExtrude, ridgePhase, storeysExtrude, storeysPhase, storeysMapStep, storeysMapStepElapsed, storeysMapMinClass, storeysMapFlashClass, storeysMapPhase, townMapStep, townMapStepElapsed, townMapMinClass, townMapFlashClass, townMapPhase, townReliefStep, townReliefStepElapsed, townReliefMinClass, townReliefFlashClass, townReliefPhase, usageRidgeIndex, usageRidgeBeatElapsed, usageRidgeExtrude, usageRidgePhase, rrCenter, calendarIndex, calendarElapsed, tochoIndex, tochoElapsed, calendarRidgeIndex, calendarRidgeElapsed, lensCenters, lensPhase, lensPhaseElapsed, rimCenter, rimElapsed, gazeBand, gazeBandPhase, gazeBandDeck, breathFactor, breathPhase, breathPhaseElapsed, linePulsePhase, linePulseHead, bendPhase, bendEmphasis, sparkTime, sparkDate, sparkDateLabel, sparkSizeM, sparkPeak, playing: !finished };
+      return { camera, shotIndex: i, progress: performance.progressCurve === "tide" ? 0.5 - 0.5 * Math.cos(2 * Math.PI * (elapsed / total)) : elapsed / total, waterLevel: performance.water ? waterLevelAt(performance.water, elapsed / total) : 0, sunDate, bandHeight, frontRadius, frontPlace, frontCenters, frontIntersections, auditStep, auditGoneThrough, auditLabel, lookIndex, lookBlend, lookLabel, lookLine, dropElapsed, dropCycle, corridorPhase, corridorProgress, recordElapsed, recordCycle, floorsElapsed, floorsCycle, floorsAxis, radiusCenter, radiusElapsed, usageIndex, usageElapsed, usageCategory, ruCenter, ruElapsed, ruIndex, ruPhaseElapsed, ruCategory, skylineIndex, skylineElapsed, skylineThreshold, volumeCycle, volumeWeight, volumeLabel, volumeClassCycle, volumeClassElapsed, volumeClassLabel, ridgeExtrude, ridgePhase, storeysExtrude, storeysPhase, storeysMapStep, storeysMapStepElapsed, storeysMapMinClass, storeysMapFlashClass, storeysMapPhase, townMapStep, townMapStepElapsed, townMapMinClass, townMapFlashClass, townMapPhase, townReliefStep, townReliefStepElapsed, townReliefMinClass, townReliefFlashClass, townReliefPhase, usageRidgeIndex, usageRidgeBeatElapsed, usageRidgeExtrude, usageRidgePhase, rrCenter, calendarIndex, calendarElapsed, tochoIndex, tochoElapsed, calendarRidgeIndex, calendarRidgeElapsed, lensCenters, lensPhase, lensPhaseElapsed, rimCenter, rimElapsed, gazeBand, gazeBandPhase, gazeBandDeck, breathFactor, breathPhase, breathPhaseElapsed, linePulsePhase, linePulseHead, bendPhase, bendEmphasis, pocketPhase, pocketEmphasis, sparkTime, sparkDate, sparkDateLabel, sparkSizeM, sparkPeak, playing: !finished };
     }
     remaining -= shot.durationSec;
     from = to;

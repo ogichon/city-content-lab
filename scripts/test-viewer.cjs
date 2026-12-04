@@ -68,7 +68,7 @@ const stageCode = stripTypeScriptTypes(read('src/stage.ts')).replace(/^import .*
 const recipeCode = stripTypeScriptTypes(recipes).replaceAll('export ', '');
 const timeline = vm.runInNewContext(recipeCode + '\n' + stageCode + '\n({stageFrame, RECIPES, PLACES, frontDistanceAt, frontIntersectionPoints, aerialPerspectiveUpdate, shadowTestCondition, shadowModelProps, SHADOW_TEST_SUN_ISO, tintSpikeCondition, tintStepCondition});');
 const performances = timeline.RECIPES.filter(r => r.performance);
-assert.equal(performances.length, 60);
+assert.equal(performances.length, 61);
 for (const recipe of performances.filter(r => r.performance.progressCurve !== 'tide' && !r.performance.water)) {
   // The house form is 3 shots. EXP-051 session 2 is the one
   // scoped exception: its 8 shots are beat-aligned (a travel +
@@ -80,7 +80,11 @@ for (const recipe of performances.filter(r => r.performance.progressCurve !== 't
   // shots only tile the slowed 34 s band cycle (the published
   // camera comes from the tracking law, never from the shots),
   // pinned in its contract block below.
-  if (recipe.id !== 'exp051-usage-ridge' && recipe.id !== 'exp070-skytree-band-track') assert.equal(recipe.performance.shots.length, 3);
+  // EXP-081 is the third scoped exception: its 4 shots are the
+  // pocket tour (wide assemble + three act closes for six
+  // pockets spread over a 6.5 km field), pinned in its
+  // contract block below.
+  if (recipe.id !== 'exp051-usage-ridge' && recipe.id !== 'exp070-skytree-band-track' && recipe.id !== 'exp081-pocket-routes') assert.equal(recipe.performance.shots.length, 3);
   const total = recipe.performance.shots.reduce((n, shot) => {
     assert.ok(Number.isFinite(shot.durationSec) && shot.durationSec > 0);
     for (const value of Object.values(shot.camera)) assert.ok(Number.isFinite(value));
@@ -5883,3 +5887,187 @@ assert.ok(viewer.includes(' · relief '), 'the probe publishes the relief state'
 const desc078 = read('src/townReliefMesh.ts');
 for (const marker of ['ShapeUtils.triangulateShape', 'setReveal(minClass: number, flashClass: number, flashAge: number)', 'TOWN_AREAS', 'uMinClass', 'uFlashClass', 'insetWallRing', 'townHeight(area: TownArea)', 'aInfo.z']) assert.ok(desc078.includes(marker), `relief desc: ${marker}`);
 console.log('PASS: EXP-078 vessel and residents, re-drawn (the EXP-075 prescription executed: staging — assembly and the completed hold in the wide top-down (24 s of the 30 s loop, hold from 20 s), closes after the hold; channel — per-class mesa heights [2, 6, 10, 16, 24] m under the unchanged displayed-luminance ladder [0.600/0.372/0.231/0.143/0.089], the hollow core a raised dark plateau, dark towns flat at 1.2 m in every phase; the census verbatim (262 towns, 173 ranked, classes [18, 81, 34, 14, 26], caption table pinned row by row = EXP-075 table); framing under projCal at mesa tops: wide worst 0.629 ranked / 0.784 full set, core pair 0.670 at 24 m, island pair 0.745 at 2 m; tilesets drawn, viewer + desc wiring)');
+
+// EXP-081『見えるのに、届かない』(queue 9, the EXP-080 gate's
+// re-specified seed): the subject is a POCKET PORTRAIT — 12
+// real walk routes (Whereabouts /v1/jp-route, the gate's
+// cache, baked by scripts/build_pocket_routes.py), each
+// running from a severed point to ITS OWN nearest station,
+// drawn as luminous ribbons over the night fabric, each paired
+// with its straight-line ghost (derived by the desc from the
+// route's own endpoints). The staging law is stage.ts's
+// pocketGroupAt (published as pocketPhase / pocketEmphasis):
+// six groups assemble in the wide in a geographic sweep, then
+// hold act emphases keyed to the closes. The gate's specified
+// form (a field-wide severed-catchment map) was REJECTED by
+// measurement — severance is pockets, not a field (EXP-080.md).
+const tl081 = vm.runInNewContext(recipeCode + '\n' + stageCode + '\n({stageFrame, pocketGroupAt, bendTaperAt, RECIPES, PLACES});');
+const data081 = vm.runInNewContext(stripTypeScriptTypes(read('src/pocketRoutes.ts')).replaceAll('export ', '') + '\n({POCKET_META, POCKET_ROUTES});');
+const exp081 = tl081.RECIPES.find(r => r.id === 'exp081-pocket-routes');
+assert.ok(exp081, 'exp081 recipe exists');
+assert.equal(exp081.experiment, 'EXP-081');
+assert.equal(exp081.place, 'tokyo');
+assert.equal(exp081.time, 'night', 'the line identity needs the night preset (EXP-030/047)');
+assert.ok(exp081.title.includes('見えるのに、届かない'), 'title names the piece');
+assert.equal(tl081.PLACES.tokyo.tilesets.length, 2, 'the tokyo place draws the Chiyoda + Chuo tilesets (where the stage has fabric, it is real)');
+const cfg081 = exp081.performance.pocketRoutes;
+assert.deepEqual(JSON.parse(JSON.stringify(cfg081)), { heightM: 60, widthM: 30, routeBase: 1, ghostBase: 0.2, taperM: 200, tint: [1.0, 0.227, 0], loopSec: 30, routeCount: 12 }, 'piece config = EXP-081.md design (one 60 m plane — clears the measured 42 m covered-corridor maximum with 18 m; 30 m ribbons for the 11.5 km wide; EXP-077s displayed-first tint and ghost value verbatim; endpoint taper 200 m, bendTaperAt reused)');
+assert.equal(exp081.performance.shots.reduce((s, x) => s + x.durationSec, 0), cfg081.loopSec, 'the shots tile the 30 s loop (the staging law shares the timeline)');
+assert.deepEqual(JSON.parse(JSON.stringify(exp081.performance.shots.map(s => s.camera))), [
+  { lng: 139.781, lat: 35.684, distance: 11500, heading: 35, pitch: -50 },
+  { lng: 139.800, lat: 35.677, distance: 8500, heading: 35, pitch: -47 },
+  { lng: 139.758, lat: 35.6755, distance: 5800, heading: 0, pitch: -46 },
+  { lng: 139.786, lat: 35.7045, distance: 3600, heading: 20, pitch: -46 },
+], 'shots = field wide (assemble) / east water close / south-west walls close / north extremes close (four shots — the scoped exception: six pockets over a 6.5 km field)');
+for (const r of tl081.RECIPES) {
+  if (r.id !== 'exp081-pocket-routes') assert.equal(r.performance?.pocketRoutes, undefined, `${r.id} must not set pocketRoutes`);
+}
+// The staging law: black at 0, groups arrive in the sweep
+// order (0 Ryogoku, 3 Koto, 1 Hamarikyu, 2 palace south,
+// 4 throat, 5 Ueno) in the wide, act emphases hold per shot,
+// everything continuous (no jump anywhere, wrap included).
+const pocket081 = (t) => tl081.pocketGroupAt(t, cfg081);
+assert.equal(pocket081(0).phase, 'assemble-ryogoku');
+assert.deepEqual(JSON.parse(JSON.stringify(pocket081(0).emphasis)), [0, 0, 0, 0, 0, 0], 'the loop opens black — the portrait assembles');
+assert.equal(pocket081(3).phase, 'assemble-koto');
+assert.equal(pocket081(3).emphasis[0], 1, 'the Ryogoku group holds full while Koto arrives');
+assert.equal(pocket081(3).emphasis[1], 0, 'the Hamarikyu group has not arrived at 3 s');
+assert.equal(pocket081(9).phase, 'act-east');
+assert.deepEqual(JSON.parse(JSON.stringify(pocket081(9).emphasis)), [1, 1, 1, 1, 1, 1], 'at the wide shot end every group has arrived and holds full (the act settle starts from here)');
+assert.deepEqual(JSON.parse(JSON.stringify(pocket081(12).emphasis)), [1, 0.22, 0.22, 1, 0.22, 0.22], 'the east act: the water groups {0, 3} full, the rest at the floor');
+assert.equal(pocket081(12).phase, 'act-east');
+assert.deepEqual(JSON.parse(JSON.stringify(pocket081(20).emphasis)), [0.22, 1, 1, 0.22, 1, 0.22], 'the south-west act: the wall groups {1, 2, 4} full');
+assert.equal(pocket081(20).phase, 'act-southwest');
+assert.deepEqual(JSON.parse(JSON.stringify(pocket081(27).emphasis)), [1, 0.22, 0.22, 0.22, 0.22, 1], 'the extremes act: Ryogoku and Ueno full');
+assert.equal(pocket081(27).phase, 'act-extremes');
+{
+  let prev = pocket081(0).emphasis;
+  for (let t = 0.05; t <= 30; t += 0.05) {
+    const cur = pocket081(t % 30).emphasis;
+    for (let g = 0; g < 6; g++) assert.ok(Math.abs(cur[g] - prev[g]) <= 0.09, `emphasis is continuous (t=${t.toFixed(2)}, group ${g}: ${prev[g]} -> ${cur[g]})`);
+    prev = cur;
+  }
+}
+assert.equal(tl081.stageFrame(exp081, 12).pocketPhase, 'act-east', 'stageFrame publishes the beat');
+assert.deepEqual(JSON.parse(JSON.stringify(tl081.stageFrame(exp081, 12).pocketEmphasis)), [1, 0.22, 0.22, 1, 0.22, 0.22], 'stageFrame publishes the emphasis');
+assert.equal(tl081.stageFrame(tl081.RECIPES.find(r => r.id === 'exp039-volume-ridge'), 5).pocketPhase, undefined, 'control recipe exposes no pocket state');
+// The dataset, verbatim from the gate: 12 heroes in gate
+// order (Ryogoku 1 / Hamarikyu 2 / palace south 3 / Koto 3 /
+// throat 2 / Ueno 1), the gate's own figures.
+const meta081 = data081.POCKET_META;
+assert.equal(meta081.anchorLng, 139.781);
+assert.equal(meta081.anchorLat, 35.684);
+assert.equal(meta081.routeCount, cfg081.routeCount, 'meta route count = the recipe routeCount (one source)');
+assert.equal(meta081.totalWalkM, 10586, 'the heroes walk 10,586 m in total (gate rows)');
+assert.equal(meta081.corridorMaxM, 42, 'corridor evidence: max building within 25 m of a covered hero polyline is 42 m (exp032 census) — the 60 m plane clears it');
+const hero081 = [
+  // id, group, station, straight, walk, excess, index, devGate, devDrawn, corrMax
+  ['g+3_+5', 0, '両国駅', 352, 1171, 819, 3.327, 311, 311, 0],
+  ['g-4_-8', 1, '築地市場駅', 489, 1126, 637, 2.305, 318, 319, 10],
+  ['g-5_-8', 1, '汐留駅', 434, 805, 371, 1.853, null, 250, 8.7],
+  ['g-9_-3', 2, '霞ヶ関駅', 338, 886, 548, 2.625, 137, 125, 24],
+  ['g-8_-3', 2, '霞ヶ関駅', 186, 552, 366, 2.964, null, 122, 8],
+  ['g-9_-4', 2, '虎ノ門駅', 267, 557, 290, 2.089, null, 70, 42],
+  ['g+6_-6', 3, '木場駅', 526, 1024, 498, 1.948, 232, 232, 0],
+  ['g+6_-4', 3, '木場駅', 526, 864, 338, 1.643, null, 298, 0],
+  ['g+6_-8', 3, '豊洲駅', 921, 1406, 485, 1.527, 190, 190, 0],
+  ['g-6_+1', 4, '竹橋駅', 423, 920, 497, 2.176, 207, 203, 3.8],
+  ['g-7_+1', 4, '竹橋駅', 424, 709, 285, 1.673, null, 51, 0],
+  ['g-1_+10', 5, '上野駅', 89, 566, 477, 6.332, null, 137, 0],
+];
+assert.equal(data081.POCKET_ROUTES.length, 12);
+data081.POCKET_ROUTES.forEach((r, i) => {
+  const [id, group, station, straight, walk, excess, index, devGate, devDrawn, corrMax] = hero081[i];
+  assert.equal(r.id, id); assert.equal(r.group, group); assert.equal(r.station, station, `${id} station (its own nearest)`);
+  assert.equal(r.straightM, straight, `${id} straight (gate)`); assert.equal(r.walkM, walk, `${id} walk (gate)`);
+  assert.equal(r.excessM, excess, `${id} excess (gate)`); assert.equal(r.index, index, `${id} index (gate)`);
+  assert.equal(r.devGateM, devGate, `${id} gate-chord bend`); assert.equal(r.devDrawnM, devDrawn, `${id} drawn-chord bend`);
+  assert.equal(r.corrMaxM, corrMax, `${id} corridor max (census, where it covers)`);
+  assert.ok(r.apexFade >= 0.99, `${id}: the bend apex sits essentially outside the 200 m taper (fade ${r.apexFade})`);
+  assert.equal(r.pts.length, r.count * 2, `${id}: pts length = count x 2`);
+  // THE formal difference from EXP-077: the last vertex is
+  // this route's OWN station, not a shared anchor at (0, 0) —
+  // it sits within the destination snap (+ projection slack)
+  // of the requested station point.
+  const kx081 = 111320 * Math.cos(meta081.anchorLat * Math.PI / 180);
+  const stE = (r.stationLng - meta081.anchorLng) * kx081, stN = (r.stationLat - meta081.anchorLat) * 110540;
+  const endGap = Math.hypot(r.pts[r.pts.length - 2] - stE, r.pts[r.pts.length - 1] - stN);
+  assert.ok(endGap <= r.endSnapM + 15, `${id}: last vertex is its station (${endGap.toFixed(1)} m from the station point, snap ${r.endSnapM} m)`);
+  assert.ok(Math.hypot(r.pts[r.pts.length - 2], r.pts[r.pts.length - 1]) > 500, `${id}: the endpoint is NOT the field anchor (no shared endpoint — the EXP-081 difference)`);
+  let maxGap = 0, sum = 0;
+  for (let v = 1; v < r.count; v++) {
+    const g = Math.hypot(r.pts[v * 2] - r.pts[(v - 1) * 2], r.pts[v * 2 + 1] - r.pts[(v - 1) * 2 + 1]);
+    maxGap = Math.max(maxGap, g); sum += g;
+  }
+  assert.ok(maxGap <= 25.5, `${id}: vertex spacing <= 25 m (max ${maxGap.toFixed(1)})`);
+  assert.ok(Math.abs(sum - walk) <= 15, `${id}: the baked polyline sums to the gate walk length (${sum.toFixed(0)} vs ${walk})`);
+});
+// The pairs sharing a station converge on the same point:
+// their last vertices sit within metres of each other (the
+// taper's reason to exist in this piece).
+for (const [a, b] of [['g+6_-6', 'g+6_-4'], ['g-9_-3', 'g-8_-3'], ['g-6_+1', 'g-7_+1']]) {
+  const ra = data081.POCKET_ROUTES.find(r => r.id === a), rb = data081.POCKET_ROUTES.find(r => r.id === b);
+  const d = Math.hypot(ra.pts[ra.pts.length - 2] - rb.pts[rb.pts.length - 2], ra.pts[ra.pts.length - 1] - rb.pts[rb.pts.length - 1]);
+  assert.ok(d <= 15, `${a}/${b}: shared-station endpoints converge (${d.toFixed(1)} m apart)`);
+}
+assert.equal(Math.max(...data081.POCKET_ROUTES.map(r => r.excessM)), 819, 'the field-max excess is Ryogoku (819 m — the route crosses the Sumida on Ryogoku Bridge itself)');
+assert.equal(Math.max(...data081.POCKET_ROUTES.map(r => r.index)), 6.332, 'the field-max index is the Ueno micro-pocket (89 m straight, 6.33x)');
+assert.equal(Math.max(...data081.POCKET_ROUTES.map(r => r.devDrawnM)), 319, 'the largest drawn bend is the Hamarikyu wall (319 m)');
+// Framing registration under the calibrated projector (projCal,
+// K = 1.25): the wide holds EVERY route vertex within the
+// calibrated margin; each close holds its act's groups.
+const projCal081 = (cam, east, north, h) => {
+  const kx = 111320 * Math.cos(meta081.anchorLat * Math.PI / 180);
+  const tx = (cam.lng - meta081.anchorLng) * kx, ty = (cam.lat - meta081.anchorLat) * 110540;
+  const th = cam.heading * Math.PI / 180, ph = cam.pitch * Math.PI / 180;
+  const f = { x: Math.sin(th) * Math.cos(ph), y: Math.cos(th) * Math.cos(ph), z: Math.sin(ph) };
+  const E = { x: tx - cam.distance * f.x, y: ty - cam.distance * f.y, z: -cam.distance * f.z };
+  let r = { x: f.y, y: -f.x, z: 0 };
+  const rl = Math.hypot(r.x, r.y); r = { x: r.x / rl, y: r.y / rl, z: 0 };
+  const u2 = { x: r.y * f.z - r.z * f.y, y: r.z * f.x - r.x * f.z, z: r.x * f.y - r.y * f.x };
+  const v = { x: east - E.x, y: north - E.y, z: h - E.z };
+  const depth = v.x * f.x + v.y * f.y + v.z * f.z;
+  if (depth <= 0) return { fx: 99, fy: 99 };
+  const tanV = Math.tan(22.5 * Math.PI / 180) / 1.25;
+  return { fx: (v.x * r.x + v.y * r.y + v.z * r.z) / (depth * 1.6 * tanV), fy: (v.x * u2.x + v.y * u2.y + v.z * u2.z) / (depth * tanV) };
+};
+{
+  const shots = exp081.performance.shots.map(s => s.camera);
+  const worstFor = (cam, groups) => {
+    let wx = 0, wy = 0;
+    for (const r of data081.POCKET_ROUTES) {
+      if (!groups.includes(r.group)) continue;
+      for (let v = 0; v < r.count; v++) {
+        const p = projCal081(cam, r.pts[v * 2], r.pts[v * 2 + 1], cfg081.heightM);
+        wx = Math.max(wx, Math.abs(p.fx)); wy = Math.max(wy, Math.abs(p.fy));
+      }
+    }
+    return [wx, wy];
+  };
+  const [w0x, w0y] = worstFor(shots[0], [0, 1, 2, 3, 4, 5]);
+  assert.ok(w0x <= 0.8 && w0y <= 0.8, `wide: every route holds the calibrated margin (worst ${w0x.toFixed(3)}, ${w0y.toFixed(3)} <= 0.8)`);
+  assert.ok(Math.abs(w0x - 0.564) < 0.03 && Math.abs(w0y - 0.733) < 0.03, `wide: the extents reproduce the offline EPSG:6677 analysis (0.564, 0.733) — got (${w0x.toFixed(3)}, ${w0y.toFixed(3)})`);
+  const [w1x, w1y] = worstFor(shots[1], [0, 3]);
+  assert.ok(w1x <= 0.8 && w1y <= 0.8, `east close: groups 0+3 hold the margin (worst ${w1x.toFixed(3)}, ${w1y.toFixed(3)})`);
+  assert.ok(Math.abs(w1x - 0.407) < 0.03 && Math.abs(w1y - 0.708) < 0.03, `east close: reproduces the offline analysis (0.407, 0.708) — got (${w1x.toFixed(3)}, ${w1y.toFixed(3)})`);
+  const [w2x, w2y] = worstFor(shots[2], [1, 2, 4]);
+  assert.ok(w2x <= 0.8 && w2y <= 0.8, `south-west close: groups 1+2+4 hold the margin (worst ${w2x.toFixed(3)}, ${w2y.toFixed(3)})`);
+  assert.ok(Math.abs(w2x - 0.337) < 0.03 && Math.abs(w2y - 0.769) < 0.03, `south-west close: reproduces the offline analysis (0.337, 0.769) — got (${w2x.toFixed(3)}, ${w2y.toFixed(3)})`);
+  const [w3x, w3y] = worstFor(shots[3], [0, 5]);
+  assert.ok(w3x <= 0.8 && w3y <= 0.8, `north close: groups 0+5 hold the margin (worst ${w3x.toFixed(3)}, ${w3y.toFixed(3)})`);
+  assert.ok(Math.abs(w3x - 0.593) < 0.03 && Math.abs(w3y - 0.468) < 0.03, `north close: reproduces the offline analysis (0.593, 0.468) — got (${w3x.toFixed(3)}, ${w3y.toFixed(3)})`);
+}
+// Viewer + desc wiring (source contracts). The tileset skip
+// list must NOT name pocketRoutes — where the stage has
+// fabric, it is drawn.
+assert.ok(!viewer.includes('pocketRoutes ? []'), 'pocketRoutes is absent from the tileset skip list (the routes thread the real fabric)');
+assert.ok(viewer.includes('view.registerMesh("pocketRoutes", PocketRoutesDesc as any)'), 'viewer registers the pocket desc');
+assert.ok(viewer.includes('pocketMesh.ref.setEmphasis(frame.pocketEmphasis)'), 'viewer drives the desc with the published emphasis');
+assert.ok(viewer.includes('© OpenStreetMap contributors（ODbL）· Re:Earth Whereabouts'), 'the caption carries the OSM attribution + Whereabouts source line (ODbL, every frame)');
+assert.ok(viewer.includes('両国橋 — 蔵前1丁目発 直線352m→徒歩1,171m（3.33倍）· 渡るのは両国橋そのもの'), 'the Ryogoku caption carries the emblem figures AND the punchline (the forced crossing is the bridge itself, measured 3 m from it)');
+assert.ok(viewer.includes('上野の駅マッス — 上野7丁目発 直線89m→徒歩566m（6.33倍）'), 'the Ueno caption carries the micro-emblem figures (89 m straight, 6.33x)');
+assert.ok(viewer.includes('taperM: recipe.performance.pocketRoutes.taperM'), 'viewer threads the taper length into the pocket desc');
+assert.ok(viewer.includes(' · pocket '), 'the probe publishes the pocket state');
+const desc081 = read('src/pocketRoutesMesh.ts');
+for (const marker of ['attribute float aGroup;', 'attribute float aKind;', 'attribute float aFade;', 'bendTaperAt', 'setEmphasis(e: [number, number, number, number, number, number])', 'POCKET_ROUTES', 'depthTest: true', 'const DEFAULT_TINT: [number, number, number] = [1.0, 0.227, 0];', 'uEmphasisA', 'uEmphasisB']) assert.ok(desc081.includes(marker), `desc: ${marker}`);
+console.log('PASS: EXP-081 pocket routes (the EXP-080 gate re-specified as a pocket portrait — 12 hero routes from the gate cache: Ryogoku 1 / Hamarikyu 2 / palace south 3 / Koto 3 / throat 2 / Ueno 1, gate figures verbatim (field-max excess 819 m at Ryogoku — the crossing is the bridge itself; field-max index 6.33x at Ueno, 89 m straight; largest drawn bend 319 m at the Hamarikyu wall), each route ending at ITS OWN station (no shared endpoint — the formal difference from EXP-077; shared-station pairs converge within metres), spacing <= 25 m, polylines summing to the gate walk lengths, every bend apex at taper fade >= 0.994 under the 200 m taper; one 60 m plane clearing the measured 42 m covered-corridor max; EXP-077s tint/ghost values verbatim (written (1.0, 0.227, 0) displays (236, 179, 125), ghost at 0.20 displays (173, 103, 46)); staging law assembles six groups in a geographic sweep in the wide, then holds act emphases {0,3} / {1,2,4} / {0,5} keyed to the three closes, continuous across the whole loop incl. the wrap; framing under projCal: wide (0.564, 0.733), east (0.407, 0.708), south-west (0.337, 0.769), north (0.593, 0.468), all <= 0.8 and reproducing the offline analysis; tilesets drawn, viewer + desc wiring, ODbL attribution in the caption)');
