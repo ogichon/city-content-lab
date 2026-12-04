@@ -364,7 +364,10 @@ async function main() {
   // EXP-073: spark state — the same pattern as the line's.
   // sparkMesh is the EditSparksDesc handle (undefined for
   // every other recipe); the tick publishes frame.sparkTime
-  // (stage.ts's sparkClockAt) to it, and the caption names the
+  // (stage.ts's sparkClockAt) and the frame's view pair
+  // (frame.sparkSizeM / frame.sparkPeak, stage.ts's
+  // sparkViewAt — session 2's distance-aware sprite size and
+  // peak) to it, and the caption names the
   // real calendar day the year's replay has reached, with the
   // dataset's own counts (EDIT_SPARK_META — the same numbers
   // the build script asserted against the gate record),
@@ -3063,6 +3066,11 @@ async function main() {
         if (sparkMesh) {
           try { sparkMesh.ref.setTime(frame.sparkTime); }
           catch (error) { console.warn("spark time unavailable", error); }
+          // Session 2: the frame's view values (stage.ts's
+          // sparkViewAt on the interpolated camera distance) —
+          // the close shot's smaller, bloom-free sparks.
+          try { sparkMesh.ref.setView(frame.sparkSizeM, frame.sparkPeak); }
+          catch (error) { console.warn("spark view unavailable", error); }
         }
         const captionText = `${recipe.title} / ${frame.sparkDateLabel} · 1秒＝約12日で1年を再生 · 人の編集 ${EDIT_SPARK_META.count}件 · 編集データ © OpenStreetMap contributors（ODbL）· PLATEAUインポート ${EDIT_SPARK_META.importInField}件・位置のないリレーション ${EDIT_SPARK_META.relationsHumanExcluded}件は除く · 建物 PLATEAU`;
         if (captionText !== sparkCaptionShown) {

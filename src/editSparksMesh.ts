@@ -62,6 +62,19 @@
 // is authored. Derivation: ~/workspace/.tmp/exp073s1/
 // solve_spark_color.py + scan2.py.
 //
+// Session 2 (CHECK 1's blob): the sprite size and the peak
+// are no longer fixed at the authored values — the tick also
+// hands the desc the frame's VIEW values (setView), computed
+// by stage.ts's sparkViewAt from the camera distance. At the
+// wide distance the view values ARE the authored ones; in
+// the station close shot the sprite shrinks in proportion to
+// distance (constant screen size, 45 m -> 16.1 m) and the
+// peak drops to the recipe's closePeak (1.25, written
+// luminance 0.495 — under the bloom threshold, core (247,
+// 190, 143)), so the hotspot's sparks stay individuals with
+// their decay contours instead of summing into one bloomed
+// mass. The data, the clock and the wide shot are untouched.
+//
 // Sprites are soft discs sized in world metres through the
 // calibrated camera (projCal: tanV = tan(22.5 deg) / 1.25 —
 // the Skytree desc's uProjFactor discipline, verbatim).
@@ -167,6 +180,8 @@ const fragmentShader = /* glsl */ `
 export class EditSparksDesc extends MeshDescWithSelectiveEffect<EditSparksConfig, EditSparksUpdate, Points> {
   private config: EditSparksConfig;
   private time = { value: -1000 }; // before the year: dark until the tick publishes
+  private sizeM = { value: DEFAULT_SIZE_M }; // createMesh seeds the authored value; setView rides it per tick
+  private peak = { value: DEFAULT_PEAK };
   private projFactor = { value: currentProjFactor() };
   private material: ShaderMaterial | undefined;
 
@@ -182,6 +197,16 @@ export class EditSparksDesc extends MeshDescWithSelectiveEffect<EditSparksConfig
    *  changes). */
   setTime(sec: number): void {
     this.time.value = sec;
+  }
+
+  /** The session-2 view driver: the frame's distance-aware
+   *  sprite size and peak (stage.ts's sparkViewAt, published
+   *  as frame.sparkSizeM / frame.sparkPeak). One pair of
+   *  numbers per tick, like setTime; the geometry and the
+   *  birth attribute never change. */
+  setView(sizeM: number, peak: number): void {
+    this.sizeM.value = sizeM;
+    this.peak.value = peak;
   }
 
   /** The ONE extension beyond the ridge/ring form (EXP-066's
@@ -218,16 +243,18 @@ export class EditSparksDesc extends MeshDescWithSelectiveEffect<EditSparksConfig
     geometry.setAttribute("aBirth", new BufferAttribute(birth, 1));
 
     const tint = o.tint ?? DEFAULT_TINT;
+    this.sizeM.value = o.sizeM ?? DEFAULT_SIZE_M;
+    this.peak.value = o.peak ?? DEFAULT_PEAK;
     const material = new ShaderMaterial({
       vertexShader,
       fragmentShader,
       uniforms: {
         uTime: this.time,
         uTau: { value: o.tauSec ?? DEFAULT_TAU_SEC },
-        uSizeM: { value: o.sizeM ?? DEFAULT_SIZE_M },
+        uSizeM: this.sizeM,
         uProjFactor: this.projFactor,
         uTint: { value: new Vector3(tint[0], tint[1], tint[2]) },
-        uPeak: { value: o.peak ?? DEFAULT_PEAK },
+        uPeak: this.peak,
       },
       transparent: true,
       blending: AdditiveBlending,

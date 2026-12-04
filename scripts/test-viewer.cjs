@@ -5230,7 +5230,7 @@ console.log('PASS: EXP-072 running line (spike retained as the session-1 take �
 // account's edits are excluded and disclosed, relation edits
 // carry no position and are excluded — both counts baked into
 // EDIT_SPARK_META and asserted here against the gate record.
-const tl073 = vm.runInNewContext(recipeCode + '\n' + stageCode + '\n({stageFrame, sparkClockAt, RECIPES, PLACES});');
+const tl073 = vm.runInNewContext(recipeCode + '\n' + stageCode + '\n({stageFrame, sparkClockAt, sparkViewAt, RECIPES, PLACES});');
 const data073 = vm.runInNewContext(stripTypeScriptTypes(read('src/editSparks.ts')).replaceAll('export ', '') + '\n({EDIT_SPARK_META, SPARK_POSITIONS, SPARK_BIRTH});');
 const exp073 = tl073.RECIPES.find(r => r.id === 'exp073-edit-sparks');
 assert.ok(exp073, 'exp073 recipe exists');
@@ -5239,7 +5239,7 @@ assert.equal(exp073.place, 'tokyo');
 assert.equal(exp073.time, 'night', 'the spark identity needs the night preset (EXP-030/047)');
 assert.ok(exp073.title.includes('編集の火花'), 'title names the piece');
 const cfg073 = exp073.performance.editSparks;
-assert.deepEqual(JSON.parse(JSON.stringify(cfg073)), { loopSec: 30, tauSec: 0.6, heightM: 60, sizeM: 45, peak: 1.5, tint: [1.2, 0.22, 0], startISO: '2025-12-01' }, 'piece config = EXP-073.md session-1 design (year -> 30 s loop; tau 0.6 s decay; 60 m display layer; 45 m sprites; tint solved displayed-first through chain C — written (1.2, 0.22, 0) at peak 1.5 displays hot pale gold at the core, grading to burnt orange down the decay)');
+assert.deepEqual(JSON.parse(JSON.stringify(cfg073)), { loopSec: 30, tauSec: 0.6, heightM: 60, sizeM: 45, peak: 1.5, tint: [1.2, 0.22, 0], startISO: '2025-12-01', viewNearM: 3400, viewFarM: 9500, closePeak: 1.25 }, 'piece config = EXP-073.md session-1 design + session-2 view law (year -> 30 s loop; tau 0.6 s decay; 60 m display layer; 45 m sprites; tint solved displayed-first through chain C — written (1.2, 0.22, 0) at peak 1.5 displays hot pale gold at the core, grading to burnt orange down the decay; the view law anchors at the two shot distances — near 3,400 m / far 9,500 m, close peak 1.25)');
 assert.deepEqual(JSON.parse(JSON.stringify(exp073.performance.shots.map(s => s.camera))), [
   { lng: 139.7671, lat: 35.6812, distance: 9500, heading: 315, pitch: -45 },
   { lng: 139.7671, lat: 35.6812, distance: 3400, heading: 315, pitch: -48 },
@@ -5258,6 +5258,30 @@ assert.equal(tl073.stageFrame(exp073, 0).sparkDate, '2025-12-01', 'stageFrame pu
 assert.equal(tl073.stageFrame(exp073, 15).sparkTime, 15, 'stageFrame publishes the replay time');
 assert.equal(tl073.stageFrame(exp073, 15).sparkDateLabel, '2026年6月1日', 'stageFrame publishes the date label');
 assert.equal(tl073.stageFrame(tl073.RECIPES.find(r => r.id === 'exp039-volume-ridge'), 5).sparkTime, undefined, 'control recipe exposes no spark state');
+// The session-2 view law (CHECK 1's close-shot blob): sprite
+// size proportional to camera distance between the anchors
+// (constant screen size), peak lerping close -> authored.
+// At the far anchor and beyond, the authored values hold
+// EXACTLY (the wide shot's verified read is untouched); at
+// the near anchor the close values hold (45 m -> 16.1 m at
+// 3,400 m, peak 1.25 — written lum 0.495, under the bloom
+// threshold, on session 1's chain C).
+assert.deepEqual(JSON.parse(JSON.stringify(tl073.sparkViewAt(9500, cfg073))), { sizeM: 45, peak: 1.5 }, 'view law: the far anchor returns the authored values exactly');
+assert.deepEqual(JSON.parse(JSON.stringify(tl073.sparkViewAt(14000, cfg073))), { sizeM: 45, peak: 1.5 }, 'view law: beyond the far anchor clamps to the authored values');
+{
+  const near = tl073.sparkViewAt(3400, cfg073);
+  assert.ok(Math.abs(near.sizeM - 45 * 3400 / 9500) < 1e-9 && near.peak === 1.25, `view law: the near anchor scales the sprite to 16.1 m and the peak to closePeak (got ${near.sizeM}, ${near.peak})`);
+  const inner = tl073.sparkViewAt(2000, cfg073);
+  assert.ok(Math.abs(inner.sizeM - near.sizeM) < 1e-9 && inner.peak === 1.25, 'view law: inside the near anchor clamps to the close values');
+  const mid = tl073.sparkViewAt(6450, cfg073);
+  assert.ok(Math.abs(mid.sizeM - 45 * 6450 / 9500) < 1e-9 && Math.abs(mid.peak - 1.375) < 1e-9, 'view law: the midpoint rides both lerps (30.6 m, peak 1.375)');
+}
+assert.deepEqual(JSON.parse(JSON.stringify((({ sparkSizeM, sparkPeak }) => ({ sparkSizeM, sparkPeak }))(tl073.stageFrame(exp073, 5)))), { sparkSizeM: 45, sparkPeak: 1.5 }, 'stageFrame publishes the authored view values in the wide shot');
+{
+  const f20 = tl073.stageFrame(exp073, 20);
+  assert.ok(Math.abs(f20.sparkSizeM - 45 * 3400 / 9500) < 1e-9 && f20.sparkPeak === 1.25, 'stageFrame publishes the close view values at the close shot boundary');
+}
+assert.equal(tl073.stageFrame(tl073.RECIPES.find(r => r.id === 'exp039-volume-ridge'), 5).sparkSizeM, undefined, 'control recipe exposes no spark view state');
 // The dataset, reconciled with the gate record (EXP-073.md):
 // 65,616 total actions; the gate's own out-of-window echo
 // count (2,835) reconciles the direct total 62,781 (the
@@ -5355,11 +5379,12 @@ const projCal073 = (cam, east, north, h) => {
 assert.ok(!viewer.includes('editSparks ? []'), 'editSparks is absent from the tileset skip list (the sparks flash over the real fabric)');
 assert.ok(viewer.includes('view.registerMesh("editSparks", EditSparksDesc as any)'), 'viewer registers the spark desc');
 assert.ok(viewer.includes('sparkMesh.ref.setTime(frame.sparkTime)'), 'viewer drives the desc with the published replay time');
+assert.ok(viewer.includes('sparkMesh.ref.setView(frame.sparkSizeM, frame.sparkPeak)'), 'viewer drives the desc with the frame view pair (session 2)');
 assert.ok(viewer.includes('© OpenStreetMap contributors（ODbL）'), 'the caption carries the OSM attribution in its source line (ODbL)');
 assert.ok(viewer.includes('PLATEAUインポート ${EDIT_SPARK_META.importInField}件'), 'the caption discloses the excluded PLATEAU import by its baked count (the gate condition)');
 assert.ok(viewer.includes('位置のないリレーション ${EDIT_SPARK_META.relationsHumanExcluded}件は除く'), 'the caption discloses the excluded relation edits by their baked count');
 assert.ok(viewer.includes('1秒＝約12日で1年を再生'), 'the caption states the time mapping');
 assert.ok(viewer.includes(' · spark '), 'the probe publishes the spark date');
 const desc073 = read('src/editSparksMesh.ts');
-for (const marker of ['attribute float aBirth;', 'exp(-age / uTau)', 'depthTest: true', 'setTime(sec: number)', 'SPARK_POSITIONS', 'SPARK_BIRTH', 'o.tint ?? DEFAULT_TINT', 'const DEFAULT_TINT: [number, number, number] = [1.2, 0.22, 0];']) assert.ok(desc073.includes(marker), `desc: ${marker}`);
-console.log('PASS: EXP-073 edit sparks (dataset reconciled with the gate — 65,616 actions, direct 62,781 counted once, field 41,576, import 15,627 excluded and disclosed, relations 1,527 excluded for want of a position, sparks 25,949 human edits; geography verbatim — 412 cells, top-decile 0.437, station knot 2,367 within 300 m, densest day a human 784; the year clock linear and calendar-true (2025-12-01 -> 2026-12-01 over 30 s, midpoint 2026-06-01); colour one amber solved displayed-first through chain C (core (251,198,153) at lum 0.619 just over the bloom threshold, tail grading to (158,81,31)); framing under projCal — wide holds every spark (set 0.571, 0.738 within the circle bound 0.782), close holds the station disc (0.574, 0.790); tilesets drawn, viewer + desc wiring, ODbL attribution + import disclosure in the caption)');
+for (const marker of ['attribute float aBirth;', 'exp(-age / uTau)', 'depthTest: true', 'setTime(sec: number)', 'setView(sizeM: number, peak: number)', 'SPARK_POSITIONS', 'SPARK_BIRTH', 'o.tint ?? DEFAULT_TINT', 'const DEFAULT_TINT: [number, number, number] = [1.2, 0.22, 0];']) assert.ok(desc073.includes(marker), `desc: ${marker}`);
+console.log('PASS: EXP-073 edit sparks (dataset reconciled with the gate — 65,616 actions, direct 62,781 counted once, field 41,576, import 15,627 excluded and disclosed, relations 1,527 excluded for want of a position, sparks 25,949 human edits; geography verbatim — 412 cells, top-decile 0.437, station knot 2,367 within 300 m, densest day a human 784; the year clock linear and calendar-true (2025-12-01 -> 2026-12-01 over 30 s, midpoint 2026-06-01); colour one amber solved displayed-first through chain C (core (251,198,153) at lum 0.619 just over the bloom threshold, tail grading to (158,81,31)); session-2 view law — size proportional to camera distance between the 3,400 m / 9,500 m anchors (45 m -> 16.1 m, constant screen size), peak lerping 1.25 -> 1.5 (close written lum 0.495 under the bloom threshold, core (247,190,143)), the wide values exact at and beyond the far anchor; framing under projCal — wide holds every spark (set 0.571, 0.738 within the circle bound 0.782), close holds the station disc (0.574, 0.790); tilesets drawn, viewer + desc wiring, ODbL attribution + import disclosure in the caption)');
