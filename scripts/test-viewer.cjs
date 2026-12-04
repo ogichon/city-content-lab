@@ -4911,12 +4911,12 @@ const cfg074 = exp074.performance.breathMesh;
 assert.deepEqual(JSON.parse(JSON.stringify(cfg074)), { cycleSec: 24, dayHoldSec: 6, sinkSec: 6, nightHoldSec: 6, riseSec: 6, heightScale: 0.002, thresholds: [2, 3, 4], shades: [0.779, 0.347, 0.19, 0.115] }, 'breath config = EXP-074.md design (24 s cycle in four 6 s segments, 0.002 m per person, ratio thresholds [2,3,4], the displayed-luminance ladder solved through B1 chain C)');
 assert.equal(cfg074.dayHoldSec + cfg074.sinkSec + cfg074.nightHoldSec + cfg074.riseSec, cfg074.cycleSec, 'the four segments sum to the cycle');
 assert.equal(exp074.performance.shots.reduce((s, x) => s + x.durationSec, 0), cfg074.cycleSec, 'the shots tile the same 24 s as the breath cycle');
-assert.deepEqual(JSON.parse(JSON.stringify(exp074.cameraOverride)), { lng: 139.7671, lat: 35.6812, distance: 10000, heading: 0, pitch: -40 }, 'cameraOverride = the mesh anchor (Tokyo Station) at the wide keyframe');
+assert.deepEqual(JSON.parse(JSON.stringify(exp074.cameraOverride)), { lng: 139.7671, lat: 35.6812, distance: 10000, heading: 0, pitch: -22 }, 'cameraOverride = the mesh anchor (Tokyo Station) at the wide keyframe (session 2: pitch -22)');
 assert.deepEqual(JSON.parse(JSON.stringify(exp074.performance.shots.map(s => s.camera))), [
-  { lng: 139.76875, lat: 35.68333, distance: 10000, heading: 0, pitch: -40 },
-  { lng: 139.775, lat: 35.6792, distance: 5600, heading: 0, pitch: -40 },
-  { lng: 139.76875, lat: 35.68333, distance: 10000, heading: 0, pitch: -40 },
-], 'shots = wide / emblem close / wide (the sink is watched wide then close, the rise wide)');
+  { lng: 139.76875, lat: 35.68333, distance: 10000, heading: 0, pitch: -22 },
+  { lng: 139.775, lat: 35.6792, distance: 5600, heading: 0, pitch: -22 },
+  { lng: 139.76875, lat: 35.68333, distance: 10000, heading: 0, pitch: -22 },
+], 'shots = wide / emblem close / wide (the sink is watched wide then close, the rise wide; session 2 lowered both to pitch -22 so the pillar sides and the fall read in the default view)');
 for (const r of tl074.RECIPES) {
   if (r.id !== 'exp074-breath-gradient') assert.equal(r.performance?.breathMesh, undefined, `${r.id} must not set breathMesh`);
 }
@@ -5035,14 +5035,14 @@ const projCal074 = (cam, east, north, h) => {
   // tolerance is 0.01 of frame).
   const topAt = (cam, cell, h) => projCal074(cam, -cell.c[0], cell.c[1], h).fy;
   const near = (a, b) => Math.abs(a - b) <= 0.01;
-  assert.ok(near(topAt(wide, byMesh['53394611'], 437.2), 0.012), 'wide: Tokyo Station day top at fy +0.012');
-  assert.ok(near(topAt(wide, byMesh['53394611'], 110.6), -0.067), 'wide: Tokyo Station night top at fy -0.067');
-  assert.ok(near(topAt(wide, byMesh['53393692'], 49.4), -0.530), 'wide: Tsukishima day top at fy -0.530');
-  assert.ok(near(topAt(close, byMesh['53394611'], 437.2), 0.189), 'close: Tokyo Station day top at fy +0.189');
-  assert.ok(near(topAt(close, byMesh['53394611'], 110.6), 0.045), 'close: Tokyo Station night top at fy +0.045');
-  assert.ok(near(topAt(close, byMesh['53394621'], 399.1), 0.447), 'close: Otemachi day top at fy +0.447');
-  assert.ok(near(topAt(close, byMesh['53394621'], 91.7), 0.319), 'close: Otemachi night top at fy +0.319');
-  assert.ok(near(topAt(close, byMesh['53393692'], 49.4), -0.835), 'close: Tsukishima day top at fy -0.835');
+  assert.ok(near(topAt(wide, byMesh['53394611'], 437.2), 0.075), 'wide: Tokyo Station day top at fy +0.075 (session-2 framing)');
+  assert.ok(near(topAt(wide, byMesh['53394611'], 110.6), -0.022), 'wide: Tokyo Station night top at fy -0.022 (session-2 framing)');
+  assert.ok(near(topAt(wide, byMesh['53393692'], 49.4), -0.314), 'wide: Tsukishima day top at fy -0.314 (session-2 framing)');
+  assert.ok(near(topAt(close, byMesh['53394611'], 437.2), 0.224), 'close: Tokyo Station day top at fy +0.224 (session-2 framing)');
+  assert.ok(near(topAt(close, byMesh['53394611'], 110.6), 0.055), 'close: Tokyo Station night top at fy +0.055 (session-2 framing)');
+  assert.ok(near(topAt(close, byMesh['53394621'], 399.1), 0.342), 'close: Otemachi day top at fy +0.342 (session-2 framing)');
+  assert.ok(near(topAt(close, byMesh['53394621'], 91.7), 0.202), 'close: Otemachi night top at fy +0.202 (session-2 framing)');
+  assert.ok(near(topAt(close, byMesh['53393692'], 49.4), -0.504), 'close: Tsukishima day top at fy -0.504 (session-2 framing — the whole pillar now sits inside the close frame)');
   // The gradient as screen travel: the emblem tops fall far,
   // Tsukishima's top does not move — the pre-registered CHECK
   // contrast (EXP-074.md).
@@ -5050,12 +5050,12 @@ const projCal074 = (cam, east, north, h) => {
   const dTokyoClose = travel(close, byMesh['53394611']);
   const dOtemachiClose = travel(close, byMesh['53394621']);
   const dTsukishimaClose = travel(close, byMesh['53393692']);
-  assert.ok(dTokyoClose < -0.13 && dTokyoClose > -0.16, `close: Tokyo Station top travel ${dTokyoClose.toFixed(3)} (~-0.144 of frame)`);
-  assert.ok(dOtemachiClose < -0.11 && dOtemachiClose > -0.14, `close: Otemachi top travel ${dOtemachiClose.toFixed(3)} (~-0.128)`);
-  assert.ok(Math.abs(dTsukishimaClose) <= 0.01, `close: Tsukishima top travel ${dTsukishimaClose.toFixed(3)} (~-0.003 — it stands still while the centre falls)`);
+  assert.ok(dTokyoClose < -0.155 && dTokyoClose > -0.185, `close: Tokyo Station top travel ${dTokyoClose.toFixed(3)} (~-0.169 of frame, session-2 framing)`);
+  assert.ok(dOtemachiClose < -0.125 && dOtemachiClose > -0.155, `close: Otemachi top travel ${dOtemachiClose.toFixed(3)} (~-0.140, session-2 framing)`);
+  assert.ok(Math.abs(dTsukishimaClose) <= 0.01, `close: Tsukishima top travel ${dTsukishimaClose.toFixed(3)} (~-0.006 — it stands still while the centre falls)`);
   const dTokyoWide = travel(wide, byMesh['53394611']);
   const dTsukishimaWide = travel(wide, byMesh['53393692']);
-  assert.ok(dTokyoWide < -0.07 && dTokyoWide > -0.09, `wide: Tokyo Station top travel ${dTokyoWide.toFixed(3)} (~-0.079)`);
+  assert.ok(dTokyoWide < -0.085 && dTokyoWide > -0.11, `wide: Tokyo Station top travel ${dTokyoWide.toFixed(3)} (~-0.097, session-2 framing)`);
   assert.ok(Math.abs(dTsukishimaWide) <= 0.01, `wide: Tsukishima top travel ${dTsukishimaWide.toFixed(3)} (~-0.003)`);
 }
 // Viewer + desc wiring (source contracts). The tileset skip
@@ -5067,4 +5067,4 @@ assert.ok(viewer.includes('夜に増えるメッシュはこの範囲にない')
 assert.ok(viewer.includes(' · breath '), 'the probe publishes the breath state');
 const desc074 = read('src/breathMesh.ts');
 for (const marker of ['uniform float uBreath;', 'mix(aData.x, aData.y, uBreath)', 'setBreath(v: number)', 'BREATH_CELLS', 'classOf'.length ? 'for (const t of this.breathThresholds)' : '']) assert.ok(desc074.includes(marker), `desc: ${marker}`);
-console.log('PASS: EXP-074 breath gradient (breathAt: four 6 s segments, boundaries to the new segment, exact wrap, monotone travels; dataset verbatim from the EXP-071 gate census — 21 meshes, both states, emblems 218,623->55,313 / 199,555->45,839 / 24,705->20,465, heights = population x 0.002, classes [4,3,9,5] under [2,3,4], ladder solved in displayed terms [0.600/0.408/0.278/0.189 -> 0.779/0.347/0.190/0.115], class 0 brightest; framing under projCal: wide worst within 0.8, pair extents within 0.8, registered tops, emblem travel ~-0.14 of frame vs Tsukishima ~-0.003; tilesets drawn, viewer + desc wiring)');
+console.log('PASS: EXP-074 breath gradient (breathAt: four 6 s segments, boundaries to the new segment, exact wrap, monotone travels; dataset verbatim from the EXP-071 gate census — 21 meshes, both states, emblems 218,623->55,313 / 199,555->45,839 / 24,705->20,465, heights = population x 0.002, classes [4,3,9,5] under [2,3,4], ladder solved in displayed terms [0.600/0.408/0.278/0.189 -> 0.779/0.347/0.190/0.115], class 0 brightest; framing under projCal (session 2, pitch -22 both shots): wide worst 0.644 within 0.8, pair extents 0.416 within 0.8, registered tops, emblem travel ~-0.17 of frame vs Tsukishima ~-0.006; tilesets drawn, viewer + desc wiring)');

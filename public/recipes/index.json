@@ -4073,7 +4073,7 @@
         "lat": 35.6812,
         "distance": 10000,
         "heading": 0,
-        "pitch": -40
+        "pitch": -22
       },
       "performance": {
         "loop": true,
@@ -4104,7 +4104,7 @@
               "lat": 35.68333,
               "distance": 10000,
               "heading": 0,
-              "pitch": -40
+              "pitch": -22
             },
             "durationSec": 8,
             "ease": "inout"
@@ -4115,7 +4115,7 @@
               "lat": 35.6792,
               "distance": 5600,
               "heading": 0,
-              "pitch": -40
+              "pitch": -22
             },
             "durationSec": 8,
             "ease": "out"
@@ -4126,7 +4126,7 @@
               "lat": 35.68333,
               "distance": 10000,
               "heading": 0,
-              "pitch": -40
+              "pitch": -22
             },
             "durationSec": 8,
             "ease": "out"
