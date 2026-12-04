@@ -625,6 +625,27 @@ export interface Recipe {
     // coverage-dark in every phase. No earlier recipe sets it,
     // so their behaviour is unchanged.
     townMap?: { classCount: number; thresholds: number[]; shades: number[]; startSec: number; stepSec: number; flashSec: number };
+    // EXP-078 opt-in (viewer.ts / stage.ts / townReliefMesh.ts).
+    // townRelief is EXP-075's re-draw under its bank-return
+    // prescription: the same town polygons, the same class rule
+    // and thresholds, the same displayed-luminance ladder on the
+    // top faces — plus the class carried on a channel the
+    // buildings cannot occlude: each town is a mesa whose top
+    // stands at its class's relief height (heights, classes
+    // 0..4; the inhabited pole lowest, the hollow core a raised
+    // dark plateau; the heights are capped per class against the
+    // gate census's own building heights — EXP-078.md). The
+    // assembly clock is the same storeysMapAt, published as the
+    // townRelief* frame fields. The staging is the prescription's:
+    // the assembly AND the completed hold play in the wide
+    // top-down shot (the loop's first, long shot); the closes
+    // come after the hold. Tilesets ARE drawn (townRelief is
+    // absent from the tileset skip list): the buildings keep
+    // their true bases and pierce their mesas. Towns with no
+    // building census and rim-cut towns carry no class, take no
+    // relief, and stay flat coverage-dark in every phase. No
+    // earlier recipe sets it, so their behaviour is unchanged.
+    townRelief?: { classCount: number; thresholds: number[]; shades: number[]; heights: number[]; startSec: number; stepSec: number; flashSec: number };
     // EXP-051 opt-in (viewer.ts / stage.ts / usageRidgeMesh.ts).
     // usageRidge is the usage ridge: EXP-039's prism field with
     // each cell's volume split by usage category (src/
@@ -2046,6 +2067,17 @@ export const RECIPES: Recipe[] = [
   // groups 1+2 (0.234, 0.619). EXP-077.md registers the design;
   // the tests recompute the margins from the baked routes.
   { id: "exp077-bend-routes", experiment: "EXP-077", title: "濠と線路 / 曲がるのは直線のほう — 実経路とその幽霊", place: "tokyo", time: "night", mode: "standard", cameraOverride: { lng: 139.7570, lat: 35.6824, distance: 5800, heading: 320, pitch: -52 }, performance: { loop: true, clouds: "off", bendRoutes: { heightM: 75, widthM: 25, routeBase: 1, ghostBase: 0.2, taperM: 300, tint: [1.0, 0.227, 0], loopSec: 30, routeCount: 11 }, shots: [{ camera: { lng: 139.7570, lat: 35.6824, distance: 5800, heading: 320, pitch: -52 }, durationSec: 10, ease: "inout" }, { camera: { lng: 139.7545, lat: 35.6852, distance: 4600, heading: 300, pitch: -46 }, durationSec: 10, ease: "inout" }, { camera: { lng: 139.7662, lat: 35.6802, distance: 3400, heading: 325, pitch: -44 }, durationSec: 10, ease: "out" }] }, seed: 42, codeVersion: CODE_VERSION },
+  // EXP-078: the EXP-075 re-draw. Staging per the prescription:
+  // the wide top-down shot (10,500 m, pitch -40 — EXP-075's own
+  // wide) runs 24 s of the 30 s loop, so the assembly (2 s +
+  // 3.6 s x 5, hold from 20 s) AND the completed hold play in
+  // the wide; the two closes (EXP-075's core / island framings)
+  // follow the hold at 3 s each. Framing under projCal K = 1.25
+  // with mesa tops at their class heights: the wide holds the
+  // ranked field's tops (worst ~0.64) and the full drawn set
+  // (~0.79); EXP-078.md registers the design and the tests
+  // recompute the margins from the baked towns.
+  { id: "exp078-vessel-residents-relief", experiment: "EXP-078", title: "器と住人・再抽選 / 台地の高さは1人あたりの建物量の級だけが決める", place: "tokyo", time: "shadowpm", mode: "standard", cameraOverride: { lng: 139.7671, lat: 35.6812, distance: 10500, heading: 0, pitch: -40 }, performance: { loop: true, clouds: "off", townRelief: { classCount: 5, thresholds: [400, 2000, 10000, 50000], shades: [0.779, 0.296, 0.148, 0.084, 0.052], heights: [2, 6, 10, 16, 24], startSec: 2, stepSec: 3.6, flashSec: 0.45 }, shots: [{ camera: { lng: 139.7671, lat: 35.6812, distance: 10500, heading: 0, pitch: -40 }, durationSec: 24, ease: "inout" }, { camera: { lng: 139.76696, lat: 35.68148, distance: 2400, heading: 0, pitch: -40 }, durationSec: 3, ease: "out" }, { camera: { lng: 139.78575, lat: 35.66779, distance: 2800, heading: 0, pitch: -40 }, durationSec: 3, ease: "out" }] }, seed: 42, codeVersion: CODE_VERSION },
 ];
 
 export function effectiveCamera(recipe: Recipe): PlaceDef["camera"] {

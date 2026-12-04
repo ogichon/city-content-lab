@@ -68,7 +68,7 @@ const stageCode = stripTypeScriptTypes(read('src/stage.ts')).replace(/^import .*
 const recipeCode = stripTypeScriptTypes(recipes).replaceAll('export ', '');
 const timeline = vm.runInNewContext(recipeCode + '\n' + stageCode + '\n({stageFrame, RECIPES, PLACES, frontDistanceAt, frontIntersectionPoints, aerialPerspectiveUpdate, shadowTestCondition, shadowModelProps, SHADOW_TEST_SUN_ISO, tintSpikeCondition, tintStepCondition});');
 const performances = timeline.RECIPES.filter(r => r.performance);
-assert.equal(performances.length, 59);
+assert.equal(performances.length, 60);
 for (const recipe of performances.filter(r => r.performance.progressCurve !== 'tide' && !r.performance.water)) {
   // The house form is 3 shots. EXP-051 session 2 is the one
   // scoped exception: its 8 shots are beat-aligned (a travel +
@@ -5769,3 +5769,117 @@ assert.ok(viewer.includes(' · bend '), 'the probe publishes the bend state');
 const desc077 = read('src/bendRoutesMesh.ts');
 for (const marker of ['attribute float aGroup;', 'attribute float aKind;', 'attribute float aFade;', 'bendTaperAt', 'setEmphasis(e: [number, number, number])', 'BEND_ROUTES', 'depthTest: true', 'const DEFAULT_TINT: [number, number, number] = [1.0, 0.227, 0];', 'uEmphasis']) assert.ok(desc077.includes(marker), `desc: ${marker}`);
 console.log('PASS: EXP-077 bend routes (the EXP-076 gate re-specified as a barrier portrait — 11 hero routes from the gate cache: palace 4 / north 4 / south 3, gate figures verbatim (field max 1.79x at the north throat, largest excess 1,149 m, palace bend 555 m gate chord / 549 m drawn chord), every route ending at the station anchor (0,0), spacing <= 25 m, polylines summing to the gate walk lengths; one 75 m plane clearing the measured 67 m corridor max; tint solved displayed-first through chain C — written (1.0, 0.227, 0) displays (236, 179, 125), ghost at 0.20 displays (173, 103, 46) at ~0.37x the route luminance (session 2: raised from 0.14 for bright-ground legibility, hierarchy kept); session-2 endpoint taper (bendTaperAt: width and fade to the 0.30 floor at the station over 300 m, full beyond — the knot untangles, the wide fan still converges); the palace act caption carries its emblem figures (1,897 m -> 3,008 m, 1.59x); staging law assembles groups in the wide then holds act emphases [1, .22, .22] / [.22, 1, 1], continuous across the whole loop incl. the wrap; framing under projCal: wide (0.391, 0.760), palace (0.461, 0.681), station (0.234, 0.619), all <= 0.8 and reproducing the offline analysis; tilesets drawn, viewer + desc wiring, ODbL attribution in the caption)');
+
+// EXP-078 contract: 『器と住人・再抽選』 — EXP-075's re-draw
+// under its bank-return prescription (EXP-075.md): the same
+// baked census (src/townAreas.ts, verbatim), the same class
+// rule and thresholds, the same displayed-luminance ladder on
+// the top faces — but the class ALSO rides the relief channel
+// (each town a mesa at its class's height, the inhabited pole
+// lowest, the hollow core a raised dark plateau), and the
+// staging holds the COMPLETED state in the wide top-down shot
+// (24 s of the 30 s loop) with the closes after the hold. The
+// desc is src/townReliefMesh.ts; the clock is the family's
+// storeysMapAt published as the townRelief* fields; the tilesets
+// ARE drawn (the buildings keep their true bases and pierce
+// their mesas); dark towns take no relief and stay flat.
+const tl078 = vm.runInNewContext(recipeCode + '\n' + stageCode + '\n({stageFrame, townClassOf, storeysMapAt, RECIPES, PLACES});');
+const exp078 = tl078.RECIPES.find(r => r.id === 'exp078-vessel-residents-relief');
+assert.ok(exp078, 'exp078 recipe exists');
+assert.equal(exp078.experiment, 'EXP-078', 'piece belongs to EXP-078');
+assert.equal(exp078.place, 'tokyo');
+assert.equal(exp078.time, 'shadowpm', 'the fabric keeps the full-colour afternoon grade (the mesas stand under the real buildings)');
+assert.ok(exp078.title.includes('器と住人'), 'title names the piece');
+assert.ok(exp078.title.includes('台地の高さは1人あたりの建物量の級'), 'title states the relief encoding');
+const cfg078 = exp078.performance.townRelief;
+assert.deepEqual(JSON.parse(JSON.stringify(cfg078)), { classCount: 5, thresholds: [400, 2000, 10000, 50000], shades: [0.779, 0.296, 0.148, 0.084, 0.052], heights: [2, 6, 10, 16, 24], startSec: 2, stepSec: 3.6, flashSec: 0.45 }, 'relief config = EXP-078.md design (EXP-075 classes/thresholds/ladder unchanged; mesa heights [2, 6, 10, 16, 24] m capped per class against the gate census building heights — EXP-078.md cap arithmetic; the family assembly clock)');
+assert.equal(exp078.performance.townMap, undefined, 'exp078 is not EXP-075 (no townMap — the flat form stays with exp075)');
+assert.equal(exp078.performance.shots.reduce((s, x) => s + x.durationSec, 0), 30, 'the shots tile the 30 s loop');
+assert.deepEqual(JSON.parse(JSON.stringify(exp078.cameraOverride)), { lng: 139.7671, lat: 35.6812, distance: 10500, heading: 0, pitch: -40 }, 'cameraOverride = the mesh anchor (Tokyo Station) at the wide keyframe');
+assert.deepEqual(JSON.parse(JSON.stringify(exp078.performance.shots.map(s => [s.camera, s.durationSec]))), [
+  [{ lng: 139.7671, lat: 35.6812, distance: 10500, heading: 0, pitch: -40 }, 24],
+  [{ lng: 139.76696, lat: 35.68148, distance: 2400, heading: 0, pitch: -40 }, 3],
+  [{ lng: 139.78575, lat: 35.66779, distance: 2800, heading: 0, pitch: -40 }, 3],
+], 'shots = the wide held for 24 s (assembly + completed hold in the wide — the prescription) / hollow-core close / inhabited-island close, the closes AFTER the hold');
+for (let k = 0; k < 4; k++) assert.ok(cfg078.heights[k] < cfg078.heights[k + 1], 'mesa heights strictly rise toward the hollow end (the inhabited pole is the lowest ground)');
+for (const r of tl078.RECIPES) {
+  if (r.id !== 'exp078-vessel-residents-relief') assert.equal(r.performance?.townRelief, undefined, `${r.id} must not set townRelief`);
+}
+// The assembly clock, through stageFrame: the same law as
+// EXP-075's, on the townRelief* fields, over the 30 s loop —
+// empty, classes descend 4 -> 0 in 3.6 s steps from 2 s, the
+// hold begins after the last class's own step (20 s, inside
+// the wide shot), and the wrap is exact at 30 s.
+const frame078 = (t) => tl078.stageFrame(exp078, t);
+assert.equal(frame078(0).townReliefPhase, 'empty');
+assert.equal(frame078(0).townReliefStep, 0);
+assert.equal(frame078(0).townReliefMinClass, 5, 'nothing is on the map before the first reveal');
+assert.deepEqual([frame078(2).townReliefStep, frame078(2).townReliefMinClass, frame078(2).townReliefFlashClass], [1, 4, 4], 'the hollow class enters first, flashing');
+assert.deepEqual([frame078(16.4).townReliefStep, frame078(16.4).townReliefMinClass], [5, 0], 'the inhabited class enters last');
+assert.equal(frame078(19).townReliefPhase, 'assemble', 'the last class keeps its own entry step');
+assert.equal(frame078(20).townReliefPhase, 'hold');
+assert.equal(frame078(24).townReliefPhase, 'hold', 'the completed state still holds when the wide shot ends (24 s) — the hold is staged wide');
+assert.equal(frame078(29).townReliefPhase, 'hold', 'the closes play inside the hold');
+assert.equal(frame078(30).townReliefPhase, 'empty', 'the wrap resets to darkness');
+assert.equal(tl078.stageFrame(tl078.RECIPES.find(r => r.id === 'exp039-volume-ridge'), 5).townReliefStep, undefined, 'control recipe exposes no relief state');
+assert.equal(frame078(5).townMapStep, undefined, 'the relief piece exposes no EXP-075 town state (no aliasing)');
+// The caption's cumulative table, recomputed with the relief
+// viewer's own loop and pinned row by row — the facts are
+// EXP-075's, unchanged (the EXP-075 reconciliation pin, applied
+// to the re-draw: table, data and doc cannot drift apart).
+{
+  const rows078 = [];
+  for (let step = 1; step <= cfg078.classCount; step++) {
+    const entering = cfg078.classCount - step;
+    let cumAreas = 0, cumVol = 0, cumPop = 0;
+    for (const a of towns075) {
+      if (a.dark === 1) continue;
+      if (tl078.townClassOf(a.pop, a.vpr, cfg078.thresholds) >= entering) { cumAreas++; cumVol += a.vol; cumPop += a.pop; }
+    }
+    rows078.push([cumAreas, cumVol, cumPop, Math.round(1000 * cumVol / meta075.eligibleVolTotal) / 10]);
+  }
+  assert.deepEqual(rows078, [
+    [26, 78709337, 155, 34.9],
+    [40, 98224352, 978, 43.6],
+    [74, 136048635, 11919, 60.4],
+    [155, 209003205, 109421, 92.8],
+    [173, 225285002, 166712, 100],
+  ], 'the relief caption table = EXP-075 pinned table, row by row (the census facts did not move)');
+  assert.ok(viewer.includes('if (townClassOf(area.pop, area.vpr, trCfg.thresholds) >= entering)'), 'relief viewer builds its caption table with the class rule over the ranked towns');
+}
+// Framing registration under the calibrated projector (projCal,
+// K = 1.25): ring vertices at their MESA TOP heights (classed
+// towns at heights[class], dark towns flat at 1.2 m).
+{
+  const hOf078 = (a) => a.dark === 1 ? 1.2 : cfg078.heights[a.cls];
+  const worst078 = (cam, areas) => {
+    let w = 0;
+    for (const a of areas) for (const p of a.parts) for (const [x, z] of p.ring) {
+      const q = projCal075(cam, -x, z, hOf078(a));
+      w = Math.max(w, Math.abs(q.fx), Math.abs(q.fy));
+    }
+    return w;
+  };
+  const wide078 = exp078.performance.shots[0].camera;
+  const wElig078 = worst078(wide078, towns075.filter(a => a.dark === 0));
+  assert.ok(wElig078 <= 0.8 && Math.abs(wElig078 - 0.629) < 0.01, `wide: every ranked mesa top holds the calibrated margin (worst ${wElig078.toFixed(3)} ~ 0.629 <= 0.8)`);
+  const wAll078 = worst078(wide078, towns075);
+  assert.ok(wAll078 <= 0.8 && Math.abs(wAll078 - 0.784) < 0.01, `wide: the full drawn set (dark sheets at 1.2 m included) holds the margin (worst ${wAll078.toFixed(3)} ~ 0.784 <= 0.8)`);
+  const byArea078 = Object.fromEntries(towns075.map(a => [a.area, a]));
+  const wCore078 = worst078(exp078.performance.shots[1].camera, [byArea078['丸の内1丁目'], byArea078['大手町1丁目']]);
+  assert.ok(wCore078 <= 0.8 && Math.abs(wCore078 - 0.670) < 0.01, `core close: the emblem pair's 24 m mesa tops hold the margin (worst ${wCore078.toFixed(3)} ~ 0.670)`);
+  const wIsl078 = worst078(exp078.performance.shots[2].camera, [byArea078['佃2丁目'], byArea078['月島3丁目']]);
+  assert.ok(wIsl078 <= 0.8 && Math.abs(wIsl078 - 0.745) < 0.01, `island close: the emblem pair's 2 m mesa tops hold the margin (worst ${wIsl078.toFixed(3)} ~ 0.745)`);
+}
+// Viewer + desc wiring (source contracts). The tileset skip
+// list must NOT name townRelief — the fabric is drawn.
+assert.ok(!viewer.includes('townRelief ? []'), 'townRelief is absent from the tileset skip list (the buildings keep their true bases and pierce their mesas)');
+assert.ok(viewer.includes('view.registerMesh("townRelief", TownReliefDesc as any)'), 'viewer registers the relief desc');
+assert.ok(viewer.includes('townRelief: { thresholds: trCfg.thresholds, shades: trCfg.shades, heights: trCfg.heights, flashSec: trCfg.flashSec }'), 'viewer hands the recipe thresholds/shades/heights to the desc');
+assert.ok(viewer.includes('townReliefMesh.ref.setReveal(frame.townReliefMinClass, frame.townReliefFlashClass, frame.townReliefStepElapsed)'), 'viewer drives the desc with the published reveal state');
+assert.ok(viewer.includes('台地${trCfg078.heights[frame.townReliefMinClass]}m'), 'the step captions name the entering class mesa height (the relief stated as the piece design parameter)');
+assert.ok(viewer.includes('建物センサスのない区域と縁で切れる区域は暗く平らなまま'), 'the caption carries the relief dark-town honesty line in every frame (dark AND flat — no relief)');
+assert.ok(viewer.includes(' · relief '), 'the probe publishes the relief state');
+const desc078 = read('src/townReliefMesh.ts');
+for (const marker of ['ShapeUtils.triangulateShape', 'setReveal(minClass: number, flashClass: number, flashAge: number)', 'TOWN_AREAS', 'uMinClass', 'uFlashClass', 'insetWallRing', 'townHeight(area: TownArea)', 'aInfo.z']) assert.ok(desc078.includes(marker), `relief desc: ${marker}`);
+console.log('PASS: EXP-078 vessel and residents, re-drawn (the EXP-075 prescription executed: staging — assembly and the completed hold in the wide top-down (24 s of the 30 s loop, hold from 20 s), closes after the hold; channel — per-class mesa heights [2, 6, 10, 16, 24] m under the unchanged displayed-luminance ladder [0.600/0.372/0.231/0.143/0.089], the hollow core a raised dark plateau, dark towns flat at 1.2 m in every phase; the census verbatim (262 towns, 173 ranked, classes [18, 81, 34, 14, 26], caption table pinned row by row = EXP-075 table); framing under projCal at mesa tops: wide worst 0.629 ranked / 0.784 full set, core pair 0.670 at 24 m, island pair 0.745 at 2 m; tilesets drawn, viewer + desc wiring)');
