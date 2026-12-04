@@ -35,13 +35,23 @@ holds 20 of the 22 near-zero areas. The shades are solved HERE,
 in displayed terms through B1's chain C (AgX; exposure =
 shadowpm 1.15 x the viewer's 1.25 = 1.4375; the flat-map top-face
 light term at the wide shot's pitch -40 deg): displayed relative
-luminance targets [0.600, 0.420, 0.294, 0.206, 0.144] (geometric,
-x0.70 per step), class 0 — the inhabited pole — the BRIGHTEST
+luminance targets [0.600, 0.372, 0.231, 0.143, 0.089] (geometric,
+x0.62 per step — widened in session 2, see below), class 0 — the
+inhabited pole — the BRIGHTEST
 (the colour is decided by how many people live there; the hollow
 core is the ladder's dark end). The solved factors are baked
 into TOWN_META; the recipe carries the same numbers (the recipe
 is the single source the desc reads; the test pins the two
 copies equal).
+
+Session 2 (EXP-075.md) widened the ladder: session 1's x0.70
+steps were too tight under the buildings in the wide hold (the
+hollow core read by building height, not by its darkness, and
+the mid steps collapsed), so the targets are now geometric
+x0.62 with a darker top-class (hollow-core) end — class 0's
+0.600 is unchanged, class 4 falls to 0.089, still 2.0x the
+unrevealed state's displayed 0.044, so an arrived class 4
+stays a visible lightening from the unrevealed dark.
 
 Honesty baked into the data: areas with a population but NO
 building census (67 areas in the five wards the tilesets do not
@@ -76,7 +86,7 @@ OUT = ROOT / "src/townAreas.ts"
 ANCHOR_LNG, ANCHOR_LAT = 139.7671, 35.6812  # PLACES.tokyo camera target (Tokyo Station)
 FIELD_RADIUS_M = 2600.0
 THRESHOLDS = [400, 2000, 10000, 50000]
-LADDER_TARGETS = [0.600, 0.420, 0.294, 0.206, 0.144]  # displayed rel. luminance, classes 0..4
+LADDER_TARGETS = [0.600, 0.372, 0.231, 0.143, 0.089]  # displayed rel. luminance, classes 0..4 (x0.62/step, session 2)
 
 KX = 111320 * math.cos(math.radians(ANCHOR_LAT))
 KY = 110540

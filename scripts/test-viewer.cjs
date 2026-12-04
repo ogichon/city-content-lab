@@ -5412,7 +5412,7 @@ assert.equal(exp075.time, 'shadowpm', 'the fabric keeps the full-colour afternoo
 assert.ok(exp075.title.includes('器と住人'), 'title names the piece');
 assert.ok(exp075.title.includes('1人あたりの建物量の級'), 'title states the per-resident encoding');
 const cfg075 = exp075.performance.townMap;
-assert.deepEqual(JSON.parse(JSON.stringify(cfg075)), { classCount: 5, thresholds: [400, 2000, 10000, 50000], shades: [0.779, 0.365, 0.206, 0.128, 0.085], startSec: 2, stepSec: 3.6, flashSec: 0.45 }, 'town config = EXP-075.md design (5 classes by volume per resident [400, 2000, 10000, 50000], the displayed-luminance ladder solved through B1 chain C for shadowpm at pitch -40, the family assembly clock)');
+assert.deepEqual(JSON.parse(JSON.stringify(cfg075)), { classCount: 5, thresholds: [400, 2000, 10000, 50000], shades: [0.779, 0.296, 0.148, 0.084, 0.052], startSec: 2, stepSec: 3.6, flashSec: 0.45 }, 'town config = EXP-075.md design (5 classes by volume per resident [400, 2000, 10000, 50000], the displayed-luminance ladder solved through B1 chain C for shadowpm at pitch -40 — session 2 widened it to x0.62 per step with the hollow end at 0.089 — the family assembly clock)');
 assert.equal(exp075.performance.shots.reduce((s, x) => s + x.durationSec, 0), 24, 'the shots tile the 24 s loop');
 assert.deepEqual(JSON.parse(JSON.stringify(exp075.cameraOverride)), { lng: 139.7671, lat: 35.6812, distance: 10500, heading: 0, pitch: -40 }, 'cameraOverride = the mesh anchor (Tokyo Station) at the wide keyframe');
 assert.deepEqual(JSON.parse(JSON.stringify(exp075.performance.shots.map(s => s.camera))), [
@@ -5465,8 +5465,8 @@ assert.deepEqual(JSON.parse(JSON.stringify(meta075.emblems)), {
 }, 'the emblems are the gate record numbers');
 assert.deepEqual(JSON.parse(JSON.stringify(meta075.thresholds)), JSON.parse(JSON.stringify(cfg075.thresholds)), 'meta thresholds = recipe thresholds');
 assert.deepEqual(JSON.parse(JSON.stringify(meta075.shades)), JSON.parse(JSON.stringify(cfg075.shades)), 'meta shades = recipe shades (the build script solved them; the recipe is the desc source)');
-assert.deepEqual(JSON.parse(JSON.stringify(meta075.ladderTargets)), [0.6, 0.42, 0.294, 0.206, 0.144], 'ladder targets are displayed relative luminances, geometric x0.70');
-for (let k = 0; k < 4; k++) assert.ok(Math.abs(meta075.ladderTargets[k + 1] / meta075.ladderTargets[k] - 0.70) < 0.01, 'ladder steps are geometric');
+assert.deepEqual(JSON.parse(JSON.stringify(meta075.ladderTargets)), [0.6, 0.372, 0.231, 0.143, 0.089], 'ladder targets are displayed relative luminances, geometric x0.62 (session 2: widened from x0.70, class 0 unchanged, the hollow end darker at 0.089)');
+for (let k = 0; k < 4; k++) assert.ok(Math.abs(meta075.ladderTargets[k + 1] / meta075.ladderTargets[k] - 0.62) < 0.01, 'ladder steps are geometric');
 for (let k = 0; k < 4; k++) assert.ok(cfg075.shades[k] > cfg075.shades[k + 1], 'shades strictly decrease: class 0 (the inhabited pole) is the brightest');
 {
   const counts = [0, 0, 0, 0, 0];
@@ -5498,6 +5498,36 @@ for (let k = 0; k < 4; k++) assert.ok(cfg075.shades[k] > cfg075.shades[k + 1], '
   assert.equal(byArea['佃2丁目'].cls, 0);
   assert.equal(byArea['大手町1丁目'].vpr, null, 'a zero-population town bakes no ratio');
   assert.equal(towns075.filter(a => a.dark === 0 && a.pop === 0).length, 11, '11 ranked towns have exactly 0 residents');
+}
+// The caption's cumulative table, recomputed with the viewer's
+// own loop (for each reveal step, the ranked towns whose class
+// meets the entering class) and pinned row by row. EXP-075
+// CHECK 1 read a step-1 caption of 9 towns / 23.5% / 4 residents
+// against the doc's 26 / 34.9% / 155; the reconciliation
+// (EXP-075.md) recomputed from this baked census — and from the
+// deployed bundle — and the shipped table IS the doc's table,
+// while no subset of the census yields the screen triple. This
+// pin keeps the table, the data and the doc from ever drifting
+// apart silently again.
+{
+  const rows075 = [];
+  for (let step = 1; step <= cfg075.classCount; step++) {
+    const entering = cfg075.classCount - step;
+    let cumAreas = 0, cumVol = 0, cumPop = 0;
+    for (const a of towns075) {
+      if (a.dark === 1) continue;
+      if (tl075.townClassOf(a.pop, a.vpr, cfg075.thresholds) >= entering) { cumAreas++; cumVol += a.vol; cumPop += a.pop; }
+    }
+    rows075.push([cumAreas, cumVol, cumPop, Math.round(1000 * cumVol / meta075.eligibleVolTotal) / 10]);
+  }
+  assert.deepEqual(rows075, [
+    [26, 78709337, 155, 34.9],
+    [40, 98224352, 978, 43.6],
+    [74, 136048635, 11919, 60.4],
+    [155, 209003205, 109421, 92.8],
+    [173, 225285002, 166712, 100],
+  ], 'the caption table: descending accumulation over the ranked towns (step 1 = the hollow class alone: 26 towns, 34.9% of the volume, 155 residents)');
+  assert.ok(viewer.includes('if (townClassOf(area.pop, area.vpr, tmCfg.thresholds) >= entering)'), 'viewer builds the caption table with the class rule over the ranked towns');
 }
 // Framing registration under the calibrated projector (the
 // lab's projCal, K = 1.25, in anchor-relative east/north
@@ -5537,6 +5567,23 @@ const projCal075 = (cam, east, north, h) => {
   assert.ok(wCore <= 0.8 && Math.abs(wCore - 0.650) < 0.01, `core close: the emblem pair's full extents hold the margin (worst ${wCore.toFixed(3)} ~ 0.650)`);
   const wIsl = worst075(exp075.performance.shots[2].camera, [byArea['佃2丁目'], byArea['月島3丁目']]);
   assert.ok(wIsl <= 0.8 && Math.abs(wIsl - 0.747) < 0.01, `island close: the emblem pair's full extents hold the margin (worst ${wIsl.toFixed(3)} ~ 0.747)`);
+  // Session 2's rim walls rise to 12 m on the same rings (the
+  // desc insets them 0.35 m, so the true rings are the
+  // conservative bound): their tops hold the same margin.
+  const worstRim075 = (cam, areas) => {
+    let w = 0;
+    for (const a of areas) for (const p of a.parts) for (const [x, z] of p.ring) {
+      const q = projCal075(cam, -x, z, 12);
+      w = Math.max(w, Math.abs(q.fx), Math.abs(q.fy));
+    }
+    return w;
+  };
+  const rAll = worstRim075(wide, towns075);
+  assert.ok(rAll <= 0.8 && Math.abs(rAll - 0.782) < 0.01, `wide: rim tops at 12 m hold the margin (worst ${rAll.toFixed(3)} ~ 0.782 <= 0.8)`);
+  const rCore = worstRim075(exp075.performance.shots[1].camera, [byArea['丸の内1丁目'], byArea['大手町1丁目']]);
+  assert.ok(rCore <= 0.8 && Math.abs(rCore - 0.660) < 0.01, `core close: rim tops at 12 m hold the margin (worst ${rCore.toFixed(3)} ~ 0.660 <= 0.8)`);
+  const rIsl = worstRim075(exp075.performance.shots[2].camera, [byArea['佃2丁目'], byArea['月島3丁目']]);
+  assert.ok(rIsl <= 0.8 && Math.abs(rIsl - 0.736) < 0.01, `island close: rim tops at 12 m hold the margin (worst ${rIsl.toFixed(3)} ~ 0.736 <= 0.8)`);
 }
 // Viewer + desc wiring (source contracts). The tileset skip
 // list must NOT name townMap — the fabric is drawn.
@@ -5549,5 +5596,5 @@ assert.ok(viewer.includes('町丁目の結合 Re:Earth Whereabouts'), 'the capti
 assert.ok(viewer.includes('建物センサスのない区域と縁で切れる区域は暗いまま'), 'the caption carries the dark-town honesty line in every frame');
 assert.ok(viewer.includes(' · town '), 'the probe publishes the town state');
 const desc075 = read('src/townMapMesh.ts');
-for (const marker of ['ShapeUtils.triangulateShape', 'setReveal(minClass: number, flashClass: number, flashAge: number)', 'TOWN_AREAS', 'uMinClass', 'uFlashClass']) assert.ok(desc075.includes(marker), `desc: ${marker}`);
-console.log('PASS: EXP-075 vessel and residents (townClassOf: the emblem poles, zero-population to the top class, meet-or-exceed boundaries; assembly clock shared with EXP-050 — descending, accumulating, hold after the last step, exact wrap; dataset verbatim from the gate census — 262 towns, 173 ranked, volume 225,285,002 m3, residents 166,712, classes [18, 81, 34, 14, 26] under [400, 2000, 10000, 50000], dark 67 no-census + 22 rim, emblems 丸の内1丁目 15,407,688 m3 / 10 residents vs 佃2丁目 10,374 residents / 228 m3 per person, the near-zero 22 holding 35.4% on 224 residents; ladder solved in displayed terms [0.600/0.420/0.294/0.206/0.144 -> 0.779/0.365/0.206/0.128/0.085], class 0 brightest; framing under projCal: wide worst 0.634 ranked / 0.785 full set, core pair 0.650, island pair 0.747; tilesets drawn, viewer + desc wiring)');
+for (const marker of ['ShapeUtils.triangulateShape', 'setReveal(minClass: number, flashClass: number, flashAge: number)', 'TOWN_AREAS', 'uMinClass', 'uFlashClass', 'uWallHeight', 'DEFAULT_WALL_HEIGHT', 'insetWallRing']) assert.ok(desc075.includes(marker), `desc: ${marker}`);
+console.log('PASS: EXP-075 vessel and residents (townClassOf: the emblem poles, zero-population to the top class, meet-or-exceed boundaries; assembly clock shared with EXP-050 — descending, accumulating, hold after the last step, exact wrap; dataset verbatim from the gate census — 262 towns, 173 ranked, volume 225,285,002 m3, residents 166,712, classes [18, 81, 34, 14, 26] under [400, 2000, 10000, 50000], dark 67 no-census + 22 rim, emblems 丸の内1丁目 15,407,688 m3 / 10 residents vs 佃2丁目 10,374 residents / 228 m3 per person, the near-zero 22 holding 35.4% on 224 residents; the caption table pinned row by row (step 1 = 26 towns / 34.9% / 155 residents, descending to the full 173 / 166,712); ladder solved in displayed terms [0.600/0.372/0.231/0.143/0.089 -> 0.779/0.296/0.148/0.084/0.052] (session 2: x0.62 steps, class 0 brightest); session-2 rim walls at 12 m on 0.35 m-inset rings, tops still at 1.2 m; framing under projCal: wide worst 0.634 ranked / 0.785 full set at tile height, rim tops 0.782, core pair 0.650 / rim 0.660, island pair 0.747 / rim 0.736; tilesets drawn, viewer + desc wiring)');
