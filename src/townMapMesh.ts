@@ -40,6 +40,21 @@
 // ridge family's merged-geometry discipline otherwise. The
 // reveal clock is the family's: stage.ts's storeysMapAt drives
 // setReveal (descending class order, accumulating, entry flash).
+//
+// Session 2 (EXP-075.md): the walls rise to a RIM height
+// (12 m) while the tops stay at the tile height (1.2 m) — in
+// session 1 the 1.2 m walls were subpixel in the wide shot, so
+// a town's class colour lived only on its top, which the dense
+// buildings bury; the rim puts the same colour on the town's
+// sides, in the gaps between buildings. Neighbouring towns
+// share boundary lines from the same census geometry, so two
+// towns' walls on a shared edge are the same vertical plane:
+// at 12 m that is a large coplanar overlap and the two class
+// colours would z-fight along every boundary. Each town's
+// wall ring is therefore inset toward its own centroid by
+// 0.35 m (the tops keep the true outline), which separates
+// the planes by ~0.7 m on a shared edge and reads, from the
+// side, as a curb under the top's edge.
 import {
   MeshDescWithSelectiveEffect,
   setupMaterialForMRT,
@@ -60,12 +75,21 @@ type TownMapOptions = {
   flashSec?: number;
   /** Flat tile thickness, metres. Towns rise from the ground by this. */
   tileHeight?: number;
+  /** Rim wall height, metres (session 2): the outer-ring walls
+   *  rise to this so the class colour shows on the towns' sides;
+   *  the tops stay at tileHeight. */
+  wallHeight?: number;
 };
 type Description = { townMap?: TownMapOptions };
 export type TownMapConfig = MeshConfigWithSelectiveEffect & Description;
 type TownMapUpdate = MeshUpdateWithSelectiveEffect & Description;
 
 const DEFAULT_TILE_HEIGHT = 1.2;
+const DEFAULT_WALL_HEIGHT = 12;
+// How far each town's wall ring steps toward its own centroid,
+// metres — enough to separate two towns' walls on a shared
+// census boundary (~0.7 m apart), far below any real feature.
+const WALL_INSET_M = 0.35;
 
 // The flat-map vertex shader (the EXP-050 form): the height is
 // pinned at the tile height — no extrusion term at all, so the
@@ -75,12 +99,17 @@ const mapVertexShader = /* glsl */ `
   attribute vec3 aInfo; // x: 0 top, 1 wall; y: 0 at the foot, 1 at the head
   attribute vec3 aData; // x: class index, y: class shade, z: dark flag
   uniform float uTileHeight;
+  uniform float uWallHeight;
   varying vec3 vInfo; // kind, up, dark
   varying float vShade;
   varying float vClass;
   varying vec3 vPosV;
   void main() {
-    vec3 p = vec3(position.x, aInfo.y * uTileHeight, position.z);
+    // Session 2: walls (kind 1) rise to the rim height, tops
+    // (kind 0) stay at the tile height — the tile does not grow,
+    // only its edge does.
+    float h = aInfo.x > 0.5 ? uWallHeight : uTileHeight;
+    vec3 p = vec3(position.x, aInfo.y * h, position.z);
     vec4 mv = modelViewMatrix * vec4(p, 1.0);
     vPosV = mv.xyz;
     vInfo = vec3(aInfo.x, aInfo.y, aData.z);
@@ -146,6 +175,27 @@ const mapFragmentShader = /* glsl */ `
   }
 `;
 
+/** A part's wall ring: the true ring stepped toward its own
+ *  vertex-mean centroid by WALL_INSET_M (less where the part is
+ *  too small to take the full step), so two towns sharing a
+ *  census boundary never draw the same vertical plane. */
+function insetWallRing(ring: Array<[number, number]>): Array<[number, number]> {
+  const n = ring.length;
+  let cx = 0;
+  let cz = 0;
+  for (const [x, z] of ring) { cx += x; cz += z; }
+  cx /= n;
+  cz /= n;
+  return ring.map(([x, z]) => {
+    const dx = cx - x;
+    const dz = cz - z;
+    const d = Math.hypot(dx, dz);
+    if (d < 1e-6) return [x, z] as [number, number];
+    const step = Math.min(WALL_INSET_M, d * 0.5);
+    return [x + (dx / d) * step, z + (dz / d) * step] as [number, number];
+  });
+}
+
 export class TownMapDesc extends MeshDescWithSelectiveEffect<TownMapConfig, TownMapUpdate, Mesh> {
   private config: TownMapConfig;
   private material: ShaderMaterial | undefined;
@@ -187,21 +237,23 @@ export class TownMapDesc extends MeshDescWithSelectiveEffect<TownMapConfig, Town
 
   createMesh() {
     const tileHeight = this.config.townMap?.tileHeight ?? DEFAULT_TILE_HEIGHT;
+    const wallHeight = this.config.townMap?.wallHeight ?? DEFAULT_WALL_HEIGHT;
     // One merged geometry for the whole field: per polygon part
     // an ear-clipped top (ShapeUtils — the census polygons are
     // concave, so no centroid fan) plus one wall quad per outer
     // ring edge. Positions are the GROUND outline (y = 0); the
-    // tile height is the shader's.
+    // tile height is the shader's. The walls follow the INSET
+    // ring (insetWallRing), the tops the true ring.
     let vertexCount = 0;
     let indexCount = 0;
-    type PartGeom = { top: Array<[number, number]>; faces: number[][]; ring: Array<[number, number]>; area: TownArea };
+    type PartGeom = { top: Array<[number, number]>; faces: number[][]; wall: Array<[number, number]>; area: TownArea };
     const parts: PartGeom[] = [];
     for (const area of TOWN_AREAS) {
       for (const part of area.parts) {
         const contour = part.ring.map(([x, z]) => new Vector2(x, z));
         const holes = part.holes.map(h => h.map(([x, z]) => new Vector2(x, z)));
         const faces = ShapeUtils.triangulateShape(contour, holes);
-        parts.push({ top: part.ring, faces, ring: part.ring, area });
+        parts.push({ top: part.ring, faces, wall: insetWallRing(part.ring), area });
         vertexCount += part.ring.length + 4 * part.ring.length;
         indexCount += 3 * faces.length + 6 * part.ring.length;
       }
@@ -226,10 +278,10 @@ export class TownMapDesc extends MeshDescWithSelectiveEffect<TownMapConfig, Town
         index[ix++] = first + face[1];
         index[ix++] = first + face[2];
       }
-      const n = part.ring.length;
+      const n = part.wall.length;
       for (let i = 0; i < n; i++) {
-        const [ax, az] = part.ring[i];
-        const [bx, bz] = part.ring[(i + 1) % n];
+        const [ax, az] = part.wall[i];
+        const [bx, bz] = part.wall[(i + 1) % n];
         const a0 = put(ax, az, 1, 0, part.area);
         const b0 = put(bx, bz, 1, 0, part.area);
         const b1 = put(bx, bz, 1, 1, part.area);
@@ -249,6 +301,7 @@ export class TownMapDesc extends MeshDescWithSelectiveEffect<TownMapConfig, Town
       fragmentShader: mapFragmentShader,
       uniforms: {
         uTileHeight: { value: tileHeight },
+        uWallHeight: { value: wallHeight },
         uMinClass: this.minClassU,
         uFlashClass: this.flashClassU,
         uFlashAge: this.flashAgeU,
