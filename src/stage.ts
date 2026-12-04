@@ -623,7 +623,12 @@ export function bendTaperAt(distFromEndM: number, cfg: { taperM: number }): { fa
 // south-west act (shot 3) the wall/moat/throat groups
 // {1, 2, 4}, the extremes act (shot 4) the two extremes
 // {0, 5} — the field's largest excess (Ryogoku, 819 m) and
-// its shortest straight line (Ueno, 89 m). pocketGroupAt maps
+// its shortest straight line (Ueno, 89 m). Session 2 splits
+// the extremes act: its last 3 s (shot 5, u >= 0.90) are the
+// Ueno MICRO beat — the camera pushes into a framing on the
+// Ueno route's own extent and the emphasis settles to group
+// 5 alone, because CHECK 1 showed the 89 m pocket stayed a
+// glyph inside the shared north close. pocketGroupAt maps
 // the loop-reduced elapsed (the shots tile the loop, so the
 // staging and the camera share one timeline — the breath
 // discipline) to the phase name the caption narrates and the
@@ -651,7 +656,9 @@ export function pocketGroupAt(elapsedSec: number, cfg: { loopSec: number }): { p
   // bend floor). Between keyframes the levels interpolate
   // with smoothstep, so act changes settle over 0.045 of the
   // loop, aligned with the shot boundaries (0.30 / 0.567 /
-  // 0.80 — the shots' own fractions of the 30 s loop).
+  // 0.80 / 0.90 — the shots' own fractions of the 30 s
+  // loop). The Ueno micro settle is tighter (0.90 -> 0.93):
+  // the beat is 3 s and the hold must land inside it.
   const FLOOR = 0.22;
   const KEYS: Array<[number, [number, number, number, number, number, number]]> = [
     [0.300, [1, 1, 1, 1, 1, 1]],
@@ -660,7 +667,9 @@ export function pocketGroupAt(elapsedSec: number, cfg: { loopSec: number }): { p
     [0.612, [FLOOR, 1, 1, FLOOR, 1, FLOOR]], // south-west act {1, 2, 4}
     [0.800, [FLOOR, 1, 1, FLOOR, 1, FLOOR]],
     [0.845, [1, FLOOR, FLOOR, FLOOR, FLOOR, 1]], // extremes act {0, 5}
-    [0.970, [1, FLOOR, FLOOR, FLOOR, FLOOR, 1]],
+    [0.900, [1, FLOOR, FLOOR, FLOOR, FLOOR, 1]],
+    [0.930, [FLOOR, FLOOR, FLOOR, FLOOR, FLOOR, 1]], // Ueno micro beat {5} (session 2)
+    [0.970, [FLOOR, FLOOR, FLOOR, FLOOR, FLOOR, 1]],
   ];
   const level = (g: number): number => {
     if (u <= KEYS[0][0]) return 1; // still assembling: arrived groups hold full
@@ -687,7 +696,8 @@ export function pocketGroupAt(elapsedSec: number, cfg: { loopSec: number }): { p
     : u < 0.300 ? "assemble-ueno"
     : u < 0.567 ? "act-east"
     : u < 0.800 ? "act-southwest"
-    : "act-extremes";
+    : u < 0.900 ? "act-extremes"
+    : "act-ueno";
   return { phase, emphasis };
 }
 
