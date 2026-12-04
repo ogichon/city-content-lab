@@ -68,7 +68,7 @@ const stageCode = stripTypeScriptTypes(read('src/stage.ts')).replace(/^import .*
 const recipeCode = stripTypeScriptTypes(recipes).replaceAll('export ', '');
 const timeline = vm.runInNewContext(recipeCode + '\n' + stageCode + '\n({stageFrame, RECIPES, PLACES, frontDistanceAt, frontIntersectionPoints, aerialPerspectiveUpdate, shadowTestCondition, shadowModelProps, SHADOW_TEST_SUN_ISO, tintSpikeCondition, tintStepCondition});');
 const performances = timeline.RECIPES.filter(r => r.performance);
-assert.equal(performances.length, 58);
+assert.equal(performances.length, 59);
 for (const recipe of performances.filter(r => r.performance.progressCurve !== 'tide' && !r.performance.water)) {
   // The house form is 3 shots. EXP-051 session 2 is the one
   // scoped exception: its 8 shots are beat-aligned (a travel +
@@ -5598,3 +5598,154 @@ assert.ok(viewer.includes(' · town '), 'the probe publishes the town state');
 const desc075 = read('src/townMapMesh.ts');
 for (const marker of ['ShapeUtils.triangulateShape', 'setReveal(minClass: number, flashClass: number, flashAge: number)', 'TOWN_AREAS', 'uMinClass', 'uFlashClass', 'uWallHeight', 'DEFAULT_WALL_HEIGHT', 'insetWallRing']) assert.ok(desc075.includes(marker), `desc: ${marker}`);
 console.log('PASS: EXP-075 vessel and residents (townClassOf: the emblem poles, zero-population to the top class, meet-or-exceed boundaries; assembly clock shared with EXP-050 — descending, accumulating, hold after the last step, exact wrap; dataset verbatim from the gate census — 262 towns, 173 ranked, volume 225,285,002 m3, residents 166,712, classes [18, 81, 34, 14, 26] under [400, 2000, 10000, 50000], dark 67 no-census + 22 rim, emblems 丸の内1丁目 15,407,688 m3 / 10 residents vs 佃2丁目 10,374 residents / 228 m3 per person, the near-zero 22 holding 35.4% on 224 residents; the caption table pinned row by row (step 1 = 26 towns / 34.9% / 155 residents, descending to the full 173 / 166,712); ladder solved in displayed terms [0.600/0.372/0.231/0.143/0.089 -> 0.779/0.296/0.148/0.084/0.052] (session 2: x0.62 steps, class 0 brightest); session-2 rim walls at 12 m on 0.35 m-inset rings, tops still at 1.2 m; framing under projCal: wide worst 0.634 ranked / 0.785 full set at tile height, rim tops 0.782, core pair 0.650 / rim 0.660, island pair 0.747 / rim 0.736; tilesets drawn, viewer + desc wiring)');
+
+// EXP-077『濠と線路』(queue 9, the EXP-076 gate's re-specified
+// seed): the subject is a BARRIER PORTRAIT — 11 real walk
+// routes (Whereabouts /v1/jp-route, the gate's cache, baked by
+// scripts/build_bend_routes.py) drawn as luminous ribbons over
+// the night fabric, each paired with its straight-line ghost
+// (derived by the desc from the route's own endpoints). The
+// staging law is stage.ts's bendGroupAt (published as bendPhase
+// / bendEmphasis): groups assemble in the wide, then hold act
+// emphases. The gate's specified form (a field-wide detour
+// index map) was REJECTED by measurement — this piece is the
+// narrower truth the gate returned (EXP-076.md).
+const tl077 = vm.runInNewContext(recipeCode + '\n' + stageCode + '\n({stageFrame, bendGroupAt, RECIPES, PLACES});');
+const data077 = vm.runInNewContext(stripTypeScriptTypes(read('src/bendRoutes.ts')).replaceAll('export ', '') + '\n({BEND_META, BEND_ROUTES});');
+const exp077 = tl077.RECIPES.find(r => r.id === 'exp077-bend-routes');
+assert.ok(exp077, 'exp077 recipe exists');
+assert.equal(exp077.experiment, 'EXP-077');
+assert.equal(exp077.place, 'tokyo');
+assert.equal(exp077.time, 'night', 'the line identity needs the night preset (EXP-030/047)');
+assert.ok(exp077.title.includes('濠と線路'), 'title names the piece');
+assert.equal(tl077.PLACES.tokyo.tilesets.length, 2, 'the tokyo place draws the Chiyoda + Chuo tilesets (the field fabric is real)');
+const cfg077 = exp077.performance.bendRoutes;
+assert.deepEqual(JSON.parse(JSON.stringify(cfg077)), { heightM: 75, widthM: 25, routeBase: 1, ghostBase: 0.14, tint: [1.0, 0.227, 0], loopSec: 30, routeCount: 11 }, 'piece config = EXP-077.md design (one 75 m plane — clears the measured 67 m corridor maximum with 8 m; 25 m ribbons; ghost at 0.14 of the route tint solved displayed-first through chain C)');
+assert.equal(exp077.performance.shots.reduce((s, x) => s + x.durationSec, 0), cfg077.loopSec, 'the shots tile the 30 s loop (the staging law shares the timeline)');
+assert.deepEqual(JSON.parse(JSON.stringify(exp077.performance.shots.map(s => s.camera))), [
+  { lng: 139.7570, lat: 35.6824, distance: 5800, heading: 320, pitch: -52 },
+  { lng: 139.7545, lat: 35.6852, distance: 4600, heading: 300, pitch: -46 },
+  { lng: 139.7662, lat: 35.6802, distance: 3400, heading: 325, pitch: -44 },
+], 'shots = field wide (assemble) / palace close / station close');
+for (const r of tl077.RECIPES) {
+  if (r.id !== 'exp077-bend-routes') assert.equal(r.performance?.bendRoutes, undefined, `${r.id} must not set bendRoutes`);
+}
+// The staging law: black at 0, groups arrive in order in the
+// wide, act emphases hold, everything continuous (no jump
+// anywhere in the loop, the wrap included).
+const bend077 = (t) => tl077.bendGroupAt(t, cfg077);
+assert.equal(bend077(0).phase, 'assemble-palace');
+assert.deepEqual(JSON.parse(JSON.stringify(bend077(0).emphasis)), [0, 0, 0], 'the loop opens black — the portrait assembles');
+assert.equal(bend077(6).phase, 'assemble-north');
+assert.equal(bend077(6).emphasis[0], 1, 'the palace group holds full while the north arrives');
+assert.equal(bend077(6).emphasis[2], 0, 'the south group has not arrived at 6 s');
+assert.equal(bend077(8).phase, 'assemble-south');
+assert.equal(bend077(8).emphasis[1], 1, 'the north group holds full while the south arrives');
+assert.equal(bend077(15).phase, 'palace');
+assert.deepEqual(JSON.parse(JSON.stringify(bend077(15).emphasis)), [1, 0.22, 0.22], 'the palace act: palace full, station groups at the floor');
+assert.equal(bend077(25).phase, 'station');
+assert.deepEqual(JSON.parse(JSON.stringify(bend077(25).emphasis)), [0.22, 1, 1], 'the station act: station groups full, palace at the floor');
+{
+  let prev = bend077(0).emphasis;
+  for (let t = 0.05; t <= 30; t += 0.05) {
+    const cur = bend077(t % 30).emphasis;
+    for (let g = 0; g < 3; g++) assert.ok(Math.abs(cur[g] - prev[g]) <= 0.09, `emphasis is continuous (t=${t.toFixed(2)}, group ${g}: ${prev[g]} -> ${cur[g]})`);
+    prev = cur;
+  }
+}
+assert.equal(tl077.stageFrame(exp077, 15).bendPhase, 'palace', 'stageFrame publishes the beat');
+assert.deepEqual(JSON.parse(JSON.stringify(tl077.stageFrame(exp077, 15).bendEmphasis)), [1, 0.22, 0.22], 'stageFrame publishes the emphasis');
+assert.equal(tl077.stageFrame(tl077.RECIPES.find(r => r.id === 'exp039-volume-ridge'), 5).bendPhase, undefined, 'control recipe exposes no bend state');
+// The dataset, verbatim from the gate: 11 heroes in gate
+// order (palace 4 / north 4 / south 3), the gate's own figures.
+const meta077 = data077.BEND_META;
+assert.equal(meta077.anchorLng, 139.767049);
+assert.equal(meta077.anchorLat, 35.681126);
+assert.equal(meta077.routeCount, cfg077.routeCount, 'meta route count = the recipe routeCount (one source)');
+assert.equal(meta077.totalWalkM, 19737, 'the heroes walk 19,737 m in total (gate rows)');
+assert.equal(meta077.corridorMaxM, 67, 'corridor evidence: max building within 25 m of any hero polyline is 67 m (exp032 census) — the 75 m plane clears it');
+const hero077 = [
+  // id, group, straight, walk, excess, index, devGate, devDrawn
+  ['g-6_+2', 0, 1897, 3008, 1111, 1.585, 555, 549],
+  ['g-6_+4', 0, 2163, 3312, 1149, 1.531, 379, 380],
+  ['g-7_+0', 0, 2100, 3119, 1019, 1.485, null, 488],
+  ['g-7_-1', 0, 2121, 2944, 823, 1.388, null, 310],
+  ['g-3_+1', 1, 949, 1698, 749, 1.79, 313, 310],
+  ['g-3_+2', 1, 1082, 1693, 611, 1.565, 189, 182],
+  ['g-2_+0', 1, 600, 1007, 407, 1.678, 222, 221],
+  ['g-1_+0', 1, 300, 490, 190, 1.633, 66, 59],
+  ['g+0_-1', 2, 300, 471, 171, 1.57, 93, 90],
+  ['g+1_-1', 2, 424, 646, 222, 1.523, null, 90],
+  ['g+1_-3', 2, 949, 1349, 400, 1.422, null, 96],
+];
+assert.equal(data077.BEND_ROUTES.length, 11);
+data077.BEND_ROUTES.forEach((r, i) => {
+  const [id, group, straight, walk, excess, index, devGate, devDrawn] = hero077[i];
+  assert.equal(r.id, id); assert.equal(r.group, group);
+  assert.equal(r.straightM, straight, `${id} straight (gate)`); assert.equal(r.walkM, walk, `${id} walk (gate)`);
+  assert.equal(r.excessM, excess, `${id} excess (gate)`); assert.equal(r.index, index, `${id} index (gate)`);
+  assert.equal(r.devGateM, devGate, `${id} gate-chord bend`); assert.equal(r.devDrawnM, devDrawn, `${id} drawn-chord bend`);
+  assert.equal(r.pts.length, r.count * 2, `${id}: pts length = count x 2`);
+  assert.equal(r.pts[r.pts.length - 2], 0, `${id}: last vertex E = 0 (the station anchor)`);
+  assert.equal(r.pts[r.pts.length - 1], 0, `${id}: last vertex N = 0 (the station anchor)`);
+  let maxGap = 0, sum = 0;
+  for (let v = 1; v < r.count; v++) {
+    const g = Math.hypot(r.pts[v * 2] - r.pts[(v - 1) * 2], r.pts[v * 2 + 1] - r.pts[(v - 1) * 2 + 1]);
+    maxGap = Math.max(maxGap, g); sum += g;
+  }
+  assert.ok(maxGap <= 25.5, `${id}: vertex spacing <= 25 m (max ${maxGap.toFixed(1)})`);
+  assert.ok(Math.abs(sum - walk) <= 15, `${id}: the baked polyline sums to the gate walk length (${sum.toFixed(0)} vs ${walk})`);
+});
+assert.equal(Math.max(...data077.BEND_ROUTES.map(r => r.index)), 1.79, 'the field-max index is the north emblem (大手町北 1.79x)');
+assert.equal(Math.max(...data077.BEND_ROUTES.map(r => r.devDrawnM)), 549, 'the largest drawn bend is the palace NE corner (549 m on the drawn chord; 555 m on the gate chord)');
+// Framing registration under the calibrated projector (projCal,
+// K = 1.25): the wide holds EVERY route vertex within the
+// calibrated margin; the closes hold their acts' groups.
+const projCal077 = (cam, east, north, h) => {
+  const kx = 111320 * Math.cos(meta077.anchorLat * Math.PI / 180);
+  const tx = (cam.lng - meta077.anchorLng) * kx, ty = (cam.lat - meta077.anchorLat) * 110540;
+  const th = cam.heading * Math.PI / 180, ph = cam.pitch * Math.PI / 180;
+  const f = { x: Math.sin(th) * Math.cos(ph), y: Math.cos(th) * Math.cos(ph), z: Math.sin(ph) };
+  const E = { x: tx - cam.distance * f.x, y: ty - cam.distance * f.y, z: -cam.distance * f.z };
+  let r = { x: f.y, y: -f.x, z: 0 };
+  const rl = Math.hypot(r.x, r.y); r = { x: r.x / rl, y: r.y / rl, z: 0 };
+  const u2 = { x: r.y * f.z - r.z * f.y, y: r.z * f.x - r.x * f.z, z: r.x * f.y - r.y * f.x };
+  const v = { x: east - E.x, y: north - E.y, z: h - E.z };
+  const depth = v.x * f.x + v.y * f.y + v.z * f.z;
+  if (depth <= 0) return { fx: 99, fy: 99 };
+  const tanV = Math.tan(22.5 * Math.PI / 180) / 1.25;
+  return { fx: (v.x * r.x + v.y * r.y + v.z * r.z) / (depth * 1.6 * tanV), fy: (v.x * u2.x + v.y * u2.y + v.z * u2.z) / (depth * tanV) };
+};
+{
+  const shots = exp077.performance.shots.map(s => s.camera);
+  const worstFor = (cam, groups) => {
+    let wx = 0, wy = 0;
+    for (const r of data077.BEND_ROUTES) {
+      if (!groups.includes(r.group)) continue;
+      for (let v = 0; v < r.count; v++) {
+        const p = projCal077(cam, r.pts[v * 2], r.pts[v * 2 + 1], cfg077.heightM);
+        wx = Math.max(wx, Math.abs(p.fx)); wy = Math.max(wy, Math.abs(p.fy));
+      }
+    }
+    return [wx, wy];
+  };
+  const [w0x, w0y] = worstFor(shots[0], [0, 1, 2]);
+  assert.ok(w0x <= 0.8 && w0y <= 0.8, `wide: every route holds the calibrated margin (worst ${w0x.toFixed(3)}, ${w0y.toFixed(3)} <= 0.8)`);
+  assert.ok(Math.abs(w0x - 0.391) < 0.03 && Math.abs(w0y - 0.760) < 0.03, `wide: the extents reproduce the offline EPSG:6677 analysis (0.391, 0.760) — got (${w0x.toFixed(3)}, ${w0y.toFixed(3)})`);
+  const [w1x, w1y] = worstFor(shots[1], [0]);
+  assert.ok(w1x <= 0.8 && w1y <= 0.8, `palace close: group 0 holds the margin (worst ${w1x.toFixed(3)}, ${w1y.toFixed(3)})`);
+  assert.ok(Math.abs(w1x - 0.461) < 0.03 && Math.abs(w1y - 0.681) < 0.03, `palace close: reproduces the offline analysis (0.461, 0.681) — got (${w1x.toFixed(3)}, ${w1y.toFixed(3)})`);
+  const [w2x, w2y] = worstFor(shots[2], [1, 2]);
+  assert.ok(w2x <= 0.8 && w2y <= 0.8, `station close: groups 1+2 hold the margin (worst ${w2x.toFixed(3)}, ${w2y.toFixed(3)})`);
+  assert.ok(Math.abs(w2x - 0.234) < 0.03 && Math.abs(w2y - 0.619) < 0.03, `station close: reproduces the offline analysis (0.234, 0.619) — got (${w2x.toFixed(3)}, ${w2y.toFixed(3)})`);
+}
+// Viewer + desc wiring (source contracts). The tileset skip
+// list must NOT name bendRoutes — the fabric is drawn.
+assert.ok(!viewer.includes('bendRoutes ? []'), 'bendRoutes is absent from the tileset skip list (the routes thread the real fabric)');
+assert.ok(viewer.includes('view.registerMesh("bendRoutes", BendRoutesDesc as any)'), 'viewer registers the bend desc');
+assert.ok(viewer.includes('bendMesh.ref.setEmphasis(frame.bendEmphasis)'), 'viewer drives the desc with the published emphasis');
+assert.ok(viewer.includes('© OpenStreetMap contributors（ODbL）· Re:Earth Whereabouts'), 'the caption carries the OSM attribution + Whereabouts source line (ODbL, every frame)');
+assert.ok(viewer.includes(' · bend '), 'the probe publishes the bend state');
+const desc077 = read('src/bendRoutesMesh.ts');
+for (const marker of ['attribute float aGroup;', 'attribute float aKind;', 'setEmphasis(e: [number, number, number])', 'BEND_ROUTES', 'depthTest: true', 'const DEFAULT_TINT: [number, number, number] = [1.0, 0.227, 0];', 'uEmphasis']) assert.ok(desc077.includes(marker), `desc: ${marker}`);
+console.log('PASS: EXP-077 bend routes (the EXP-076 gate re-specified as a barrier portrait — 11 hero routes from the gate cache: palace 4 / north 4 / south 3, gate figures verbatim (field max 1.79x at the north throat, largest excess 1,149 m, palace bend 555 m gate chord / 549 m drawn chord), every route ending at the station anchor (0,0), spacing <= 25 m, polylines summing to the gate walk lengths; one 75 m plane clearing the measured 67 m corridor max; tint solved displayed-first through chain C — written (1.0, 0.227, 0) displays (236, 179, 125), ghost at 0.14 displays (156, 86, 32); staging law assembles groups in the wide then holds act emphases [1, .22, .22] / [.22, 1, 1], continuous across the whole loop incl. the wrap; framing under projCal: wide (0.391, 0.760), palace (0.461, 0.681), station (0.234, 0.619), all <= 0.8 and reproducing the offline analysis; tilesets drawn, viewer + desc wiring, ODbL attribution in the caption)');

@@ -536,6 +536,55 @@ export function lineStationAt(headM: number, stations: ReadonlyArray<{ name: str
   return name;
 }
 
+// EXP-077: the bend staging law. The piece is a portrait of two
+// barriers in three route groups (0 = palace moats, 1 =
+// station-north rail throat, 2 = station-south viaduct); the
+// loop assembles the groups one by one in the wide shot, then
+// holds an emphasis per camera act: the palace act keeps the
+// palace group at full strength and the station groups at the
+// floor, the station act the reverse. bendGroupAt maps the
+// loop-reduced elapsed (the shots tile the loop, so the staging
+// and the camera share one timeline — the breath discipline) to
+// the phase name the caption narrates and the per-group emphasis
+// the desc's shader multiplies in. Emphasis is CONTINUOUS
+// everywhere (smoothstep ramps; no jumps at phase boundaries —
+// the settle ramps at the act changes are part of the law).
+// Pure; the viewer and the tests share it.
+export function bendGroupAt(elapsedSec: number, cfg: { loopSec: number }): { phase: string; emphasis: [number, number, number] } {
+  const loop = cfg.loopSec;
+  const t = ((elapsedSec % loop) + loop) % loop;
+  const u = t / loop;
+  const ramp = (a: number, b: number) => {
+    const x = Math.min(1, Math.max(0, (u - a) / (b - a)));
+    return x * x * (3 - 2 * x);
+  };
+  // A group's life: arrive (ramp up in its assemble window),
+  // then act levels — its own act at full strength, the other
+  // act at the 0.22 floor — with smooth settle ramps at the act
+  // changes ([0.36, 0.44] into the palace act, [0.70, 0.78] into
+  // the station act).
+  const actLevel = (ownAct: "palace" | "station"): number => {
+    const FLOOR = 0.22;
+    if (u < 1 / 3) return 1; // still assembling: arrived groups hold full
+    if (ownAct === "palace") return u < 0.70 ? 1 : FLOOR + (1 - FLOOR) * (1 - ramp(0.70, 0.78));
+    return u < 0.44 ? FLOOR + (1 - FLOOR) * (1 - ramp(0.36, 0.44)) : u < 0.70 ? FLOOR : FLOOR + (1 - FLOOR) * ramp(0.70, 0.78);
+  };
+  const life = (arriveA: number, arriveB: number, ownAct: "palace" | "station"): number =>
+    ramp(arriveA, arriveB) * actLevel(ownAct);
+  const emphasis: [number, number, number] = [
+    life(0.015, 0.095, "palace"),
+    life(0.126, 0.207, "station"),
+    life(0.237, 0.318, "station"),
+  ];
+  // The loop-out fade: the portrait dissolves in the last 3%
+  // and re-assembles from black, so the wrap itself is
+  // continuous (no emphasis jump at the loop point).
+  const fade = 1 - ramp(0.97, 1.0);
+  for (let g = 0; g < 3; g++) emphasis[g] *= fade;
+  const phase = u < 1 / 9 ? "assemble-palace" : u < 2 / 9 ? "assemble-north" : u < 1 / 3 ? "assemble-south" : u < 2 / 3 ? "palace" : "station";
+  return { phase, emphasis };
+}
+
 // EXP-073: the edit-spark clock. The loop plays ONE real year
 // of OpenStreetMap edits (the baked window, cfg.startISO for
 // 365 days) linearly across the loop's loopSec seconds — the
@@ -1657,6 +1706,22 @@ export function stageFrame(recipe: Recipe, elapsedSec: number) {
         linePulsePhase = p.phaseM;
         linePulseHead = p.headM;
       }
+      // EXP-077: the bend staging. bendGroupAt (above) is the
+      // single pure law: bendPhase names the staging beat for
+      // the caption and bendEmphasis is the per-group strength
+      // the viewer hands to the bend desc's shader. The law
+      // runs on the loop-reduced elapsed (the shots tile the
+      // loop — staging and camera share one timeline, the
+      // breath discipline). Recipes without
+      // performance.bendRoutes get undefined and the viewer
+      // never touches the bend state.
+      let bendPhase: string | undefined;
+      let bendEmphasis: [number, number, number] | undefined;
+      if (performance.bendRoutes) {
+        const b = bendGroupAt(elapsed, performance.bendRoutes);
+        bendPhase = b.phase;
+        bendEmphasis = b.emphasis;
+      }
       // EXP-073: the edit sparks. sparkClockAt (above) is the
       // single pure clock: the loop plays the baked year
       // linearly, so the loop-reduced elapsed IS the replay
@@ -1739,7 +1804,7 @@ export function stageFrame(recipe: Recipe, elapsedSec: number) {
       // extra orbit (+1.2 deg/s) and distance breathing compounded with the
       // shot interpolation and pushed the camera into the lifted slab field,
       // so they are no longer applied during performances.
-      return { camera, shotIndex: i, progress: performance.progressCurve === "tide" ? 0.5 - 0.5 * Math.cos(2 * Math.PI * (elapsed / total)) : elapsed / total, waterLevel: performance.water ? waterLevelAt(performance.water, elapsed / total) : 0, sunDate, bandHeight, frontRadius, frontPlace, frontCenters, frontIntersections, auditStep, auditGoneThrough, auditLabel, lookIndex, lookBlend, lookLabel, lookLine, dropElapsed, dropCycle, corridorPhase, corridorProgress, recordElapsed, recordCycle, floorsElapsed, floorsCycle, floorsAxis, radiusCenter, radiusElapsed, usageIndex, usageElapsed, usageCategory, ruCenter, ruElapsed, ruIndex, ruPhaseElapsed, ruCategory, skylineIndex, skylineElapsed, skylineThreshold, volumeCycle, volumeWeight, volumeLabel, volumeClassCycle, volumeClassElapsed, volumeClassLabel, ridgeExtrude, ridgePhase, storeysExtrude, storeysPhase, storeysMapStep, storeysMapStepElapsed, storeysMapMinClass, storeysMapFlashClass, storeysMapPhase, townMapStep, townMapStepElapsed, townMapMinClass, townMapFlashClass, townMapPhase, usageRidgeIndex, usageRidgeBeatElapsed, usageRidgeExtrude, usageRidgePhase, rrCenter, calendarIndex, calendarElapsed, tochoIndex, tochoElapsed, calendarRidgeIndex, calendarRidgeElapsed, lensCenters, lensPhase, lensPhaseElapsed, rimCenter, rimElapsed, gazeBand, gazeBandPhase, gazeBandDeck, breathFactor, breathPhase, breathPhaseElapsed, linePulsePhase, linePulseHead, sparkTime, sparkDate, sparkDateLabel, sparkSizeM, sparkPeak, playing: !finished };
+      return { camera, shotIndex: i, progress: performance.progressCurve === "tide" ? 0.5 - 0.5 * Math.cos(2 * Math.PI * (elapsed / total)) : elapsed / total, waterLevel: performance.water ? waterLevelAt(performance.water, elapsed / total) : 0, sunDate, bandHeight, frontRadius, frontPlace, frontCenters, frontIntersections, auditStep, auditGoneThrough, auditLabel, lookIndex, lookBlend, lookLabel, lookLine, dropElapsed, dropCycle, corridorPhase, corridorProgress, recordElapsed, recordCycle, floorsElapsed, floorsCycle, floorsAxis, radiusCenter, radiusElapsed, usageIndex, usageElapsed, usageCategory, ruCenter, ruElapsed, ruIndex, ruPhaseElapsed, ruCategory, skylineIndex, skylineElapsed, skylineThreshold, volumeCycle, volumeWeight, volumeLabel, volumeClassCycle, volumeClassElapsed, volumeClassLabel, ridgeExtrude, ridgePhase, storeysExtrude, storeysPhase, storeysMapStep, storeysMapStepElapsed, storeysMapMinClass, storeysMapFlashClass, storeysMapPhase, townMapStep, townMapStepElapsed, townMapMinClass, townMapFlashClass, townMapPhase, usageRidgeIndex, usageRidgeBeatElapsed, usageRidgeExtrude, usageRidgePhase, rrCenter, calendarIndex, calendarElapsed, tochoIndex, tochoElapsed, calendarRidgeIndex, calendarRidgeElapsed, lensCenters, lensPhase, lensPhaseElapsed, rimCenter, rimElapsed, gazeBand, gazeBandPhase, gazeBandDeck, breathFactor, breathPhase, breathPhaseElapsed, linePulsePhase, linePulseHead, bendPhase, bendEmphasis, sparkTime, sparkDate, sparkDateLabel, sparkSizeM, sparkPeak, playing: !finished };
     }
     remaining -= shot.durationSec;
     from = to;
