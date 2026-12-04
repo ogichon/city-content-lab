@@ -4351,6 +4351,81 @@
       },
       "seed": 42,
       "codeVersion": "0.1.0"
+    },
+    {
+      "id": "exp075-vessel-residents",
+      "experiment": "EXP-075",
+      "title": "器と住人 / 色は1人あたりの建物量の級だけが決める",
+      "place": "tokyo",
+      "time": "shadowpm",
+      "mode": "standard",
+      "cameraOverride": {
+        "lng": 139.7671,
+        "lat": 35.6812,
+        "distance": 10500,
+        "heading": 0,
+        "pitch": -40
+      },
+      "performance": {
+        "loop": true,
+        "clouds": "off",
+        "townMap": {
+          "classCount": 5,
+          "thresholds": [
+            400,
+            2000,
+            10000,
+            50000
+          ],
+          "shades": [
+            0.779,
+            0.365,
+            0.206,
+            0.128,
+            0.085
+          ],
+          "startSec": 2,
+          "stepSec": 3.6,
+          "flashSec": 0.45
+        },
+        "shots": [
+          {
+            "camera": {
+              "lng": 139.7671,
+              "lat": 35.6812,
+              "distance": 10500,
+              "heading": 0,
+              "pitch": -40
+            },
+            "durationSec": 8,
+            "ease": "inout"
+          },
+          {
+            "camera": {
+              "lng": 139.76696,
+              "lat": 35.68148,
+              "distance": 2400,
+              "heading": 0,
+              "pitch": -40
+            },
+            "durationSec": 8,
+            "ease": "out"
+          },
+          {
+            "camera": {
+              "lng": 139.78575,
+              "lat": 35.66779,
+              "distance": 2800,
+              "heading": 0,
+              "pitch": -40
+            },
+            "durationSec": 8,
+            "ease": "out"
+          }
+        ]
+      },
+      "seed": 42,
+      "codeVersion": "0.1.0"
     }
   ]
 }
