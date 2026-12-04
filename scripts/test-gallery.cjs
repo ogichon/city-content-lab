@@ -21,12 +21,12 @@ for (const work of works) {
   assert.ok(bytes.length >= 2 && bytes[0] === 0xff && bytes[1] === 0xd8, `${work.file}: JPEG magic bytes`);
 }
 
-// Established works: 27 live pieces with a viewer stage each, plus the
+// Established works: 28 live pieces with a viewer stage each, plus the
 // adopted EXP-025 film (no stage — it is a Blender film, not a stage).
 const established = JSON.parse(fs.readFileSync(path.join(galleryDir, 'established.json'), 'utf8'));
 assert.ok(Array.isArray(established), 'established manifest is an array');
-assert.equal(established.length, 28, 'exactly 27 live pieces and one adopted film');
-assert.equal(new Set(established.map(entry => entry.id)).size, 28, 'unique established IDs');
+assert.equal(established.length, 29, 'exactly 28 live pieces and one adopted film');
+assert.equal(new Set(established.map(entry => entry.id)).size, 29, 'unique established IDs');
 for (const entry of established) {
   for (const key of ['id', 'experiment', 'title', 'note', 'medium']) {
     assert.equal(typeof entry[key], 'string', `${entry.id}: ${key} is a string`);
@@ -61,9 +61,10 @@ const expectedStages = {
   'EXP-074': 'exp074-breath-gradient',
   'EXP-072': 'exp072-running-line',
   'EXP-073': 'exp073-edit-sparks',
+  'EXP-077': 'exp077-bend-routes',
 };
 const live = established.filter(entry => entry.medium === 'live');
-assert.equal(live.length, 27, 'exactly 27 live pieces');
+assert.equal(live.length, 28, 'exactly 28 live pieces');
 const recipeIds = new Set(
   JSON.parse(fs.readFileSync(path.join(root, 'public/recipes/index.json'), 'utf8')).recipes.map(recipe => recipe.id),
 );
@@ -74,7 +75,7 @@ for (const entry of live) {
 assert.deepEqual(
   Object.fromEntries(live.map(entry => [entry.experiment, entry.stage])),
   expectedStages,
-  'live pieces are exactly the 27 established experiment/stage pairs',
+  'live pieces are exactly the 28 established experiment/stage pairs',
 );
 const films = established.filter(entry => entry.medium === 'film');
 assert.equal(films.length, 1, 'exactly one adopted film');
@@ -97,7 +98,7 @@ assert.ok(html.includes("image.loading = 'lazy'"));
 assert.ok(html.includes('image.alt = work.title'));
 assert.ok(html.includes("badge.textContent = '候補'"));
 assert.ok(html.includes('候補作品を読み込めませんでした。'));
-console.log('PASS: gallery manifests (five candidates, 27 established live pieces, one adopted film), and page static contracts');
+console.log('PASS: gallery manifests (five candidates, 28 established live pieces, one adopted film), and page static contracts');
 
 assert.ok(html.includes('recipe.performance'));
 assert.ok(html.includes('viewer.html?stage='));
