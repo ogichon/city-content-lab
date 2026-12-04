@@ -68,7 +68,7 @@ const stageCode = stripTypeScriptTypes(read('src/stage.ts')).replace(/^import .*
 const recipeCode = stripTypeScriptTypes(recipes).replaceAll('export ', '');
 const timeline = vm.runInNewContext(recipeCode + '\n' + stageCode + '\n({stageFrame, RECIPES, PLACES, frontDistanceAt, frontIntersectionPoints, aerialPerspectiveUpdate, shadowTestCondition, shadowModelProps, SHADOW_TEST_SUN_ISO, tintSpikeCondition, tintStepCondition});');
 const performances = timeline.RECIPES.filter(r => r.performance);
-assert.equal(performances.length, 57);
+assert.equal(performances.length, 58);
 for (const recipe of performances.filter(r => r.performance.progressCurve !== 'tide' && !r.performance.water)) {
   // The house form is 3 shots. EXP-051 session 2 is the one
   // scoped exception: its 8 shots are beat-aligned (a travel +
@@ -5388,3 +5388,166 @@ assert.ok(viewer.includes(' · spark '), 'the probe publishes the spark date');
 const desc073 = read('src/editSparksMesh.ts');
 for (const marker of ['attribute float aBirth;', 'exp(-age / uTau)', 'depthTest: true', 'setTime(sec: number)', 'setView(sizeM: number, peak: number)', 'SPARK_POSITIONS', 'SPARK_BIRTH', 'o.tint ?? DEFAULT_TINT', 'const DEFAULT_TINT: [number, number, number] = [1.2, 0.22, 0];']) assert.ok(desc073.includes(marker), `desc: ${marker}`);
 console.log('PASS: EXP-073 edit sparks (dataset reconciled with the gate — 65,616 actions, direct 62,781 counted once, field 41,576, import 15,627 excluded and disclosed, relations 1,527 excluded for want of a position, sparks 25,949 human edits; geography verbatim — 412 cells, top-decile 0.437, station knot 2,367 within 300 m, densest day a human 784; the year clock linear and calendar-true (2025-12-01 -> 2026-12-01 over 30 s, midpoint 2026-06-01); colour one amber solved displayed-first through chain C (core (251,198,153) at lum 0.619 just over the bloom threshold, tail grading to (158,81,31)); session-2 view law — size proportional to camera distance between the 3,400 m / 9,500 m anchors (45 m -> 16.1 m, constant screen size), peak lerping 1.25 -> 1.5 (close written lum 0.495 under the bloom threshold, core (247,190,143)), the wide values exact at and beyond the far anchor; framing under projCal — wide holds every spark (set 0.571, 0.738 within the circle bound 0.782), close holds the station disc (0.574, 0.790); tilesets drawn, viewer + desc wiring, ODbL attribution + import disclosure in the caption)');
+
+// EXP-075 contract: 『器と住人』 (the Whereabouts toolbox's
+// adopted seed, gate passed in EXP-075.md) — the flat class map
+// on the field's REAL 町丁目 polygons. The clock is the family's
+// assembly clock (stage.ts's storeysMapAt, published as the
+// townMap* fields), the class rule is stage.ts's townClassOf
+// (volume per resident; a zero-population town's ratio is
+// unbounded — the top class), the data module is the gate census
+// baked verbatim by scripts/build_town_areas.py (262 towns, the
+// eligible 173 ranked, 67 no-census + 22 rim-cut towns dark),
+// the desc is the family's flat-map form on ear-clipped real
+// polygons (src/townMapMesh.ts), and — unlike the storeysMap
+// family — the tilesets ARE drawn: the towns lie under their
+// own buildings.
+const tl075 = vm.runInNewContext(recipeCode + '\n' + stageCode + '\n({stageFrame, townClassOf, storeysMapAt, RECIPES, PLACES});');
+const data075 = vm.runInNewContext(stripTypeScriptTypes(read('src/townAreas.ts')).replaceAll('export ', '') + '\n({TOWN_AREAS, TOWN_META});');
+const exp075 = tl075.RECIPES.find(r => r.id === 'exp075-vessel-residents');
+assert.ok(exp075, 'exp075 recipe exists');
+assert.equal(exp075.experiment, 'EXP-075', 'piece belongs to EXP-075');
+assert.equal(exp075.place, 'tokyo');
+assert.equal(exp075.time, 'shadowpm', 'the fabric keeps the full-colour afternoon grade (the towns assemble under the real buildings)');
+assert.ok(exp075.title.includes('器と住人'), 'title names the piece');
+assert.ok(exp075.title.includes('1人あたりの建物量の級'), 'title states the per-resident encoding');
+const cfg075 = exp075.performance.townMap;
+assert.deepEqual(JSON.parse(JSON.stringify(cfg075)), { classCount: 5, thresholds: [400, 2000, 10000, 50000], shades: [0.779, 0.365, 0.206, 0.128, 0.085], startSec: 2, stepSec: 3.6, flashSec: 0.45 }, 'town config = EXP-075.md design (5 classes by volume per resident [400, 2000, 10000, 50000], the displayed-luminance ladder solved through B1 chain C for shadowpm at pitch -40, the family assembly clock)');
+assert.equal(exp075.performance.shots.reduce((s, x) => s + x.durationSec, 0), 24, 'the shots tile the 24 s loop');
+assert.deepEqual(JSON.parse(JSON.stringify(exp075.cameraOverride)), { lng: 139.7671, lat: 35.6812, distance: 10500, heading: 0, pitch: -40 }, 'cameraOverride = the mesh anchor (Tokyo Station) at the wide keyframe');
+assert.deepEqual(JSON.parse(JSON.stringify(exp075.performance.shots.map(s => s.camera))), [
+  { lng: 139.7671, lat: 35.6812, distance: 10500, heading: 0, pitch: -40 },
+  { lng: 139.76696, lat: 35.68148, distance: 2400, heading: 0, pitch: -40 },
+  { lng: 139.78575, lat: 35.66779, distance: 2800, heading: 0, pitch: -40 },
+], 'shots = wide / hollow-core close (丸の内1丁目) / inhabited-island close (佃2丁目)');
+for (const r of tl075.RECIPES) {
+  if (r.id !== 'exp075-vessel-residents') assert.equal(r.performance?.townMap, undefined, `${r.id} must not set townMap`);
+}
+// The class rule: the emblem pair at the two poles, the
+// zero-population case, the threshold boundary, invalid input.
+assert.equal(tl075.townClassOf(10, 1540768.8, cfg075.thresholds), 4, 'Marunouchi 1-chome: 1,540,769 m3/person — the top class');
+assert.equal(tl075.townClassOf(0, null, cfg075.thresholds), 4, 'a zero-population town takes the top class (its ratio is unbounded)');
+assert.equal(tl075.townClassOf(10374, 228.3, cfg075.thresholds), 0, 'Tsukuda 2-chome: 228 m3/person — the inhabited pole');
+assert.equal(tl075.townClassOf(6132, 387.7, cfg075.thresholds), 0, 'Shinkawa 2-chome at 388 still falls in class 0');
+assert.equal(tl075.townClassOf(100, 400, cfg075.thresholds), 1, 'the threshold itself belongs to the upper class (meet-or-exceed)');
+assert.equal(tl075.townClassOf(-1, 100, cfg075.thresholds), -1, 'invalid population is no class');
+assert.equal(tl075.townClassOf(100, null, cfg075.thresholds), -1, 'a resident town with no ratio is no class');
+// The assembly clock, through stageFrame: empty, then the
+// classes descend 4 -> 0 in 3.6 s steps from 2 s, the flash
+// rides each entry, the hold begins only after the last class's
+// own step, and the wrap is exact.
+const frame075 = (t) => tl075.stageFrame(exp075, t);
+assert.equal(frame075(0).townMapPhase, 'empty');
+assert.equal(frame075(0).townMapStep, 0);
+assert.equal(frame075(0).townMapMinClass, 5, 'nothing is on the map before the first reveal');
+assert.deepEqual([frame075(2).townMapStep, frame075(2).townMapMinClass, frame075(2).townMapFlashClass], [1, 4, 4], 'the hollow class enters first, flashing');
+assert.deepEqual([frame075(5.6).townMapStep, frame075(5.6).townMapMinClass], [2, 3]);
+assert.deepEqual([frame075(16.4).townMapStep, frame075(16.4).townMapMinClass], [5, 0], 'the inhabited class enters last');
+assert.equal(frame075(19).townMapPhase, 'assemble', 'the last class keeps its own entry step');
+assert.equal(frame075(20).townMapPhase, 'hold');
+assert.equal(frame075(24).townMapPhase, 'empty', 'the wrap resets to darkness');
+assert.equal(tl075.stageFrame(tl075.RECIPES.find(r => r.id === 'exp039-volume-ridge'), 5).townMapStep, undefined, 'control recipe exposes no town state');
+// The dataset, verbatim from the gate census: 262 towns, the
+// ranked 173, the dark 89 split by reason, the emblem facts of
+// EXP-075.md, and every baked class the rule's own output.
+const towns075 = data075.TOWN_AREAS;
+const meta075 = data075.TOWN_META;
+assert.equal(towns075.length, 262, '262 towns have land in the circle');
+assert.equal(meta075.eligibleCount, 173, 'the ranking field is 173 towns');
+assert.equal(meta075.eligibleVolTotal, 225285002, 'eligible building volume (the gate sum)');
+assert.equal(meta075.eligiblePopTotal, 166712, 'eligible resident population (the gate sum)');
+assert.deepEqual(JSON.parse(JSON.stringify(meta075.nearZero)), { count: 22, volSharePct: 35.4, pop: 224 }, 'the hollow core: 22 towns, 35.4% of the volume, 224 residents');
+assert.deepEqual(JSON.parse(JSON.stringify(meta075.emblems)), {
+  marunouchi1: { area: '丸の内1丁目', pop: 10, vol: 15407688, vpr: 1540769 },
+  tsukuda2: { area: '佃2丁目', pop: 10374, vol: 2368907, vpr: 228 },
+  otemachi1: { area: '大手町1丁目', pop: 0, vol: 13354352 },
+  uchisaiwaicho1: { area: '内幸町1丁目', pop: 1, vol: 4715067 },
+}, 'the emblems are the gate record numbers');
+assert.deepEqual(JSON.parse(JSON.stringify(meta075.thresholds)), JSON.parse(JSON.stringify(cfg075.thresholds)), 'meta thresholds = recipe thresholds');
+assert.deepEqual(JSON.parse(JSON.stringify(meta075.shades)), JSON.parse(JSON.stringify(cfg075.shades)), 'meta shades = recipe shades (the build script solved them; the recipe is the desc source)');
+assert.deepEqual(JSON.parse(JSON.stringify(meta075.ladderTargets)), [0.6, 0.42, 0.294, 0.206, 0.144], 'ladder targets are displayed relative luminances, geometric x0.70');
+for (let k = 0; k < 4; k++) assert.ok(Math.abs(meta075.ladderTargets[k + 1] / meta075.ladderTargets[k] - 0.70) < 0.01, 'ladder steps are geometric');
+for (let k = 0; k < 4; k++) assert.ok(cfg075.shades[k] > cfg075.shades[k + 1], 'shades strictly decrease: class 0 (the inhabited pole) is the brightest');
+{
+  const counts = [0, 0, 0, 0, 0];
+  let darkNo = 0, darkRim = 0, parts = 0, volSum = 0, popSum = 0;
+  for (const a of towns075) {
+    parts += a.parts.length;
+    for (const p of a.parts) assert.equal(p.holes.length, 0, `${a.area}: this dataset has no hole rings`);
+    if (a.dark === 1) {
+      assert.equal(a.cls, -1, `${a.area}: a dark town carries no class`);
+      if (a.darkReason === 'nocensus') darkNo++;
+      else if (a.darkReason === 'rim') darkRim++;
+      else assert.fail(`${a.area}: unknown dark reason ${a.darkReason}`);
+      continue;
+    }
+    assert.equal(a.cls, tl075.townClassOf(a.pop, a.vpr, cfg075.thresholds), `${a.area}: baked class = the rule's output`);
+    counts[a.cls]++;
+    volSum += a.vol;
+    popSum += a.pop;
+  }
+  assert.deepEqual(counts, [18, 81, 34, 14, 26], 'class counts under [400, 2000, 10000, 50000] (class 0 holds all 14 residential towns; class 4 holds 20 of the 22 near-zero towns)');
+  assert.deepEqual(JSON.parse(JSON.stringify(meta075.classCounts)), counts, 'meta class counts = recomputed counts');
+  assert.equal(darkNo, 67, '67 towns have a population but no building census');
+  assert.equal(darkRim, 22, '22 rim-cut towns are excluded from ranking');
+  assert.equal(parts, 265, '265 polygon parts over the 262 towns');
+  assert.equal(volSum, meta075.eligibleVolTotal, 'the classed towns sum to the eligible volume');
+  assert.equal(popSum, meta075.eligiblePopTotal, 'the classed towns sum to the eligible population');
+  const byArea = Object.fromEntries(towns075.map(a => [a.area, a]));
+  assert.equal(byArea['丸の内1丁目'].cls, 4);
+  assert.equal(byArea['佃2丁目'].cls, 0);
+  assert.equal(byArea['大手町1丁目'].vpr, null, 'a zero-population town bakes no ratio');
+  assert.equal(towns075.filter(a => a.dark === 0 && a.pop === 0).length, 11, '11 ranked towns have exactly 0 residents');
+}
+// Framing registration under the calibrated projector (the
+// lab's projCal, K = 1.25, in anchor-relative east/north
+// metres; baked rings arrive as x = -east, z = +north, tile
+// tops at h = 1.2).
+const projCal075 = (cam, east, north, h) => {
+  const kx = 111320 * Math.cos(35.6812 * Math.PI / 180);
+  const tx = (cam.lng - 139.7671) * kx, ty = (cam.lat - 35.6812) * 110540;
+  const th = cam.heading * Math.PI / 180, ph = cam.pitch * Math.PI / 180;
+  const f = { x: Math.sin(th) * Math.cos(ph), y: Math.cos(th) * Math.cos(ph), z: Math.sin(ph) };
+  const E = { x: tx - cam.distance * f.x, y: ty - cam.distance * f.y, z: -cam.distance * f.z };
+  let r = { x: f.y, y: -f.x, z: 0 };
+  const rl = Math.hypot(r.x, r.y); r = { x: r.x / rl, y: r.y / rl, z: 0 };
+  const u2 = { x: r.y * f.z - r.z * f.y, y: r.z * f.x - r.x * f.z, z: r.x * f.y - r.y * f.x };
+  const v = { x: east - E.x, y: north - E.y, z: h - E.z };
+  const depth = v.x * f.x + v.y * f.y + v.z * f.z;
+  if (depth <= 0) return { fx: 99, fy: 99 };
+  const tanV = Math.tan(22.5 * Math.PI / 180) / 1.25;
+  return { fx: (v.x * r.x + v.y * r.y + v.z * r.z) / (depth * 1.6 * tanV), fy: (v.x * u2.x + v.y * u2.y + v.z * u2.z) / (depth * tanV) };
+};
+{
+  const worst075 = (cam, areas) => {
+    let w = 0;
+    for (const a of areas) for (const p of a.parts) for (const [x, z] of p.ring) {
+      const q = projCal075(cam, -x, z, 1.2);
+      w = Math.max(w, Math.abs(q.fx), Math.abs(q.fy));
+    }
+    return w;
+  };
+  const wide = exp075.performance.shots[0].camera;
+  const wElig = worst075(wide, towns075.filter(a => a.dark === 0));
+  assert.ok(wElig <= 0.8 && Math.abs(wElig - 0.634) < 0.01, `wide: every ranked town holds the calibrated margin (worst ${wElig.toFixed(3)} ~ 0.634 <= 0.8)`);
+  const wAll = worst075(wide, towns075);
+  assert.ok(wAll <= 0.8 && Math.abs(wAll - 0.785) < 0.01, `wide: the full drawn set, rim polygons included, holds the margin (worst ${wAll.toFixed(3)} ~ 0.785 <= 0.8)`);
+  const byArea = Object.fromEntries(towns075.map(a => [a.area, a]));
+  const wCore = worst075(exp075.performance.shots[1].camera, [byArea['丸の内1丁目'], byArea['大手町1丁目']]);
+  assert.ok(wCore <= 0.8 && Math.abs(wCore - 0.650) < 0.01, `core close: the emblem pair's full extents hold the margin (worst ${wCore.toFixed(3)} ~ 0.650)`);
+  const wIsl = worst075(exp075.performance.shots[2].camera, [byArea['佃2丁目'], byArea['月島3丁目']]);
+  assert.ok(wIsl <= 0.8 && Math.abs(wIsl - 0.747) < 0.01, `island close: the emblem pair's full extents hold the margin (worst ${wIsl.toFixed(3)} ~ 0.747)`);
+}
+// Viewer + desc wiring (source contracts). The tileset skip
+// list must NOT name townMap — the fabric is drawn.
+assert.ok(!viewer.includes('townMap ? []'), 'townMap is absent from the tileset skip list (the towns lie under their own buildings)');
+assert.ok(viewer.includes('view.registerMesh("townMap", TownMapDesc as any)'), 'viewer registers the town desc');
+assert.ok(viewer.includes('townMap: { thresholds: tmCfg.thresholds, shades: tmCfg.shades, flashSec: tmCfg.flashSec }'), 'viewer hands the recipe thresholds/shades to the desc');
+assert.ok(viewer.includes('townMapMesh.ref.setReveal(frame.townMapMinClass, frame.townMapFlashClass, frame.townMapStepElapsed)'), 'viewer drives the desc with the published reveal state');
+assert.ok(viewer.includes('常住人口 令和2年国勢調査 小地域（e-Stat）'), 'the caption names the resident population and its census (never daytime presence)');
+assert.ok(viewer.includes('町丁目の結合 Re:Earth Whereabouts'), 'the caption credits the join route (the toolbox attribution discipline)');
+assert.ok(viewer.includes('建物センサスのない区域と縁で切れる区域は暗いまま'), 'the caption carries the dark-town honesty line in every frame');
+assert.ok(viewer.includes(' · town '), 'the probe publishes the town state');
+const desc075 = read('src/townMapMesh.ts');
+for (const marker of ['ShapeUtils.triangulateShape', 'setReveal(minClass: number, flashClass: number, flashAge: number)', 'TOWN_AREAS', 'uMinClass', 'uFlashClass']) assert.ok(desc075.includes(marker), `desc: ${marker}`);
+console.log('PASS: EXP-075 vessel and residents (townClassOf: the emblem poles, zero-population to the top class, meet-or-exceed boundaries; assembly clock shared with EXP-050 — descending, accumulating, hold after the last step, exact wrap; dataset verbatim from the gate census — 262 towns, 173 ranked, volume 225,285,002 m3, residents 166,712, classes [18, 81, 34, 14, 26] under [400, 2000, 10000, 50000], dark 67 no-census + 22 rim, emblems 丸の内1丁目 15,407,688 m3 / 10 residents vs 佃2丁目 10,374 residents / 228 m3 per person, the near-zero 22 holding 35.4% on 224 residents; ladder solved in displayed terms [0.600/0.420/0.294/0.206/0.144 -> 0.779/0.365/0.206/0.128/0.085], class 0 brightest; framing under projCal: wide worst 0.634 ranked / 0.785 full set, core pair 0.650, island pair 0.747; tilesets drawn, viewer + desc wiring)');

@@ -578,6 +578,25 @@ export interface Recipe {
     // Shinjuku aggregation. No earlier recipe sets it, so
     // their behaviour is unchanged.
     storeysMap?: { classCount: number; thresholds: number[]; shades: number[]; startSec: number; stepSec: number; flashSec: number; field?: "shinjuku" | "tallest" | "shinjuku-tallest" };
+    // EXP-075 opt-in (viewer.ts / stage.ts / townMapMesh.ts).
+    // townMap is the flat class map whose cells are the field's
+    // REAL 町丁目 polygons (src/townAreas.ts, baked by
+    // scripts/build_town_areas.py from the EXP-075 gate census):
+    // each town's class is its building volume per resident
+    // (m3/person) under these thresholds (stage.ts's
+    // townClassOf; a zero-population town's ratio is unbounded —
+    // the top class), its shade the class's step of the ladder
+    // solved in displayed terms through B1's chain C (the build
+    // script; class 0, the inhabited pole, is the brightest).
+    // The assembly clock is the family's (stage.ts's
+    // storeysMapAt, published as the townMap* frame fields):
+    // classes reveal in descending order and accumulate. Unlike
+    // the storeysMap family the tilesets ARE drawn — the towns
+    // lie under their own real buildings. Towns with no building
+    // census and rim-cut towns carry no class and render
+    // coverage-dark in every phase. No earlier recipe sets it,
+    // so their behaviour is unchanged.
+    townMap?: { classCount: number; thresholds: number[]; shades: number[]; startSec: number; stepSec: number; flashSec: number };
     // EXP-051 opt-in (viewer.ts / stage.ts / usageRidgeMesh.ts).
     // usageRidge is the usage ridge: EXP-039's prism field with
     // each cell's volume split by usage category (src/
@@ -1960,6 +1979,27 @@ export const RECIPES: Recipe[] = [
   { id: "exp072-spike-line", experiment: "EXP-072", title: "走る線（スパイク）/ 線だけが光る — 提示の判定用、作品ではない", place: "loop", time: "night", mode: "standard", cameraOverride: { lng: 139.7357017, lat: 35.6835967, distance: 17500, heading: 315, pitch: -38 }, performance: { loop: true, clouds: "off", yamanoteLine: { heightM: 60, widthM: 45, speedMps: 500, spacingM: 4307, sigmaM: 260, base: 0.62, pulse: 1.5, chuo: false, ringLengthM: 34457, tint: [0.502, 0.761, 0.255] }, shots: [{ camera: { lng: 139.7357017, lat: 35.6835967, distance: 17500, heading: 315, pitch: -38 }, durationSec: 8, ease: "inout" }, { camera: { lng: 139.7357017, lat: 35.6835967, distance: 17500, heading: 315, pitch: -38 }, durationSec: 8, ease: "inout" }, { camera: { lng: 139.7357017, lat: 35.6835967, distance: 17500, heading: 315, pitch: -38 }, durationSec: 8, ease: "out" }] }, seed: 42, codeVersion: CODE_VERSION },
   { id: "exp072-running-line", experiment: "EXP-072", title: "走る線 / 線だけが光る — パルスは実路線を実方向に走る", place: "loop", time: "night", mode: "standard", cameraOverride: { lng: 139.7357017, lat: 35.6835967, distance: 17500, heading: 315, pitch: -38 }, performance: { loop: true, clouds: "off", yamanoteLine: { heightM: 45, widthM: 45, speedMps: 500, spacingM: 4307, sigmaM: 260, base: 1, pulse: 1.4, chuo: true, ringLengthM: 34457, tint: [0.023, 0.354, 0] }, shots: [{ camera: { lng: 139.7357017, lat: 35.6835967, distance: 17500, heading: 315, pitch: -38 }, durationSec: 10, ease: "inout" }, { camera: { lng: 139.7671, lat: 35.6812, distance: 5200, heading: 305, pitch: -42 }, durationSec: 10, ease: "inout" }, { camera: { lng: 139.7005, lat: 35.6938, distance: 5600, heading: 125, pitch: -40 }, durationSec: 10, ease: "out" }] }, seed: 42, codeVersion: CODE_VERSION },
   { id: "exp073-edit-sparks", experiment: "EXP-073", title: "編集の火花 / 光るのは、地図が書き換えられた場所だけ", place: "tokyo", time: "night", mode: "standard", cameraOverride: { lng: 139.7671, lat: 35.6812, distance: 9500, heading: 315, pitch: -45 }, performance: { loop: true, clouds: "off", editSparks: { loopSec: 30, tauSec: 0.6, heightM: 60, sizeM: 45, peak: 1.5, tint: [1.2, 0.22, 0], startISO: "2025-12-01", viewNearM: 3400, viewFarM: 9500, closePeak: 1.25 }, shots: [{ camera: { lng: 139.7671, lat: 35.6812, distance: 9500, heading: 315, pitch: -45 }, durationSec: 10, ease: "inout" }, { camera: { lng: 139.7671, lat: 35.6812, distance: 3400, heading: 315, pitch: -48 }, durationSec: 10, ease: "inout" }, { camera: { lng: 139.7671, lat: 35.6812, distance: 9500, heading: 315, pitch: -45 }, durationSec: 10, ease: "out" }] }, seed: 42, codeVersion: CODE_VERSION },
+  // EXP-075 『器と住人』: the flat class map on the field's REAL
+  // 町丁目 polygons (src/townAreas.ts — the gate census: 262
+  // towns, 173 ranked), the tilesets drawn so every town lies
+  // under its own buildings. Class = building volume per
+  // resident under [400, 2000, 10000, 50000] m3/person (a
+  // zero-population town's ratio is unbounded — the top class);
+  // shades solved in displayed terms through B1's chain C for
+  // shadowpm at pitch -40 (targets x0.70 from 0.600; class 0,
+  // the inhabited pole, is the brightest — the colour is
+  // decided by how many people live there). Assembly is the
+  // family's clock (start 2 s, 3.6 s per class, descending):
+  // the hollow core arrives first, the inhabited ring last, on
+  // the island close shot it describes. Framing under projCal
+  // (K = 1.25): wide 10,500 m / -40 holds every ranked town
+  // (worst |f_cal| = 0.634; the full drawn set, rim polygons
+  // included, 0.785); the core close (2,400 m on 丸の内1丁目)
+  // holds the 丸の内1丁目+大手町1丁目 pair at 0.650; the island
+  // close (2,800 m on 佃2丁目) holds 佃2丁目+月島3丁目 at
+  // 0.747. EXP-075.md registers the design; the tests recompute
+  // the margins from the baked polygons.
+  { id: "exp075-vessel-residents", experiment: "EXP-075", title: "器と住人 / 色は1人あたりの建物量の級だけが決める", place: "tokyo", time: "shadowpm", mode: "standard", cameraOverride: { lng: 139.7671, lat: 35.6812, distance: 10500, heading: 0, pitch: -40 }, performance: { loop: true, clouds: "off", townMap: { classCount: 5, thresholds: [400, 2000, 10000, 50000], shades: [0.779, 0.365, 0.206, 0.128, 0.085], startSec: 2, stepSec: 3.6, flashSec: 0.45 }, shots: [{ camera: { lng: 139.7671, lat: 35.6812, distance: 10500, heading: 0, pitch: -40 }, durationSec: 8, ease: "inout" }, { camera: { lng: 139.76696, lat: 35.68148, distance: 2400, heading: 0, pitch: -40 }, durationSec: 8, ease: "out" }, { camera: { lng: 139.78575, lat: 35.66779, distance: 2800, heading: 0, pitch: -40 }, durationSec: 8, ease: "out" }] }, seed: 42, codeVersion: CODE_VERSION },
 ];
 
 export function effectiveCamera(recipe: Recipe): PlaceDef["camera"] {

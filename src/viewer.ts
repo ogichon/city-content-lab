@@ -1,4 +1,4 @@
-import { stageFrame, lineStationAt, landingTimeSec, storeysTimeSec, sightLineFromCamera, corridorClass, recordClassOf, withinRadius, withinBand, skylineStateAt, volumeOf, brightnessForLog, volumeClassOf, volumeClassMoved, calendarLit, tochoLit, frontDistanceAt, storeysClassOf, calendarRidgeFactorsAt, aerialPerspectiveUpdate, shadowTestCondition, shadowModelProps, SHADOW_TEST_SUN_ISO, tintSpikeCondition, tintStepCondition } from "./stage";
+import { stageFrame, lineStationAt, landingTimeSec, storeysTimeSec, sightLineFromCamera, corridorClass, recordClassOf, withinRadius, withinBand, skylineStateAt, volumeOf, brightnessForLog, volumeClassOf, volumeClassMoved, calendarLit, tochoLit, frontDistanceAt, storeysClassOf, townClassOf, calendarRidgeFactorsAt, aerialPerspectiveUpdate, shadowTestCondition, shadowModelProps, SHADOW_TEST_SUN_ISO, tintSpikeCondition, tintStepCondition } from "./stage";
 import ThreeView, { Color } from "@navaramap/three";
 import { DefaultPlugin, type DefaultDescriptions } from "@navaramap/three-default-plugin";
 import { getRecipe, getRecipeOrNull, RECIPES, PLACES, TIMES, MATERIALS, seededRank, effectiveCamera } from "./recipes";
@@ -29,6 +29,8 @@ import { YamanoteLineDesc } from "./yamanoteLineMesh";
 import { RAIL_META, YAMANOTE_STATIONS } from "./yamanoteLine";
 import { EditSparksDesc } from "./editSparksMesh";
 import { EDIT_SPARK_META } from "./editSparks";
+import { TownMapDesc } from "./townMapMesh";
+import { TOWN_AREAS, TOWN_META } from "./townAreas";
 import { STOREYS_CELLS, STOREYS_RIDGE_META } from "./storeysCells";
 import { LIGHTING_CALENDAR_2026_10, LIGHTING_CALENDAR_META } from "./lightingCalendar";
 import { TOCHO_CALENDAR_2025_10, TOCHO_CALENDAR_META } from "./tochoCalendar";
@@ -421,6 +423,20 @@ async function main() {
   // its texts compose byte-identically).
   let tallestMapMeta: typeof TALLEST_META | typeof SHINJUKU_TALLEST_META | undefined;
   let tallestMapTable: Array<{ minHeight: number; cumCells: number }> = [];
+  // EXP-075: town-map state — the same pattern as the storeys
+  // map's, for the real-町丁目 field. townMapMesh is the
+  // TownMapDesc handle (undefined for every other recipe); the
+  // tick publishes frame.townMap* (stage.ts's storeysMapAt, the
+  // family's shared assembly clock) and drives the mesh's
+  // reveal uniforms. townMapTable is the caption's per-step
+  // readout, computed ONCE at stage setup from the baked census
+  // itself (TOWN_AREAS + stage.ts's townClassOf + the recipe's
+  // thresholds — the same rule the mesh applies): for each
+  // reveal step, the cumulative towns / building volume /
+  // resident population on the map.
+  let townMapMesh: any;
+  let townMapCaptionShown = "";
+  let townMapTable: Array<{ cumAreas: number; cumVol: number; cumPop: number }> = [];
   // EXP-051: usage-ridge state — the same pattern as the
   // ridge's, for the usage-split field. usageRidgeMesh is the
   // UsageRidgeDesc handle (undefined for every other recipe);
@@ -2145,6 +2161,40 @@ async function main() {
       }
     } catch (error) { console.warn("storeys map unavailable", error); }
   }
+  if (stage && recipe.performance?.townMap) {
+    // EXP-075: the town map. Register the TownMapDesc (the flat
+    // class map on the field's REAL 町丁目 polygons, fed by
+    // src/townAreas.ts — the EXP-075 gate census) and add it at
+    // the recipe target, terrain-referenced, riding the same
+    // ccl-bloom effect. The tilesets ARE loaded for this recipe
+    // (townMap is absent from the tileset skip list above): the
+    // towns lie under their own real buildings. The recipe's
+    // class thresholds/shades go to the desc as config (the
+    // recipe is the single source: the caption table below is
+    // computed from the same values). The stage tick drives the
+    // assembly through handle.ref.setReveal().
+    try {
+      const tmCfg = recipe.performance.townMap;
+      view.registerMesh("townMap", TownMapDesc as any);
+      townMapMesh = view.addMesh({
+        geodetic: { lng: camera.lng, lat: camera.lat, height: 0, heightReference: "terrain" },
+        effectIds: ["ccl-bloom"],
+        townMap: { thresholds: tmCfg.thresholds, shades: tmCfg.shades, flashSec: tmCfg.flashSec },
+      } as any);
+      townMapTable = [];
+      for (let step = 1; step <= tmCfg.classCount; step++) {
+        const entering = tmCfg.classCount - step;
+        let cumAreas = 0;
+        let cumVol = 0;
+        let cumPop = 0;
+        for (const area of TOWN_AREAS) {
+          if (area.dark === 1) continue;
+          if (townClassOf(area.pop, area.vpr, tmCfg.thresholds) >= entering) { cumAreas++; cumVol += area.vol; cumPop += area.pop; }
+        }
+        townMapTable.push({ cumAreas, cumVol, cumPop });
+      }
+    } catch (error) { console.warn("town map unavailable", error); }
+  }
   if (stage && recipe.performance?.usageRidge) {
     // EXP-051: the usage ridge. Register the UsageRidgeDesc
     // (EXP-039's desc subclassed on the EXP-050 hooks plus its
@@ -2411,7 +2461,7 @@ async function main() {
   let probeSecs = 0;
   const renderProbeText = () => {
     const el = document.getElementById("stage-probe");
-    if (el) el.textContent = `probe ${probeSecs}s f${probeState.frames} ${stageStarted ? "run" : "wait"} · ${probeState.text}${(stageState as any).waterLevel !== undefined ? ` · w${((stageState as any).waterLevel as number).toFixed(1)}` : ""}${(stageState as any).bandHeight !== undefined ? ` · band${Math.round((stageState as any).bandHeight as number)}m` : ""}${(stageState as any).frontRadius !== undefined ? ` · front${Math.round((stageState as any).frontRadius as number)}m${(stageState as any).frontPlace ? ` ${(stageState as any).frontPlace}` : ""}` : ""}${(stageState as any).auditLabel !== undefined ? ` · audit ${(stageState as any).auditLabel} · 消去 用途${(stageState as any).auditVanishedCounts?.[1] ?? 0} 高さ${(stageState as any).auditVanishedCounts?.[3] ?? 0} 詳細${(stageState as any).auditVanishedCounts?.[4] ?? 0}` : ""}${(stageState as any).lookLabel !== undefined ? ` · look ${(stageState as any).lookLabel}` : ""}${(stageState as any).dropElapsed !== undefined ? ` · drop ${((stageState as any).dropElapsed as number).toFixed(1)}s landed ${(stageState as any).dropLanded ?? 0}` : ""}${(stageState as any).corridorPhase !== undefined ? ` · corridor p${(stageState as any).corridorPhase} blockers ${(stageState as any).corridorBlockers ?? 0} hidden ${(stageState as any).corridorHidden ?? 0}` : ""}${(stageState as any).recordElapsed !== undefined ? ` · record ${((stageState as any).recordElapsed as number).toFixed(1)}s 完全${(stageState as any).recordCounts?.[0] ?? 0} 部分${(stageState as any).recordCounts?.[1] ?? 0} 詳細なし${(stageState as any).recordCounts?.[2] ?? 0}` : ""}${(stageState as any).floorsElapsed !== undefined ? ` · floors ${(stageState as any).floorsAxis ?? ""} ${((stageState as any).floorsElapsed as number).toFixed(1)}s lit ${(stageState as any).floorsLit ?? 0}` : ""}${(stageState as any).radiusElapsed !== undefined ? ` · radius ${((stageState as any).radiusElapsed as number).toFixed(1)}s lit ${(stageState as any).radiusLit ?? 0}` : ""}${(stageState as any).usageCategory !== undefined ? ` · usage ${(stageState as any).usageCategory} ${((stageState as any).usageElapsed as number).toFixed(1)}s lit ${(stageState as any).usageLit ?? 0}` : ""}${(stageState as any).ruCategory !== undefined ? ` · ru ${(stageState as any).ruCategory} ${((stageState as any).ruPhaseElapsed as number).toFixed(1)}s lit ${(stageState as any).ruLit ?? 0}` : ""}${(stageState as any).rimElapsed !== undefined ? ` · rim ${((stageState as any).rimElapsed as number).toFixed(1)}s lit ${(stageState as any).rimLit ?? 0}` : ""}${(stageState as any).skylineThreshold !== undefined ? ` · skyline ${Math.round((stageState as any).skylineThreshold as number)}m lit ${(stageState as any).skylineLit ?? 0}` : ""}${(stageState as any).volumeLabel !== undefined ? ` · volume ${(stageState as any).volumeLabel} w${((stageState as any).volumeWeight as number).toFixed(2)} pop ${(stageState as any).volumePop ?? 0}` : ""}${(stageState as any).volumeClassLabel !== undefined ? ` · vclass ${(stageState as any).volumeClassLabel} pop ${(stageState as any).vclassPop ?? 0}` : ""}${(stageState as any).calendarKind !== undefined ? ` · calendar ${(stageState as any).calendarDate} ${(stageState as any).calendarKind} lit ${(stageState as any).calendarLit ?? 0}` : ""}${(stageState as any).tochoKind !== undefined ? ` · tocho ${(stageState as any).tochoDate} ${(stageState as any).tochoKind} lit ${(stageState as any).tochoLit ?? 0}` : ""}${(stageState as any).calendarRidgeKind !== undefined ? ` · calridge ${(stageState as any).calendarRidgeDate} ${(stageState as any).calendarRidgeKind} f${((stageState as any).calendarRidgeFactors ?? []).map((f: number) => f.toFixed(1)).join("/")}` : ""}${(stageState as any).shadowDiag ? ` · shadowdiag viewers ${(stageState as any).shadowViewerCount ?? "?"} enabled ${(stageState as any).shadowViewersEnabled ? "on" : "off"}` : ""}${(stageState as any).apInscatter !== undefined ? ` · apinscatter ${(stageState as any).apInscatter}` : ""}${(stageState as any).shadowTest ? ` · shadowtest ${(stageState as any).shadowTest}${(stageState as any).shadowTest === "depthfix" ? ` patched ${(stageState as any).shadowPatched ?? 0}` : ""}` : ""}${(stageState as any).tintSpike ? ` · tintspike ${(stageState as any).tintSpike} n${(stageState as any).tintSpikeEvals ?? 0} last ${(stageState as any).tintSpikeLast ? `#${((stageState as any).tintSpikeLast.hex as number).toString(16).padStart(6, "0")} rgb ${((stageState as any).tintSpikeLast.rgb as number[]).map((v: number) => v.toFixed(3)).join("/")}` : "-"}` : ""}${(stageState as any).tintStep !== undefined ? ` · tintstep ${(stageState as any).tintStep} n${(stageState as any).tintStepEvals ?? 0} last ${(stageState as any).tintStepLast ? `#${((stageState as any).tintStepLast.hex as number).toString(16).padStart(6, "0")} rgb ${((stageState as any).tintStepLast.rgb as number[]).map((v: number) => v.toFixed(3)).join("/")}` : "-"}` : ""}${(stageState as any).gazeBand !== undefined ? ` · gaze ${Math.round((stageState as any).gazeBand as number)}m ${(stageState as any).gazeBandPhase ?? ""}${(stageState as any).gazeTargetM !== undefined ? ` target ${Math.round((stageState as any).gazeTargetM as number)}m` : ""}` : ""}${(stageState as any).breathPhase !== undefined ? ` · breath ${(stageState as any).breathPhase} ${(((stageState as any).breathFactor as number) ?? 0).toFixed(2)}` : ""}${(stageState as any).linePulseHead !== undefined ? ` · line head ${Math.round((stageState as any).linePulseHead as number)}m ${(stageState as any).lineStation ?? ""}` : ""}${(stageState as any).sparkDate !== undefined ? ` · spark ${(stageState as any).sparkDate}` : ""}`;
+    if (el) el.textContent = `probe ${probeSecs}s f${probeState.frames} ${stageStarted ? "run" : "wait"} · ${probeState.text}${(stageState as any).waterLevel !== undefined ? ` · w${((stageState as any).waterLevel as number).toFixed(1)}` : ""}${(stageState as any).bandHeight !== undefined ? ` · band${Math.round((stageState as any).bandHeight as number)}m` : ""}${(stageState as any).frontRadius !== undefined ? ` · front${Math.round((stageState as any).frontRadius as number)}m${(stageState as any).frontPlace ? ` ${(stageState as any).frontPlace}` : ""}` : ""}${(stageState as any).auditLabel !== undefined ? ` · audit ${(stageState as any).auditLabel} · 消去 用途${(stageState as any).auditVanishedCounts?.[1] ?? 0} 高さ${(stageState as any).auditVanishedCounts?.[3] ?? 0} 詳細${(stageState as any).auditVanishedCounts?.[4] ?? 0}` : ""}${(stageState as any).lookLabel !== undefined ? ` · look ${(stageState as any).lookLabel}` : ""}${(stageState as any).dropElapsed !== undefined ? ` · drop ${((stageState as any).dropElapsed as number).toFixed(1)}s landed ${(stageState as any).dropLanded ?? 0}` : ""}${(stageState as any).corridorPhase !== undefined ? ` · corridor p${(stageState as any).corridorPhase} blockers ${(stageState as any).corridorBlockers ?? 0} hidden ${(stageState as any).corridorHidden ?? 0}` : ""}${(stageState as any).recordElapsed !== undefined ? ` · record ${((stageState as any).recordElapsed as number).toFixed(1)}s 完全${(stageState as any).recordCounts?.[0] ?? 0} 部分${(stageState as any).recordCounts?.[1] ?? 0} 詳細なし${(stageState as any).recordCounts?.[2] ?? 0}` : ""}${(stageState as any).floorsElapsed !== undefined ? ` · floors ${(stageState as any).floorsAxis ?? ""} ${((stageState as any).floorsElapsed as number).toFixed(1)}s lit ${(stageState as any).floorsLit ?? 0}` : ""}${(stageState as any).radiusElapsed !== undefined ? ` · radius ${((stageState as any).radiusElapsed as number).toFixed(1)}s lit ${(stageState as any).radiusLit ?? 0}` : ""}${(stageState as any).usageCategory !== undefined ? ` · usage ${(stageState as any).usageCategory} ${((stageState as any).usageElapsed as number).toFixed(1)}s lit ${(stageState as any).usageLit ?? 0}` : ""}${(stageState as any).ruCategory !== undefined ? ` · ru ${(stageState as any).ruCategory} ${((stageState as any).ruPhaseElapsed as number).toFixed(1)}s lit ${(stageState as any).ruLit ?? 0}` : ""}${(stageState as any).rimElapsed !== undefined ? ` · rim ${((stageState as any).rimElapsed as number).toFixed(1)}s lit ${(stageState as any).rimLit ?? 0}` : ""}${(stageState as any).skylineThreshold !== undefined ? ` · skyline ${Math.round((stageState as any).skylineThreshold as number)}m lit ${(stageState as any).skylineLit ?? 0}` : ""}${(stageState as any).volumeLabel !== undefined ? ` · volume ${(stageState as any).volumeLabel} w${((stageState as any).volumeWeight as number).toFixed(2)} pop ${(stageState as any).volumePop ?? 0}` : ""}${(stageState as any).volumeClassLabel !== undefined ? ` · vclass ${(stageState as any).volumeClassLabel} pop ${(stageState as any).vclassPop ?? 0}` : ""}${(stageState as any).calendarKind !== undefined ? ` · calendar ${(stageState as any).calendarDate} ${(stageState as any).calendarKind} lit ${(stageState as any).calendarLit ?? 0}` : ""}${(stageState as any).tochoKind !== undefined ? ` · tocho ${(stageState as any).tochoDate} ${(stageState as any).tochoKind} lit ${(stageState as any).tochoLit ?? 0}` : ""}${(stageState as any).calendarRidgeKind !== undefined ? ` · calridge ${(stageState as any).calendarRidgeDate} ${(stageState as any).calendarRidgeKind} f${((stageState as any).calendarRidgeFactors ?? []).map((f: number) => f.toFixed(1)).join("/")}` : ""}${(stageState as any).shadowDiag ? ` · shadowdiag viewers ${(stageState as any).shadowViewerCount ?? "?"} enabled ${(stageState as any).shadowViewersEnabled ? "on" : "off"}` : ""}${(stageState as any).apInscatter !== undefined ? ` · apinscatter ${(stageState as any).apInscatter}` : ""}${(stageState as any).shadowTest ? ` · shadowtest ${(stageState as any).shadowTest}${(stageState as any).shadowTest === "depthfix" ? ` patched ${(stageState as any).shadowPatched ?? 0}` : ""}` : ""}${(stageState as any).tintSpike ? ` · tintspike ${(stageState as any).tintSpike} n${(stageState as any).tintSpikeEvals ?? 0} last ${(stageState as any).tintSpikeLast ? `#${((stageState as any).tintSpikeLast.hex as number).toString(16).padStart(6, "0")} rgb ${((stageState as any).tintSpikeLast.rgb as number[]).map((v: number) => v.toFixed(3)).join("/")}` : "-"}` : ""}${(stageState as any).tintStep !== undefined ? ` · tintstep ${(stageState as any).tintStep} n${(stageState as any).tintStepEvals ?? 0} last ${(stageState as any).tintStepLast ? `#${((stageState as any).tintStepLast.hex as number).toString(16).padStart(6, "0")} rgb ${((stageState as any).tintStepLast.rgb as number[]).map((v: number) => v.toFixed(3)).join("/")}` : "-"}` : ""}${(stageState as any).gazeBand !== undefined ? ` · gaze ${Math.round((stageState as any).gazeBand as number)}m ${(stageState as any).gazeBandPhase ?? ""}${(stageState as any).gazeTargetM !== undefined ? ` target ${Math.round((stageState as any).gazeTargetM as number)}m` : ""}` : ""}${(stageState as any).breathPhase !== undefined ? ` · breath ${(stageState as any).breathPhase} ${(((stageState as any).breathFactor as number) ?? 0).toFixed(2)}` : ""}${(stageState as any).townMapPhase !== undefined ? ` · town ${(stageState as any).townMapPhase} step ${(stageState as any).townMapStep ?? 0} minclass ${(stageState as any).townMapMinClass ?? "-"}` : ""}${(stageState as any).linePulseHead !== undefined ? ` · line head ${Math.round((stageState as any).linePulseHead as number)}m ${(stageState as any).lineStation ?? ""}` : ""}${(stageState as any).sparkDate !== undefined ? ` · spark ${(stageState as any).sparkDate}` : ""}`;
   };
   if (stage) {
     try { (view as any).on("postRender", probeHandler); } catch (error) { probeState.text = `on-err ${(error as any)?.name ?? "unknown"}`; }
@@ -3244,6 +3294,54 @@ async function main() {
             if (captionEl) captionEl.textContent = captionText;
             renderProbeText();
           }
+        }
+      }
+      if (frame.townMapStep !== undefined) {
+        // EXP-075: the town assembly — publish the reveal state
+        // and hand it to the town mesh's shader (the gate class,
+        // the flashing class, the step's age). The tilesets ARE
+        // loaded for this recipe: the towns assemble under their
+        // own real buildings, and there are no feature
+        // evaluators to refresh. The caption names the entering
+        // class by its real volume-per-resident bound and the
+        // cumulative towns / volume share / resident population
+        // the setup computed from the baked census; the hold
+        // caption names the emblem pair and the hollow core's
+        // aggregate (TOWN_META — asserted against the EXP-075
+        // gate record by the build script); and every caption
+        // carries the standing source line: the buildings are
+        // PLATEAU (2023), the population is the 2020 census's
+        // RESIDENT population （常住人口 — never daytime
+        // presence; EXP-074 owns that story), the town join came
+        // through Re:Earth Whereabouts, and the towns with no
+        // building census and the rim-cut towns stay dark.
+        // Rewritten only when the composed text changes; the
+        // probe repaints in the same tick.
+        (stageState as any).townMapStep = frame.townMapStep;
+        (stageState as any).townMapPhase = frame.townMapPhase;
+        (stageState as any).townMapMinClass = frame.townMapMinClass;
+        (stageState as any).townMapFlashClass = frame.townMapFlashClass;
+        if (townMapMesh) {
+          try { townMapMesh.ref.setReveal(frame.townMapMinClass, frame.townMapFlashClass, frame.townMapStepElapsed); }
+          catch (error) { console.warn("town map reveal unavailable", error); }
+        }
+        const tmCfg075 = recipe.performance!.townMap!;
+        const row075 = frame.townMapStep > 0 ? townMapTable[frame.townMapStep - 1] : undefined;
+        const em075 = TOWN_META.emblems;
+        const nz075 = TOWN_META.nearZero;
+        const phaseText075 = frame.townMapPhase === "empty" ? "組み上げ前 — 町丁目はまだ暗い"
+          : frame.townMapPhase === "hold" && row075 ? `完成 — ${em075.marunouchi1.area} 建物${em075.marunouchi1.vol}m³・常住人口${em075.marunouchi1.pop}人 · ${em075.tsukuda2.area} 常住人口${em075.tsukuda2.pop}人・1人あたり${em075.tsukuda2.vpr}m³ · 住人${nz075.pop}人の${nz075.count}区域に建物量の${nz075.volSharePct}%`
+          : row075 && frame.townMapMinClass === tmCfg075.classCount - 1 ? `住人1人あたり${tmCfg075.thresholds[tmCfg075.thresholds.length - 1]}m³以上の級（住人0の区域を含む）— ここまで ${row075.cumAreas}区域 · 建物量の${Math.round(1000 * row075.cumVol / TOWN_META.eligibleVolTotal) / 10}% · 常住人口 ${row075.cumPop}人`
+          : row075 && frame.townMapMinClass === 0 ? `住人1人あたり${tmCfg075.thresholds[0]}m³未満の級 — 人の住む街 · ここまで ${row075.cumAreas}区域 · 常住人口 ${row075.cumPop}人`
+          : row075 ? `住人1人あたり${tmCfg075.thresholds[frame.townMapMinClass - 1]}m³以上の級 — ここまで ${row075.cumAreas}区域 · 建物量の${Math.round(1000 * row075.cumVol / TOWN_META.eligibleVolTotal) / 10}% · 常住人口 ${row075.cumPop}人`
+          : "";
+        const captionText = `${recipe.title} / ${phaseText075} · 建物 PLATEAU（2023）· 常住人口 令和2年国勢調査 小地域（e-Stat）· 町丁目の結合 Re:Earth Whereabouts · 建物センサスのない区域と縁で切れる区域は暗いまま`;
+        if (captionText !== townMapCaptionShown) {
+          townMapCaptionShown = captionText;
+          (stageState as any).caption = captionText;
+          const captionEl = document.getElementById("stage-caption");
+          if (captionEl) captionEl.textContent = captionText;
+          renderProbeText();
         }
       }
       if (frame.usageRidgeIndex !== undefined) {

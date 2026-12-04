@@ -644,6 +644,26 @@ export function storeysClassOf(value: unknown, thresholds: number[]): number {
   return c;
 }
 
+// EXP-075: the town class rule — a town's class is the count of
+// volume-per-resident thresholds its real ratio meets or
+// exceeds, with one structural case the ratio alone cannot say:
+// a town whose resident population is exactly 0 has an UNBOUNDED
+// ratio (any volume over nobody), so it takes the top class
+// outright. The population is the 2020 census's resident
+// population （常住人口) at town granularity — it is never
+// distributed onto individual buildings (the gate's bar (c)).
+// Pure, shared between viewer.ts (the caption table) and the
+// tests; src/townMapMesh.ts applies the same rule from the same
+// recipe thresholds.
+export function townClassOf(pop: unknown, vpr: unknown, thresholds: number[]): number {
+  if (typeof pop !== "number" || !Number.isFinite(pop) || pop < 0) return -1;
+  if (pop === 0) return thresholds.length;
+  if (typeof vpr !== "number" || !Number.isFinite(vpr) || vpr < 0) return -1;
+  let c = 0;
+  for (const t of thresholds) if (vpr >= t) c++;
+  return c;
+}
+
 // EXP-050: the assembly clock. The flat map builds itself from
 // the densest floor-mass down: after an opening beat of darkness
 // (startSec), the classes reveal one per stepSec in DESCENDING
@@ -1472,6 +1492,30 @@ export function stageFrame(recipe: Recipe, elapsedSec: number) {
         storeysMapFlashClass = sm.flashClass;
         storeysMapPhase = sm.phase;
       }
+      // EXP-075: the town map's assembly clock — the SAME pure
+      // clock as EXP-050's (storeysMapAt: descending class order,
+      // accumulating, the entry flash), published under its own
+      // fields so the two pieces' states never alias. townMapStep
+      // counts the classes revealed so far, townMapStepElapsed is
+      // the seconds since the current step began (the flash
+      // clock), townMapMinClass / townMapFlashClass are the
+      // shader's gate and flash class, townMapPhase names the
+      // segment for the caption. Recipes without
+      // performance.townMap get undefined and the viewer never
+      // touches the town-map state.
+      let townMapStep: number | undefined;
+      let townMapStepElapsed: number | undefined;
+      let townMapMinClass: number | undefined;
+      let townMapFlashClass: number | undefined;
+      let townMapPhase: string | undefined;
+      if (performance.townMap) {
+        const tm = storeysMapAt(elapsed, total, performance.townMap);
+        townMapStep = tm.step;
+        townMapStepElapsed = tm.stepElapsed;
+        townMapMinClass = tm.minClass;
+        townMapFlashClass = tm.flashClass;
+        townMapPhase = tm.phase;
+      }
       // EXP-051: the usage-ridge clock. usageRidgeAt (above) is
       // the single pure clock: usageRidgeIndex is the beat's
       // usage, usageRidgeExtrude the beat's global extrusion
@@ -1695,7 +1739,7 @@ export function stageFrame(recipe: Recipe, elapsedSec: number) {
       // extra orbit (+1.2 deg/s) and distance breathing compounded with the
       // shot interpolation and pushed the camera into the lifted slab field,
       // so they are no longer applied during performances.
-      return { camera, shotIndex: i, progress: performance.progressCurve === "tide" ? 0.5 - 0.5 * Math.cos(2 * Math.PI * (elapsed / total)) : elapsed / total, waterLevel: performance.water ? waterLevelAt(performance.water, elapsed / total) : 0, sunDate, bandHeight, frontRadius, frontPlace, frontCenters, frontIntersections, auditStep, auditGoneThrough, auditLabel, lookIndex, lookBlend, lookLabel, lookLine, dropElapsed, dropCycle, corridorPhase, corridorProgress, recordElapsed, recordCycle, floorsElapsed, floorsCycle, floorsAxis, radiusCenter, radiusElapsed, usageIndex, usageElapsed, usageCategory, ruCenter, ruElapsed, ruIndex, ruPhaseElapsed, ruCategory, skylineIndex, skylineElapsed, skylineThreshold, volumeCycle, volumeWeight, volumeLabel, volumeClassCycle, volumeClassElapsed, volumeClassLabel, ridgeExtrude, ridgePhase, storeysExtrude, storeysPhase, storeysMapStep, storeysMapStepElapsed, storeysMapMinClass, storeysMapFlashClass, storeysMapPhase, usageRidgeIndex, usageRidgeBeatElapsed, usageRidgeExtrude, usageRidgePhase, rrCenter, calendarIndex, calendarElapsed, tochoIndex, tochoElapsed, calendarRidgeIndex, calendarRidgeElapsed, lensCenters, lensPhase, lensPhaseElapsed, rimCenter, rimElapsed, gazeBand, gazeBandPhase, gazeBandDeck, breathFactor, breathPhase, breathPhaseElapsed, linePulsePhase, linePulseHead, sparkTime, sparkDate, sparkDateLabel, sparkSizeM, sparkPeak, playing: !finished };
+      return { camera, shotIndex: i, progress: performance.progressCurve === "tide" ? 0.5 - 0.5 * Math.cos(2 * Math.PI * (elapsed / total)) : elapsed / total, waterLevel: performance.water ? waterLevelAt(performance.water, elapsed / total) : 0, sunDate, bandHeight, frontRadius, frontPlace, frontCenters, frontIntersections, auditStep, auditGoneThrough, auditLabel, lookIndex, lookBlend, lookLabel, lookLine, dropElapsed, dropCycle, corridorPhase, corridorProgress, recordElapsed, recordCycle, floorsElapsed, floorsCycle, floorsAxis, radiusCenter, radiusElapsed, usageIndex, usageElapsed, usageCategory, ruCenter, ruElapsed, ruIndex, ruPhaseElapsed, ruCategory, skylineIndex, skylineElapsed, skylineThreshold, volumeCycle, volumeWeight, volumeLabel, volumeClassCycle, volumeClassElapsed, volumeClassLabel, ridgeExtrude, ridgePhase, storeysExtrude, storeysPhase, storeysMapStep, storeysMapStepElapsed, storeysMapMinClass, storeysMapFlashClass, storeysMapPhase, townMapStep, townMapStepElapsed, townMapMinClass, townMapFlashClass, townMapPhase, usageRidgeIndex, usageRidgeBeatElapsed, usageRidgeExtrude, usageRidgePhase, rrCenter, calendarIndex, calendarElapsed, tochoIndex, tochoElapsed, calendarRidgeIndex, calendarRidgeElapsed, lensCenters, lensPhase, lensPhaseElapsed, rimCenter, rimElapsed, gazeBand, gazeBandPhase, gazeBandDeck, breathFactor, breathPhase, breathPhaseElapsed, linePulsePhase, linePulseHead, sparkTime, sparkDate, sparkDateLabel, sparkSizeM, sparkPeak, playing: !finished };
     }
     remaining -= shot.durationSec;
     from = to;
