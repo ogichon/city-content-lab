@@ -2113,7 +2113,7 @@ async function main() {
       pocketMesh = view.addMesh({
         geodetic: { lng: POCKET_META.anchorLng, lat: POCKET_META.anchorLat, height: 0, heightReference: "terrain" },
         effectIds: ["ccl-bloom"],
-        pocketRoutes: { heightM: recipe.performance.pocketRoutes.heightM, widthM: recipe.performance.pocketRoutes.widthM, routeBase: recipe.performance.pocketRoutes.routeBase, ghostBase: recipe.performance.pocketRoutes.ghostBase, taperM: recipe.performance.pocketRoutes.taperM, tint: recipe.performance.pocketRoutes.tint },
+        pocketRoutes: { heightM: recipe.performance.pocketRoutes.heightM, widthM: recipe.performance.pocketRoutes.widthM, routeBase: recipe.performance.pocketRoutes.routeBase, ghostBase: recipe.performance.pocketRoutes.ghostBase, taperM: recipe.performance.pocketRoutes.taperM, stationBase: recipe.performance.pocketRoutes.stationBase, tint: recipe.performance.pocketRoutes.tint },
       } as any);
     } catch (error) { console.warn("pocket routes unavailable", error); }
   }
@@ -3255,7 +3255,12 @@ async function main() {
         // with its emblem route's gate figures (the dataset's
         // own — POCKET_ROUTES via scripts/build_pocket_routes.py's
         // asserts against the EXP-080 record), and in the acts
-        // it names the barriers in focus. The Ryogoku caption
+        // it names the barriers in focus. Session 2: the
+        // extremes caption and the Ueno micro beat's caption
+        // both carry Ueno's full figures (直線89m→徒歩566m
+        // （6.33倍）) — CHECK 1 found the extremes caption
+        // named only the 89 m straight line, so the 6.33x
+        // punchline never reached the screen in the acts. The Ryogoku caption
         // states the punchline the gate measured: the forced
         // crossing is Ryogoku Bridge itself (the route geometry
         // crosses the Sumida 3 m from the bridge). The source
@@ -3279,7 +3284,8 @@ async function main() {
           : frame.pocketPhase === "assemble-ueno" ? "上野の駅マッス — 上野7丁目発 直線89m→徒歩566m（6.33倍）"
           : frame.pocketPhase === "act-east" ? "隅田川と運河 — 見える対岸・見える駅が、橋の場所まで歩かせる"
           : frame.pocketPhase === "act-southwest" ? "壁と濠と線路 — 庭園の壁、皇居の南縁、駅北のスロート"
-          : "極端な二つ — 最も遠い両国橋（超過819m）と、最も近い上野（直線89m）· 明るいのが実経路、暗いのが直線の幽霊";
+          : frame.pocketPhase === "act-extremes" ? "極端な二つ — 最も遠い両国橋（超過819m）と、最も近い上野（上野7丁目発 直線89m→徒歩566m（6.33倍））· 明るいのが実経路、暗いのが直線の幽霊"
+          : "上野の駅マッス — 上野7丁目発 直線89m→徒歩566m（6.33倍）· 駅舎と線路ヤードが、89mを566mに伸ばす";
         const captionText = `${recipe.title} / ${phaseText081} · ${pocketSrc}`;
         if (captionText !== pocketCaptionShown) {
           pocketCaptionShown = captionText;

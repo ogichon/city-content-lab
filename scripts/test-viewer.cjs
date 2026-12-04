@@ -80,10 +80,10 @@ for (const recipe of performances.filter(r => r.performance.progressCurve !== 't
   // shots only tile the slowed 34 s band cycle (the published
   // camera comes from the tracking law, never from the shots),
   // pinned in its contract block below.
-  // EXP-081 is the third scoped exception: its 4 shots are the
-  // pocket tour (wide assemble + three act closes for six
-  // pockets spread over a 6.5 km field), pinned in its
-  // contract block below.
+  // EXP-081 is the third scoped exception: its 5 shots are
+  // the pocket tour (wide assemble + three act closes + the
+  // Ueno micro close, for six pockets spread over a 6.5 km
+  // field), pinned in its contract block below.
   if (recipe.id !== 'exp051-usage-ridge' && recipe.id !== 'exp070-skytree-band-track' && recipe.id !== 'exp081-pocket-routes') assert.equal(recipe.performance.shots.length, 3);
   const total = recipe.performance.shots.reduce((n, shot) => {
     assert.ok(Number.isFinite(shot.durationSec) && shot.durationSec > 0);
@@ -5911,14 +5911,15 @@ assert.equal(exp081.time, 'night', 'the line identity needs the night preset (EX
 assert.ok(exp081.title.includes('見えるのに、届かない'), 'title names the piece');
 assert.equal(tl081.PLACES.tokyo.tilesets.length, 2, 'the tokyo place draws the Chiyoda + Chuo tilesets (where the stage has fabric, it is real)');
 const cfg081 = exp081.performance.pocketRoutes;
-assert.deepEqual(JSON.parse(JSON.stringify(cfg081)), { heightM: 60, widthM: 30, routeBase: 1, ghostBase: 0.2, taperM: 200, tint: [1.0, 0.227, 0], loopSec: 30, routeCount: 12 }, 'piece config = EXP-081.md design (one 60 m plane — clears the measured 42 m covered-corridor maximum with 18 m; 30 m ribbons for the 11.5 km wide; EXP-077s displayed-first tint and ghost value verbatim; endpoint taper 200 m, bendTaperAt reused)');
+assert.deepEqual(JSON.parse(JSON.stringify(cfg081)), { heightM: 60, widthM: 30, routeBase: 1, ghostBase: 0.2, taperM: 200, stationBase: 1.3, tint: [1.0, 0.227, 0], loopSec: 30, routeCount: 12 }, 'piece config = EXP-081.md design (one 60 m plane — clears the measured 42 m covered-corridor maximum with 18 m; 30 m ribbons for the 11.5 km wide; EXP-077s displayed-first tint and ghost value verbatim; endpoint taper 200 m, bendTaperAt reused; stationBase 1.3 — the session-2 station marker, written luminance 0.49 under the bloom threshold)');
 assert.equal(exp081.performance.shots.reduce((s, x) => s + x.durationSec, 0), cfg081.loopSec, 'the shots tile the 30 s loop (the staging law shares the timeline)');
 assert.deepEqual(JSON.parse(JSON.stringify(exp081.performance.shots.map(s => s.camera))), [
   { lng: 139.781, lat: 35.684, distance: 11500, heading: 35, pitch: -50 },
   { lng: 139.800, lat: 35.677, distance: 8500, heading: 35, pitch: -47 },
   { lng: 139.758, lat: 35.6755, distance: 5800, heading: 0, pitch: -46 },
   { lng: 139.786, lat: 35.7045, distance: 3600, heading: 20, pitch: -46 },
-], 'shots = field wide (assemble) / east water close / south-west walls close / north extremes close (four shots — the scoped exception: six pockets over a 6.5 km field)');
+  { lng: 139.7763, lat: 35.7134, distance: 400, heading: 20, pitch: -55 },
+], 'shots = field wide (assemble) / east water close / south-west walls close / north extremes close / Ueno micro close (five shots — the scoped exception: six pockets over a 6.5 km field; session 2 split the north shot 3+3 so the extremes act hands its last 3 s to the Ueno micro beat)');
 for (const r of tl081.RECIPES) {
   if (r.id !== 'exp081-pocket-routes') assert.equal(r.performance?.pocketRoutes, undefined, `${r.id} must not set pocketRoutes`);
 }
@@ -5938,8 +5939,12 @@ assert.deepEqual(JSON.parse(JSON.stringify(pocket081(12).emphasis)), [1, 0.22, 0
 assert.equal(pocket081(12).phase, 'act-east');
 assert.deepEqual(JSON.parse(JSON.stringify(pocket081(20).emphasis)), [0.22, 1, 1, 0.22, 1, 0.22], 'the south-west act: the wall groups {1, 2, 4} full');
 assert.equal(pocket081(20).phase, 'act-southwest');
-assert.deepEqual(JSON.parse(JSON.stringify(pocket081(27).emphasis)), [1, 0.22, 0.22, 0.22, 0.22, 1], 'the extremes act: Ryogoku and Ueno full');
-assert.equal(pocket081(27).phase, 'act-extremes');
+assert.deepEqual(JSON.parse(JSON.stringify(pocket081(26).emphasis)), [1, 0.22, 0.22, 0.22, 0.22, 1], 'the extremes act: Ryogoku and Ueno full');
+assert.equal(pocket081(26).phase, 'act-extremes');
+assert.equal(pocket081(27).phase, 'act-ueno', 'at the micro shot boundary (u = 0.90) the beat is already Ueno (session 2)');
+assert.deepEqual(JSON.parse(JSON.stringify(pocket081(27).emphasis)), [1, 0.22, 0.22, 0.22, 0.22, 1], 'at u = 0.90 the emphasis still holds the extremes keyframe — the settle to Ueno alone runs 0.90 -> 0.93');
+assert.deepEqual(JSON.parse(JSON.stringify(pocket081(28.5).emphasis)), [0.22, 0.22, 0.22, 0.22, 0.22, 1], 'the Ueno micro beat: group 5 alone full, Ryogoku back at the floor');
+assert.equal(pocket081(28.5).phase, 'act-ueno');
 {
   let prev = pocket081(0).emphasis;
   for (let t = 0.05; t <= 30; t += 0.05) {
@@ -5950,6 +5955,8 @@ assert.equal(pocket081(27).phase, 'act-extremes');
 }
 assert.equal(tl081.stageFrame(exp081, 12).pocketPhase, 'act-east', 'stageFrame publishes the beat');
 assert.deepEqual(JSON.parse(JSON.stringify(tl081.stageFrame(exp081, 12).pocketEmphasis)), [1, 0.22, 0.22, 1, 0.22, 0.22], 'stageFrame publishes the emphasis');
+assert.equal(tl081.stageFrame(exp081, 28.5).pocketPhase, 'act-ueno', 'stageFrame publishes the Ueno micro beat');
+assert.deepEqual(JSON.parse(JSON.stringify(tl081.stageFrame(exp081, 28.5).pocketEmphasis)), [0.22, 0.22, 0.22, 0.22, 0.22, 1], 'stageFrame publishes the micro-beat emphasis (Ueno alone)');
 assert.equal(tl081.stageFrame(tl081.RECIPES.find(r => r.id === 'exp039-volume-ridge'), 5).pocketPhase, undefined, 'control recipe exposes no pocket state');
 // The dataset, verbatim from the gate: 12 heroes in gate
 // order (Ryogoku 1 / Hamarikyu 2 / palace south 3 / Koto 3 /
@@ -6056,6 +6063,24 @@ const projCal081 = (cam, east, north, h) => {
   const [w3x, w3y] = worstFor(shots[3], [0, 5]);
   assert.ok(w3x <= 0.8 && w3y <= 0.8, `north close: groups 0+5 hold the margin (worst ${w3x.toFixed(3)}, ${w3y.toFixed(3)})`);
   assert.ok(Math.abs(w3x - 0.593) < 0.03 && Math.abs(w3y - 0.468) < 0.03, `north close: reproduces the offline analysis (0.593, 0.468) — got (${w3x.toFixed(3)}, ${w3y.toFixed(3)})`);
+  // Session 2: the Ueno micro close is framed on the Ueno
+  // route's OWN extent. In the north close above, that route
+  // spans only fx 0.094 x fy 0.084 of the half-frame (~5% x
+  // ~4% of the frame — the ~90 px glyph CHECK 1 measured);
+  // in its own framing it spans ~0.97 x ~1.24 (about half
+  // the frame each way) — a shape, not a glyph.
+  const [w4x, w4y] = worstFor(shots[4], [5]);
+  assert.ok(w4x <= 0.8 && w4y <= 0.8, `Ueno micro close: the Ueno route holds the margin (worst ${w4x.toFixed(3)}, ${w4y.toFixed(3)})`);
+  assert.ok(Math.abs(w4x - 0.504) < 0.03 && Math.abs(w4y - 0.702) < 0.03, `Ueno micro close: reproduces the offline analysis (0.504, 0.702) — got (${w4x.toFixed(3)}, ${w4y.toFixed(3)})`);
+  {
+    let fxMin = 9, fxMax = -9, fyMin = 9, fyMax = -9;
+    const ueno = data081.POCKET_ROUTES.find(r => r.group === 5);
+    for (let v = 0; v < ueno.count; v++) {
+      const pN = projCal081(shots[3], ueno.pts[v * 2], ueno.pts[v * 2 + 1], cfg081.heightM);
+      fxMin = Math.min(fxMin, pN.fx); fxMax = Math.max(fxMax, pN.fx); fyMin = Math.min(fyMin, pN.fy); fyMax = Math.max(fyMax, pN.fy);
+    }
+    assert.ok(fxMax - fxMin < 0.12 && fyMax - fyMin < 0.12, `the glyph evidence stays pinned: in the north close the Ueno route spans fx ${(fxMax - fxMin).toFixed(3)} x fy ${(fyMax - fyMin).toFixed(3)} of the half-frame (CHECK 1's ~90 px hook)`);
+  }
 }
 // Viewer + desc wiring (source contracts). The tileset skip
 // list must NOT name pocketRoutes — where the stage has
@@ -6066,8 +6091,11 @@ assert.ok(viewer.includes('pocketMesh.ref.setEmphasis(frame.pocketEmphasis)'), '
 assert.ok(viewer.includes('© OpenStreetMap contributors（ODbL）· Re:Earth Whereabouts'), 'the caption carries the OSM attribution + Whereabouts source line (ODbL, every frame)');
 assert.ok(viewer.includes('両国橋 — 蔵前1丁目発 直線352m→徒歩1,171m（3.33倍）· 渡るのは両国橋そのもの'), 'the Ryogoku caption carries the emblem figures AND the punchline (the forced crossing is the bridge itself, measured 3 m from it)');
 assert.ok(viewer.includes('上野の駅マッス — 上野7丁目発 直線89m→徒歩566m（6.33倍）'), 'the Ueno caption carries the micro-emblem figures (89 m straight, 6.33x)');
+assert.ok(viewer.includes('最も近い上野（上野7丁目発 直線89m→徒歩566m（6.33倍））'), 'session 2: the extremes-act caption carries Ueno\'s full figures (CHECK 1 found only 直線89m there — the walk and the 6.33x never reached the acts)');
+assert.ok(viewer.includes('駅舎と線路ヤードが、89mを566mに伸ばす'), 'session 2: the Ueno micro beat has its own caption, carrying the full figures again');
 assert.ok(viewer.includes('taperM: recipe.performance.pocketRoutes.taperM'), 'viewer threads the taper length into the pocket desc');
+assert.ok(viewer.includes('stationBase: recipe.performance.pocketRoutes.stationBase'), 'session 2: viewer threads the station marker intensity into the pocket desc');
 assert.ok(viewer.includes(' · pocket '), 'the probe publishes the pocket state');
 const desc081 = read('src/pocketRoutesMesh.ts');
-for (const marker of ['attribute float aGroup;', 'attribute float aKind;', 'attribute float aFade;', 'bendTaperAt', 'setEmphasis(e: [number, number, number, number, number, number])', 'POCKET_ROUTES', 'depthTest: true', 'const DEFAULT_TINT: [number, number, number] = [1.0, 0.227, 0];', 'uEmphasisA', 'uEmphasisB']) assert.ok(desc081.includes(marker), `desc: ${marker}`);
-console.log('PASS: EXP-081 pocket routes (the EXP-080 gate re-specified as a pocket portrait — 12 hero routes from the gate cache: Ryogoku 1 / Hamarikyu 2 / palace south 3 / Koto 3 / throat 2 / Ueno 1, gate figures verbatim (field-max excess 819 m at Ryogoku — the crossing is the bridge itself; field-max index 6.33x at Ueno, 89 m straight; largest drawn bend 319 m at the Hamarikyu wall), each route ending at ITS OWN station (no shared endpoint — the formal difference from EXP-077; shared-station pairs converge within metres), spacing <= 25 m, polylines summing to the gate walk lengths, every bend apex at taper fade >= 0.994 under the 200 m taper; one 60 m plane clearing the measured 42 m covered-corridor max; EXP-077s tint/ghost values verbatim (written (1.0, 0.227, 0) displays (236, 179, 125), ghost at 0.20 displays (173, 103, 46)); staging law assembles six groups in a geographic sweep in the wide, then holds act emphases {0,3} / {1,2,4} / {0,5} keyed to the three closes, continuous across the whole loop incl. the wrap; framing under projCal: wide (0.564, 0.733), east (0.407, 0.708), south-west (0.337, 0.769), north (0.593, 0.468), all <= 0.8 and reproducing the offline analysis; tilesets drawn, viewer + desc wiring, ODbL attribution in the caption)');
+for (const marker of ['attribute float aGroup;', 'attribute float aKind;', 'attribute float aFade;', 'bendTaperAt', 'setEmphasis(e: [number, number, number, number, number, number])', 'POCKET_ROUTES', 'depthTest: true', 'const DEFAULT_TINT: [number, number, number] = [1.0, 0.227, 0];', 'uEmphasisA', 'uEmphasisB', 'uniform float uStationBase;', 'appendStationDot', 'const DEFAULT_STATION_BASE = 1.3;', 'vKind < 1.5 ? uGhostBase : uStationBase']) assert.ok(desc081.includes(marker), `desc: ${marker}`);
+console.log('PASS: EXP-081 pocket routes (the EXP-080 gate re-specified as a pocket portrait — 12 hero routes from the gate cache: Ryogoku 1 / Hamarikyu 2 / palace south 3 / Koto 3 / throat 2 / Ueno 1, gate figures verbatim (field-max excess 819 m at Ryogoku — the crossing is the bridge itself; field-max index 6.33x at Ueno, 89 m straight; largest drawn bend 319 m at the Hamarikyu wall), each route ending at ITS OWN station (no shared endpoint — the formal difference from EXP-077; shared-station pairs converge within metres), spacing <= 25 m, polylines summing to the gate walk lengths, every bend apex at taper fade >= 0.994 under the 200 m taper; one 60 m plane clearing the measured 42 m covered-corridor max; EXP-077s tint/ghost values verbatim (written (1.0, 0.227, 0) displays (236, 179, 125), ghost at 0.20 displays (173, 103, 46)); staging law assembles six groups in a geographic sweep in the wide, then holds act emphases {0,3} / {1,2,4} / {0,5} keyed to the closes, continuous across the whole loop incl. the wrap; framing under projCal: wide (0.564, 0.733), east (0.407, 0.708), south-west (0.337, 0.769), north (0.593, 0.468), all <= 0.8 and reproducing the offline analysis; tilesets drawn, viewer + desc wiring, ODbL attribution in the caption; SESSION 2 (CHECK 1 fixes): the extremes act hands its last 3 s to a Ueno micro beat — a fifth shot framed on the Ueno route own extent (worst (0.504, 0.702), the route spanning ~48% x 62% of the frame against the north close\'s pinned glyph span fx 0.094 x fy 0.084), the staging settles to group 5 alone over u 0.90 -> 0.93, the extremes and micro captions both carry Ueno\'s full figures (直線89m→徒歩566m（6.33倍）), and the desc draws station endpoint markers (soft discs, stationBase 1.3, exempt from the taper) so shared-station arrivals have a brightening destination during their group\'s act)');

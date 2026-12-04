@@ -543,13 +543,19 @@ export interface Recipe {
     // is the endpoint taper's length (stage.ts's bendTaperAt,
     // reused): ribbons narrow and fade over their final
     // approach to their own station, so the pairs sharing a
-    // station stay followable. The staging clock is stage.ts's
-    // pocketGroupAt on the loop-reduced elapsed (loopSec equals
-    // the loop total): six groups assemble in the wide, then
-    // hold act emphases. routeCount mirrors POCKET_META
-    // (asserted in the tests). Existing recipes never set this,
-    // so their behaviour is unchanged. See EXP-081.md.
-    pocketRoutes?: { heightM: number; widthM: number; routeBase: number; ghostBase: number; taperM: number; tint: [number, number, number]; loopSec: number; routeCount: number };
+    // station stay followable. stationBase (EXP-081 session 2)
+    // is the station endpoint marker's intensity: the desc
+    // draws a soft disc at each route's own station endpoint,
+    // riding that route's group emphasis, so a shared station
+    // brightens while its group is in act and the arriving
+    // pairs have a visible destination. The staging clock is
+    // stage.ts's pocketGroupAt on the loop-reduced elapsed
+    // (loopSec equals the loop total): six groups assemble in
+    // the wide, then hold act emphases. routeCount mirrors
+    // POCKET_META (asserted in the tests). Existing recipes
+    // never set this, so their behaviour is unchanged. See
+    // EXP-081.md.
+    pocketRoutes?: { heightM: number; widthM: number; routeBase: number; ghostBase: number; taperM: number; stationBase: number; tint: [number, number, number]; loopSec: number; routeCount: number };
     // EXP-073 opt-in (viewer.ts / stage.ts / editSparksMesh.ts).
     // editSparks is the year of edits: the tilesets ARE drawn
     // (the sparks flash over the real PLATEAU fabric — this key
@@ -2116,16 +2122,25 @@ export const RECIPES: Recipe[] = [
   // the census AND outside the stage's tileset wards (photo
   // basemap only there), recorded in EXP-081.md. 30 m ribbons
   // (the field is ~2.7x EXP-077's span; the wide is 11.5 km).
-  // Staging (stage.ts's pocketGroupAt, 30 s loop, four shots —
+  // Staging (stage.ts's pocketGroupAt, 30 s loop, five shots —
   // a scoped exception to the house three-shot form, pinned in
   // the tests): the wide assembles the six groups in a
   // geographic sweep, then three act closes (east water /
-  // south-west walls / the two extremes). Framing under
-  // projCal (K = 1.25) at the 60 m plane: wide worst
-  // (0.564, 0.733), east (0.407, 0.708), south-west
-  // (0.337, 0.769), north (0.593, 0.468) — all <= 0.8;
-  // EXP-081.md registers the design, the tests recompute.
-  { id: "exp081-pocket-routes", experiment: "EXP-081", title: "見えるのに、届かない / 駅は見えるのに、歩くと遠い — 実経路とその幽霊", place: "tokyo", time: "night", mode: "standard", cameraOverride: { lng: 139.781, lat: 35.684, distance: 11500, heading: 35, pitch: -50 }, performance: { loop: true, clouds: "off", pocketRoutes: { heightM: 60, widthM: 30, routeBase: 1, ghostBase: 0.2, taperM: 200, tint: [1.0, 0.227, 0], loopSec: 30, routeCount: 12 }, shots: [{ camera: { lng: 139.781, lat: 35.684, distance: 11500, heading: 35, pitch: -50 }, durationSec: 9, ease: "inout" }, { camera: { lng: 139.800, lat: 35.677, distance: 8500, heading: 35, pitch: -47 }, durationSec: 8, ease: "inout" }, { camera: { lng: 139.758, lat: 35.6755, distance: 5800, heading: 0, pitch: -46 }, durationSec: 7, ease: "inout" }, { camera: { lng: 139.786, lat: 35.7045, distance: 3600, heading: 20, pitch: -46 }, durationSec: 6, ease: "out" }] }, seed: 42, codeVersion: CODE_VERSION },
+  // south-west walls / the two extremes), and — session 2 —
+  // a fifth shot, the Ueno micro close: CHECK 1 showed the
+  // 89 m Ueno pocket stayed a ~90 px glyph in the north close
+  // (its route spans 4.7% x 4.2% of that frame), so the
+  // extremes act's last 3 s push into a framing computed on
+  // the Ueno route's OWN extent (worst (0.504, 0.702), the
+  // route spanning ~48% x 62% of the frame) while the staging
+  // settles to the Ueno group alone. Session 2 also adds the
+  // station endpoint markers (stationBase, in the desc).
+  // Framing under projCal (K = 1.25) at the 60 m plane: wide
+  // worst (0.564, 0.733), east (0.407, 0.708), south-west
+  // (0.337, 0.769), north (0.593, 0.468), Ueno micro
+  // (0.504, 0.702) — all <= 0.8; EXP-081.md registers the
+  // design, the tests recompute.
+  { id: "exp081-pocket-routes", experiment: "EXP-081", title: "見えるのに、届かない / 駅は見えるのに、歩くと遠い — 実経路とその幽霊", place: "tokyo", time: "night", mode: "standard", cameraOverride: { lng: 139.781, lat: 35.684, distance: 11500, heading: 35, pitch: -50 }, performance: { loop: true, clouds: "off", pocketRoutes: { heightM: 60, widthM: 30, routeBase: 1, ghostBase: 0.2, taperM: 200, stationBase: 1.3, tint: [1.0, 0.227, 0], loopSec: 30, routeCount: 12 }, shots: [{ camera: { lng: 139.781, lat: 35.684, distance: 11500, heading: 35, pitch: -50 }, durationSec: 9, ease: "inout" }, { camera: { lng: 139.800, lat: 35.677, distance: 8500, heading: 35, pitch: -47 }, durationSec: 8, ease: "inout" }, { camera: { lng: 139.758, lat: 35.6755, distance: 5800, heading: 0, pitch: -46 }, durationSec: 7, ease: "inout" }, { camera: { lng: 139.786, lat: 35.7045, distance: 3600, heading: 20, pitch: -46 }, durationSec: 3, ease: "inout" }, { camera: { lng: 139.7763, lat: 35.7134, distance: 400, heading: 20, pitch: -55 }, durationSec: 3, ease: "out" }] }, seed: 42, codeVersion: CODE_VERSION },
 ];
 
 export function effectiveCamera(recipe: Recipe): PlaceDef["camera"] {
