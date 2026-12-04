@@ -27,6 +27,8 @@ import { BreathMeshDesc } from "./breathMesh";
 import { BREATH_META } from "./breathCells";
 import { YamanoteLineDesc } from "./yamanoteLineMesh";
 import { RAIL_META, YAMANOTE_STATIONS } from "./yamanoteLine";
+import { EditSparksDesc } from "./editSparksMesh";
+import { EDIT_SPARK_META } from "./editSparks";
 import { STOREYS_CELLS, STOREYS_RIDGE_META } from "./storeysCells";
 import { LIGHTING_CALENDAR_2026_10, LIGHTING_CALENDAR_META } from "./lightingCalendar";
 import { TOCHO_CALENDAR_2025_10, TOCHO_CALENDAR_META } from "./tochoCalendar";
@@ -359,6 +361,17 @@ async function main() {
   // order), never a runtime estimate.
   let lineMesh: any;
   let lineCaptionShown = "";
+  // EXP-073: spark state — the same pattern as the line's.
+  // sparkMesh is the EditSparksDesc handle (undefined for
+  // every other recipe); the tick publishes frame.sparkTime
+  // (stage.ts's sparkClockAt) to it, and the caption names the
+  // real calendar day the year's replay has reached, with the
+  // dataset's own counts (EDIT_SPARK_META — the same numbers
+  // the build script asserted against the gate record),
+  // including the gate-mandated disclosure: the PLATEAU import
+  // excluded, by its in-field count.
+  let sparkMesh: any;
+  let sparkCaptionShown = "";
   // EXP-044: storeys-terrain state — the same pattern as the
   // ridge's, for the mechanism's second quantity. storeysMesh is
   // the StoreysRidgeDesc handle (undefined for every other
@@ -2006,6 +2019,28 @@ async function main() {
       } as any);
     } catch (error) { console.warn("yamanote line unavailable", error); }
   }
+  if (stage && recipe.performance?.editSparks) {
+    // EXP-073: the piece. Register the EditSparksDesc (the
+    // year's human edits as decaying sparks, src/editSparks.ts)
+    // and add it at the dataset's own anchor — the field centre
+    // (EDIT_SPARK_META), NOT the camera target: the geometry's
+    // ENU offsets are relative to that anchor, so every spark
+    // lands on its edit's real position wherever the camera
+    // goes. Terrain-referenced at height 0 (the spark layer's
+    // float is the recipe's heightM inside the geometry). The
+    // tilesets ARE loaded for this recipe (editSparks is absent
+    // from the tileset-skip chain): the sparks flash over the
+    // real fabric. The stage tick drives the replay through
+    // handle.ref.setTime().
+    try {
+      view.registerMesh("editSparks", EditSparksDesc as any);
+      sparkMesh = view.addMesh({
+        geodetic: { lng: EDIT_SPARK_META.anchorLng, lat: EDIT_SPARK_META.anchorLat, height: 0, heightReference: "terrain" },
+        effectIds: ["ccl-bloom"],
+        editSparks: { heightM: recipe.performance.editSparks.heightM, sizeM: recipe.performance.editSparks.sizeM, tauSec: recipe.performance.editSparks.tauSec, peak: recipe.performance.editSparks.peak, tint: recipe.performance.editSparks.tint },
+      } as any);
+    } catch (error) { console.warn("edit sparks unavailable", error); }
+  }
   if (stage && recipe.performance?.storeysRidge) {
     // EXP-044: the second quantity. Register the StoreysRidgeDesc
     // (EXP-039's desc subclassed on the single ridgeCells() hook —
@@ -2373,7 +2408,7 @@ async function main() {
   let probeSecs = 0;
   const renderProbeText = () => {
     const el = document.getElementById("stage-probe");
-    if (el) el.textContent = `probe ${probeSecs}s f${probeState.frames} ${stageStarted ? "run" : "wait"} · ${probeState.text}${(stageState as any).waterLevel !== undefined ? ` · w${((stageState as any).waterLevel as number).toFixed(1)}` : ""}${(stageState as any).bandHeight !== undefined ? ` · band${Math.round((stageState as any).bandHeight as number)}m` : ""}${(stageState as any).frontRadius !== undefined ? ` · front${Math.round((stageState as any).frontRadius as number)}m${(stageState as any).frontPlace ? ` ${(stageState as any).frontPlace}` : ""}` : ""}${(stageState as any).auditLabel !== undefined ? ` · audit ${(stageState as any).auditLabel} · 消去 用途${(stageState as any).auditVanishedCounts?.[1] ?? 0} 高さ${(stageState as any).auditVanishedCounts?.[3] ?? 0} 詳細${(stageState as any).auditVanishedCounts?.[4] ?? 0}` : ""}${(stageState as any).lookLabel !== undefined ? ` · look ${(stageState as any).lookLabel}` : ""}${(stageState as any).dropElapsed !== undefined ? ` · drop ${((stageState as any).dropElapsed as number).toFixed(1)}s landed ${(stageState as any).dropLanded ?? 0}` : ""}${(stageState as any).corridorPhase !== undefined ? ` · corridor p${(stageState as any).corridorPhase} blockers ${(stageState as any).corridorBlockers ?? 0} hidden ${(stageState as any).corridorHidden ?? 0}` : ""}${(stageState as any).recordElapsed !== undefined ? ` · record ${((stageState as any).recordElapsed as number).toFixed(1)}s 完全${(stageState as any).recordCounts?.[0] ?? 0} 部分${(stageState as any).recordCounts?.[1] ?? 0} 詳細なし${(stageState as any).recordCounts?.[2] ?? 0}` : ""}${(stageState as any).floorsElapsed !== undefined ? ` · floors ${(stageState as any).floorsAxis ?? ""} ${((stageState as any).floorsElapsed as number).toFixed(1)}s lit ${(stageState as any).floorsLit ?? 0}` : ""}${(stageState as any).radiusElapsed !== undefined ? ` · radius ${((stageState as any).radiusElapsed as number).toFixed(1)}s lit ${(stageState as any).radiusLit ?? 0}` : ""}${(stageState as any).usageCategory !== undefined ? ` · usage ${(stageState as any).usageCategory} ${((stageState as any).usageElapsed as number).toFixed(1)}s lit ${(stageState as any).usageLit ?? 0}` : ""}${(stageState as any).ruCategory !== undefined ? ` · ru ${(stageState as any).ruCategory} ${((stageState as any).ruPhaseElapsed as number).toFixed(1)}s lit ${(stageState as any).ruLit ?? 0}` : ""}${(stageState as any).rimElapsed !== undefined ? ` · rim ${((stageState as any).rimElapsed as number).toFixed(1)}s lit ${(stageState as any).rimLit ?? 0}` : ""}${(stageState as any).skylineThreshold !== undefined ? ` · skyline ${Math.round((stageState as any).skylineThreshold as number)}m lit ${(stageState as any).skylineLit ?? 0}` : ""}${(stageState as any).volumeLabel !== undefined ? ` · volume ${(stageState as any).volumeLabel} w${((stageState as any).volumeWeight as number).toFixed(2)} pop ${(stageState as any).volumePop ?? 0}` : ""}${(stageState as any).volumeClassLabel !== undefined ? ` · vclass ${(stageState as any).volumeClassLabel} pop ${(stageState as any).vclassPop ?? 0}` : ""}${(stageState as any).calendarKind !== undefined ? ` · calendar ${(stageState as any).calendarDate} ${(stageState as any).calendarKind} lit ${(stageState as any).calendarLit ?? 0}` : ""}${(stageState as any).tochoKind !== undefined ? ` · tocho ${(stageState as any).tochoDate} ${(stageState as any).tochoKind} lit ${(stageState as any).tochoLit ?? 0}` : ""}${(stageState as any).calendarRidgeKind !== undefined ? ` · calridge ${(stageState as any).calendarRidgeDate} ${(stageState as any).calendarRidgeKind} f${((stageState as any).calendarRidgeFactors ?? []).map((f: number) => f.toFixed(1)).join("/")}` : ""}${(stageState as any).shadowDiag ? ` · shadowdiag viewers ${(stageState as any).shadowViewerCount ?? "?"} enabled ${(stageState as any).shadowViewersEnabled ? "on" : "off"}` : ""}${(stageState as any).apInscatter !== undefined ? ` · apinscatter ${(stageState as any).apInscatter}` : ""}${(stageState as any).shadowTest ? ` · shadowtest ${(stageState as any).shadowTest}${(stageState as any).shadowTest === "depthfix" ? ` patched ${(stageState as any).shadowPatched ?? 0}` : ""}` : ""}${(stageState as any).tintSpike ? ` · tintspike ${(stageState as any).tintSpike} n${(stageState as any).tintSpikeEvals ?? 0} last ${(stageState as any).tintSpikeLast ? `#${((stageState as any).tintSpikeLast.hex as number).toString(16).padStart(6, "0")} rgb ${((stageState as any).tintSpikeLast.rgb as number[]).map((v: number) => v.toFixed(3)).join("/")}` : "-"}` : ""}${(stageState as any).tintStep !== undefined ? ` · tintstep ${(stageState as any).tintStep} n${(stageState as any).tintStepEvals ?? 0} last ${(stageState as any).tintStepLast ? `#${((stageState as any).tintStepLast.hex as number).toString(16).padStart(6, "0")} rgb ${((stageState as any).tintStepLast.rgb as number[]).map((v: number) => v.toFixed(3)).join("/")}` : "-"}` : ""}${(stageState as any).gazeBand !== undefined ? ` · gaze ${Math.round((stageState as any).gazeBand as number)}m ${(stageState as any).gazeBandPhase ?? ""}${(stageState as any).gazeTargetM !== undefined ? ` target ${Math.round((stageState as any).gazeTargetM as number)}m` : ""}` : ""}${(stageState as any).breathPhase !== undefined ? ` · breath ${(stageState as any).breathPhase} ${(((stageState as any).breathFactor as number) ?? 0).toFixed(2)}` : ""}${(stageState as any).linePulseHead !== undefined ? ` · line head ${Math.round((stageState as any).linePulseHead as number)}m ${(stageState as any).lineStation ?? ""}` : ""}`;
+    if (el) el.textContent = `probe ${probeSecs}s f${probeState.frames} ${stageStarted ? "run" : "wait"} · ${probeState.text}${(stageState as any).waterLevel !== undefined ? ` · w${((stageState as any).waterLevel as number).toFixed(1)}` : ""}${(stageState as any).bandHeight !== undefined ? ` · band${Math.round((stageState as any).bandHeight as number)}m` : ""}${(stageState as any).frontRadius !== undefined ? ` · front${Math.round((stageState as any).frontRadius as number)}m${(stageState as any).frontPlace ? ` ${(stageState as any).frontPlace}` : ""}` : ""}${(stageState as any).auditLabel !== undefined ? ` · audit ${(stageState as any).auditLabel} · 消去 用途${(stageState as any).auditVanishedCounts?.[1] ?? 0} 高さ${(stageState as any).auditVanishedCounts?.[3] ?? 0} 詳細${(stageState as any).auditVanishedCounts?.[4] ?? 0}` : ""}${(stageState as any).lookLabel !== undefined ? ` · look ${(stageState as any).lookLabel}` : ""}${(stageState as any).dropElapsed !== undefined ? ` · drop ${((stageState as any).dropElapsed as number).toFixed(1)}s landed ${(stageState as any).dropLanded ?? 0}` : ""}${(stageState as any).corridorPhase !== undefined ? ` · corridor p${(stageState as any).corridorPhase} blockers ${(stageState as any).corridorBlockers ?? 0} hidden ${(stageState as any).corridorHidden ?? 0}` : ""}${(stageState as any).recordElapsed !== undefined ? ` · record ${((stageState as any).recordElapsed as number).toFixed(1)}s 完全${(stageState as any).recordCounts?.[0] ?? 0} 部分${(stageState as any).recordCounts?.[1] ?? 0} 詳細なし${(stageState as any).recordCounts?.[2] ?? 0}` : ""}${(stageState as any).floorsElapsed !== undefined ? ` · floors ${(stageState as any).floorsAxis ?? ""} ${((stageState as any).floorsElapsed as number).toFixed(1)}s lit ${(stageState as any).floorsLit ?? 0}` : ""}${(stageState as any).radiusElapsed !== undefined ? ` · radius ${((stageState as any).radiusElapsed as number).toFixed(1)}s lit ${(stageState as any).radiusLit ?? 0}` : ""}${(stageState as any).usageCategory !== undefined ? ` · usage ${(stageState as any).usageCategory} ${((stageState as any).usageElapsed as number).toFixed(1)}s lit ${(stageState as any).usageLit ?? 0}` : ""}${(stageState as any).ruCategory !== undefined ? ` · ru ${(stageState as any).ruCategory} ${((stageState as any).ruPhaseElapsed as number).toFixed(1)}s lit ${(stageState as any).ruLit ?? 0}` : ""}${(stageState as any).rimElapsed !== undefined ? ` · rim ${((stageState as any).rimElapsed as number).toFixed(1)}s lit ${(stageState as any).rimLit ?? 0}` : ""}${(stageState as any).skylineThreshold !== undefined ? ` · skyline ${Math.round((stageState as any).skylineThreshold as number)}m lit ${(stageState as any).skylineLit ?? 0}` : ""}${(stageState as any).volumeLabel !== undefined ? ` · volume ${(stageState as any).volumeLabel} w${((stageState as any).volumeWeight as number).toFixed(2)} pop ${(stageState as any).volumePop ?? 0}` : ""}${(stageState as any).volumeClassLabel !== undefined ? ` · vclass ${(stageState as any).volumeClassLabel} pop ${(stageState as any).vclassPop ?? 0}` : ""}${(stageState as any).calendarKind !== undefined ? ` · calendar ${(stageState as any).calendarDate} ${(stageState as any).calendarKind} lit ${(stageState as any).calendarLit ?? 0}` : ""}${(stageState as any).tochoKind !== undefined ? ` · tocho ${(stageState as any).tochoDate} ${(stageState as any).tochoKind} lit ${(stageState as any).tochoLit ?? 0}` : ""}${(stageState as any).calendarRidgeKind !== undefined ? ` · calridge ${(stageState as any).calendarRidgeDate} ${(stageState as any).calendarRidgeKind} f${((stageState as any).calendarRidgeFactors ?? []).map((f: number) => f.toFixed(1)).join("/")}` : ""}${(stageState as any).shadowDiag ? ` · shadowdiag viewers ${(stageState as any).shadowViewerCount ?? "?"} enabled ${(stageState as any).shadowViewersEnabled ? "on" : "off"}` : ""}${(stageState as any).apInscatter !== undefined ? ` · apinscatter ${(stageState as any).apInscatter}` : ""}${(stageState as any).shadowTest ? ` · shadowtest ${(stageState as any).shadowTest}${(stageState as any).shadowTest === "depthfix" ? ` patched ${(stageState as any).shadowPatched ?? 0}` : ""}` : ""}${(stageState as any).tintSpike ? ` · tintspike ${(stageState as any).tintSpike} n${(stageState as any).tintSpikeEvals ?? 0} last ${(stageState as any).tintSpikeLast ? `#${((stageState as any).tintSpikeLast.hex as number).toString(16).padStart(6, "0")} rgb ${((stageState as any).tintSpikeLast.rgb as number[]).map((v: number) => v.toFixed(3)).join("/")}` : "-"}` : ""}${(stageState as any).tintStep !== undefined ? ` · tintstep ${(stageState as any).tintStep} n${(stageState as any).tintStepEvals ?? 0} last ${(stageState as any).tintStepLast ? `#${((stageState as any).tintStepLast.hex as number).toString(16).padStart(6, "0")} rgb ${((stageState as any).tintStepLast.rgb as number[]).map((v: number) => v.toFixed(3)).join("/")}` : "-"}` : ""}${(stageState as any).gazeBand !== undefined ? ` · gaze ${Math.round((stageState as any).gazeBand as number)}m ${(stageState as any).gazeBandPhase ?? ""}${(stageState as any).gazeTargetM !== undefined ? ` target ${Math.round((stageState as any).gazeTargetM as number)}m` : ""}` : ""}${(stageState as any).breathPhase !== undefined ? ` · breath ${(stageState as any).breathPhase} ${(((stageState as any).breathFactor as number) ?? 0).toFixed(2)}` : ""}${(stageState as any).linePulseHead !== undefined ? ` · line head ${Math.round((stageState as any).linePulseHead as number)}m ${(stageState as any).lineStation ?? ""}` : ""}${(stageState as any).sparkDate !== undefined ? ` · spark ${(stageState as any).sparkDate}` : ""}`;
   };
   if (stage) {
     try { (view as any).on("postRender", probeHandler); } catch (error) { probeState.text = `on-err ${(error as any)?.name ?? "unknown"}`; }
@@ -2999,6 +3034,39 @@ async function main() {
         const captionText = `${recipe.title} / 外回りのパルスは${station072}を過ぎた · 線路データ © OpenStreetMap contributors（ODbL）· 建物 PLATEAU`;
         if (captionText !== lineCaptionShown) {
           lineCaptionShown = captionText;
+          (stageState as any).caption = captionText;
+          const captionEl = document.getElementById("stage-caption");
+          if (captionEl) captionEl.textContent = captionText;
+          renderProbeText();
+        }
+      }
+      if (frame.sparkTime !== undefined) {
+        // EXP-073: the edit sparks — publish the replay time
+        // and hand it to the spark desc's shader (one number
+        // per tick; the geometry never changes). The caption
+        // names the real calendar day the replay has reached
+        // and states the time mapping (the loop plays the year
+        // in loopSec seconds: 1 second = about 10 days), and
+        // always carries the data's attribution plus the
+        // gate-mandated disclosure: this year's largest edit
+        // event in the field was the PLATEAU import itself,
+        // and its in-field edits are EXCLUDED from the sparks
+        // (the field is human edits only), as are the relation
+        // edits that carry no position in the data. The counts
+        // are the dataset's own (EDIT_SPARK_META — asserted by
+        // the build script against the gate record), never a
+        // runtime estimate. Rewritten only when the composed
+        // text changes; the probe repaints in the same tick
+        // (the EXP-039 caption discipline).
+        (stageState as any).sparkTime = frame.sparkTime;
+        (stageState as any).sparkDate = frame.sparkDate;
+        if (sparkMesh) {
+          try { sparkMesh.ref.setTime(frame.sparkTime); }
+          catch (error) { console.warn("spark time unavailable", error); }
+        }
+        const captionText = `${recipe.title} / ${frame.sparkDateLabel} · 1秒＝約12日で1年を再生 · 人の編集 ${EDIT_SPARK_META.count}件 · 編集データ © OpenStreetMap contributors（ODbL）· PLATEAUインポート ${EDIT_SPARK_META.importInField}件・位置のないリレーション ${EDIT_SPARK_META.relationsHumanExcluded}件は除く · 建物 PLATEAU`;
+        if (captionText !== sparkCaptionShown) {
+          sparkCaptionShown = captionText;
           (stageState as any).caption = captionText;
           const captionEl = document.getElementById("stage-caption");
           if (captionEl) captionEl.textContent = captionText;

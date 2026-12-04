@@ -4279,6 +4279,75 @@
       },
       "seed": 42,
       "codeVersion": "0.1.0"
+    },
+    {
+      "id": "exp073-edit-sparks",
+      "experiment": "EXP-073",
+      "title": "編集の火花 / 光るのは、地図が書き換えられた場所だけ",
+      "place": "tokyo",
+      "time": "night",
+      "mode": "standard",
+      "cameraOverride": {
+        "lng": 139.7671,
+        "lat": 35.6812,
+        "distance": 9500,
+        "heading": 315,
+        "pitch": -45
+      },
+      "performance": {
+        "loop": true,
+        "clouds": "off",
+        "editSparks": {
+          "loopSec": 30,
+          "tauSec": 0.6,
+          "heightM": 60,
+          "sizeM": 45,
+          "peak": 1.5,
+          "tint": [
+            1.2,
+            0.22,
+            0
+          ],
+          "startISO": "2025-12-01"
+        },
+        "shots": [
+          {
+            "camera": {
+              "lng": 139.7671,
+              "lat": 35.6812,
+              "distance": 9500,
+              "heading": 315,
+              "pitch": -45
+            },
+            "durationSec": 10,
+            "ease": "inout"
+          },
+          {
+            "camera": {
+              "lng": 139.7671,
+              "lat": 35.6812,
+              "distance": 3400,
+              "heading": 315,
+              "pitch": -48
+            },
+            "durationSec": 10,
+            "ease": "inout"
+          },
+          {
+            "camera": {
+              "lng": 139.7671,
+              "lat": 35.6812,
+              "distance": 9500,
+              "heading": 315,
+              "pitch": -45
+            },
+            "durationSec": 10,
+            "ease": "out"
+          }
+        ]
+      },
+      "seed": 42,
+      "codeVersion": "0.1.0"
     }
   ]
 }

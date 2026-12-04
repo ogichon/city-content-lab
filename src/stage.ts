@@ -536,6 +536,28 @@ export function lineStationAt(headM: number, stations: ReadonlyArray<{ name: str
   return name;
 }
 
+// EXP-073: the edit-spark clock. The loop plays ONE real year
+// of OpenStreetMap edits (the baked window, cfg.startISO for
+// 365 days) linearly across the loop's loopSec seconds — the
+// mapping is the piece's only time edit, and the caption
+// states it (1 second = about 12 days at the recipe's 30 s).
+// sparkClockAt maps the loop-reduced elapsed to the replay
+// instant: timeSec is what the spark desc's shader ages
+// births against (the births were baked in the same replay
+// seconds by scripts/build_edit_sparks.py), and dateISO /
+// dateLabel name the real calendar day the replay has
+// reached, for the probe and the caption. The year is 365
+// days exactly (2025-12-01 -> 2026-12-01, the gate's window).
+// Pure; the viewer and the tests share it.
+export function sparkClockAt(elapsedSec: number, cfg: { loopSec: number; startISO: string }): { timeSec: number; dateISO: string; dateLabel: string } {
+  const timeSec = Math.min(Math.max(0, elapsedSec), cfg.loopSec);
+  const startMs = Date.parse(`${cfg.startISO}T00:00:00Z`);
+  const date = new Date(startMs + (timeSec / cfg.loopSec) * 365 * 86400000);
+  const y = date.getUTCFullYear(), m = date.getUTCMonth() + 1, d = date.getUTCDate();
+  const pad = (v: number) => String(v).padStart(2, "0");
+  return { timeSec, dateISO: `${y}-${pad(m)}-${pad(d)}`, dateLabel: `${y}年${m}月${d}日` };
+}
+
 // EXP-051: the usage-ridge clock. The loop is usageCount beats
 // of beatSec; each beat shows ONE usage of the ridge and runs
 // the flip clock's shape inside itself: the flat map (extrude
@@ -1564,6 +1586,25 @@ export function stageFrame(recipe: Recipe, elapsedSec: number) {
         linePulsePhase = p.phaseM;
         linePulseHead = p.headM;
       }
+      // EXP-073: the edit sparks. sparkClockAt (above) is the
+      // single pure clock: the loop plays the baked year
+      // linearly, so the loop-reduced elapsed IS the replay
+      // time (the recipe's loopSec equals the loop total —
+      // asserted in the tests against EDIT_SPARK_META);
+      // sparkTime drives the spark desc's shader and
+      // sparkDate / sparkDateLabel name the real day reached,
+      // for the probe and the caption. Recipes without
+      // performance.editSparks get undefined and the viewer
+      // never touches the spark state.
+      let sparkTime: number | undefined;
+      let sparkDate: string | undefined;
+      let sparkDateLabel: string | undefined;
+      if (performance.editSparks) {
+        const s = sparkClockAt(elapsed, performance.editSparks);
+        sparkTime = s.timeSec;
+        sparkDate = s.dateISO;
+        sparkDateLabel = s.dateLabel;
+      }
       // EXP-059: the lens ridge. There is no clock of its own
       // beyond the two routes: lensCenters is the pair of
       // walkers' ground points (lensGateCentersAt — each
@@ -1617,7 +1658,7 @@ export function stageFrame(recipe: Recipe, elapsedSec: number) {
       // extra orbit (+1.2 deg/s) and distance breathing compounded with the
       // shot interpolation and pushed the camera into the lifted slab field,
       // so they are no longer applied during performances.
-      return { camera, shotIndex: i, progress: performance.progressCurve === "tide" ? 0.5 - 0.5 * Math.cos(2 * Math.PI * (elapsed / total)) : elapsed / total, waterLevel: performance.water ? waterLevelAt(performance.water, elapsed / total) : 0, sunDate, bandHeight, frontRadius, frontPlace, frontCenters, frontIntersections, auditStep, auditGoneThrough, auditLabel, lookIndex, lookBlend, lookLabel, lookLine, dropElapsed, dropCycle, corridorPhase, corridorProgress, recordElapsed, recordCycle, floorsElapsed, floorsCycle, floorsAxis, radiusCenter, radiusElapsed, usageIndex, usageElapsed, usageCategory, ruCenter, ruElapsed, ruIndex, ruPhaseElapsed, ruCategory, skylineIndex, skylineElapsed, skylineThreshold, volumeCycle, volumeWeight, volumeLabel, volumeClassCycle, volumeClassElapsed, volumeClassLabel, ridgeExtrude, ridgePhase, storeysExtrude, storeysPhase, storeysMapStep, storeysMapStepElapsed, storeysMapMinClass, storeysMapFlashClass, storeysMapPhase, usageRidgeIndex, usageRidgeBeatElapsed, usageRidgeExtrude, usageRidgePhase, rrCenter, calendarIndex, calendarElapsed, tochoIndex, tochoElapsed, calendarRidgeIndex, calendarRidgeElapsed, lensCenters, lensPhase, lensPhaseElapsed, rimCenter, rimElapsed, gazeBand, gazeBandPhase, gazeBandDeck, breathFactor, breathPhase, breathPhaseElapsed, linePulsePhase, linePulseHead, playing: !finished };
+      return { camera, shotIndex: i, progress: performance.progressCurve === "tide" ? 0.5 - 0.5 * Math.cos(2 * Math.PI * (elapsed / total)) : elapsed / total, waterLevel: performance.water ? waterLevelAt(performance.water, elapsed / total) : 0, sunDate, bandHeight, frontRadius, frontPlace, frontCenters, frontIntersections, auditStep, auditGoneThrough, auditLabel, lookIndex, lookBlend, lookLabel, lookLine, dropElapsed, dropCycle, corridorPhase, corridorProgress, recordElapsed, recordCycle, floorsElapsed, floorsCycle, floorsAxis, radiusCenter, radiusElapsed, usageIndex, usageElapsed, usageCategory, ruCenter, ruElapsed, ruIndex, ruPhaseElapsed, ruCategory, skylineIndex, skylineElapsed, skylineThreshold, volumeCycle, volumeWeight, volumeLabel, volumeClassCycle, volumeClassElapsed, volumeClassLabel, ridgeExtrude, ridgePhase, storeysExtrude, storeysPhase, storeysMapStep, storeysMapStepElapsed, storeysMapMinClass, storeysMapFlashClass, storeysMapPhase, usageRidgeIndex, usageRidgeBeatElapsed, usageRidgeExtrude, usageRidgePhase, rrCenter, calendarIndex, calendarElapsed, tochoIndex, tochoElapsed, calendarRidgeIndex, calendarRidgeElapsed, lensCenters, lensPhase, lensPhaseElapsed, rimCenter, rimElapsed, gazeBand, gazeBandPhase, gazeBandDeck, breathFactor, breathPhase, breathPhaseElapsed, linePulsePhase, linePulseHead, sparkTime, sparkDate, sparkDateLabel, playing: !finished };
     }
     remaining -= shot.durationSec;
     from = to;
