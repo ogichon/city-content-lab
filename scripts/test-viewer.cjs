@@ -5079,7 +5079,7 @@ console.log('PASS: EXP-074 breath gradient (breathAt: four 6 s segments, boundar
 // 10.17 km). The spike (exp072-spike-line) is the gate's
 // presentation spike retained as a take: one line, one fixed
 // framing, chuo off.
-const tl072 = vm.runInNewContext(recipeCode + '\n' + stageCode + '\n({stageFrame, linePulseAt, RECIPES, PLACES});');
+const tl072 = vm.runInNewContext(recipeCode + '\n' + stageCode + '\n({stageFrame, linePulseAt, lineStationAt, RECIPES, PLACES});');
 const data072 = vm.runInNewContext(stripTypeScriptTypes(read('src/yamanoteLine.ts')).replaceAll('export ', '') + '\n({RAIL_META, YAMANOTE_RING, YAMANOTE_STATIONS, CHUO_SEGMENT});');
 const exp072 = tl072.RECIPES.find(r => r.id === 'exp072-running-line');
 const spike072 = tl072.RECIPES.find(r => r.id === 'exp072-spike-line');
@@ -5091,8 +5091,9 @@ assert.ok(exp072.title.includes('走る線'), 'title names the piece');
 assert.equal(tl072.PLACES.loop.tilesets.length, 3, 'the loop place draws all three ward tilesets (the fabric is real)');
 assert.deepEqual(JSON.parse(JSON.stringify(tl072.PLACES.loop.camera)), { lng: 139.7357017, lat: 35.6835967, distance: 17500, heading: 315, pitch: -38, roll: 0 }, 'loop place camera = the baked anchor at the whole-loop wide');
 const cfg072 = exp072.performance.yamanoteLine;
-assert.deepEqual(JSON.parse(JSON.stringify(cfg072)), { heightM: 60, widthM: 45, speedMps: 500, spacingM: 4307, sigmaM: 260, base: 0.62, pulse: 1.5, chuo: true, ringLengthM: 34457 }, 'piece config = EXP-072.md session-1 design (60 m ribbon — the census corridor clearance; 45 m wide; 8 heads per direction at 500 m/s; the thread below bloom, the heads above)');
+assert.deepEqual(JSON.parse(JSON.stringify(cfg072)), { heightM: 45, widthM: 45, speedMps: 500, spacingM: 4307, sigmaM: 260, base: 1, pulse: 1.4, chuo: true, ringLengthM: 34457, tint: [0.023, 0.354, 0] }, 'piece config = EXP-072.md session-2 design (45 m ribbon — the lowest height clearing the corridor maximum 39.3 m; 45 m wide; 8 heads per direction at 500 m/s; tint solved displayed-first through chain C for the Yamanote green, base 1.0 under the bloom threshold, head x2.4 just over it)');
 assert.equal(spike072.performance.yamanoteLine.chuo, false, 'the spike is one line only (the gate minimum form)');
+assert.deepEqual(JSON.parse(JSON.stringify(spike072.performance.yamanoteLine)), { heightM: 60, widthM: 45, speedMps: 500, spacingM: 4307, sigmaM: 260, base: 0.62, pulse: 1.5, chuo: false, ringLengthM: 34457, tint: [0.502, 0.761, 0.255] }, 'the spike retains session 1 exactly (60 m, written tint = the linear of #80c241 at base 0.62 / pulse 1.5 — the take CHECK 1 judged)');
 assert.deepEqual(JSON.parse(JSON.stringify(spike072.performance.shots.map(s => s.camera))), [
   { lng: 139.7357017, lat: 35.6835967, distance: 17500, heading: 315, pitch: -38 },
   { lng: 139.7357017, lat: 35.6835967, distance: 17500, heading: 315, pitch: -38 },
@@ -5115,6 +5116,35 @@ assert.ok(Math.abs(tl072.linePulseAt(34457 / 500, cfg072).headM) < 1e-6, 'head #
 assert.equal(tl072.stageFrame(exp072, 5).linePulsePhase, 2500, 'stageFrame publishes the phase');
 assert.equal(tl072.stageFrame(exp072, 5).linePulseHead, 2500, 'stageFrame publishes head #0');
 assert.equal(tl072.stageFrame(tl072.RECIPES.find(r => r.id === 'exp039-volume-ridge'), 5).linePulsePhase, undefined, 'control recipe exposes no line state');
+// Session 2: the pulse clock is CONTINUOUS across the camera
+// loop (30 s) — session 1 fed it the loop-reduced elapsed, so
+// head #0 reset to arc 0 at every wrap and could never pass
+// 15,000 m (Mejiro). At 35 s the head must stand at 17,500 m
+// of arc, not 2,500; at 75 s it has lapped once (37,500 mod
+// 34,457 = 3,043); and the comb phase must advance smoothly
+// through the 30 s wrap (50 m of travel in 0.1 s, no jump).
+assert.equal(tl072.stageFrame(exp072, 35).linePulseHead, 17500, 'the pulse clock runs on continuous time: at 35 s head #0 is at 17,500 m, past the camera-loop wrap');
+assert.equal(tl072.stageFrame(exp072, 75).linePulseHead, 3043, 'head #0 laps the ring on continuous time (75 s -> 37,500 m -> arc 3,043)');
+assert.ok(Math.abs((tl072.stageFrame(exp072, 30.05).linePulsePhase - tl072.stageFrame(exp072, 29.95).linePulsePhase) - 50) < 1e-6, 'the comb phase is continuous through the camera-loop wrap (no 30 s teleport)');
+// The station readout law (lineStationAt over the baked
+// table): one designated head, monotone advance, one wrap.
+assert.equal(tl072.lineStationAt(0, data072.YAMANOTE_STATIONS), '品川', 'arc 0 names Shinagawa');
+assert.equal(tl072.lineStationAt(27737.8, data072.YAMANOTE_STATIONS), '神田', 'just short of Tokyo arc names Kanda');
+assert.equal(tl072.lineStationAt(27737.9, data072.YAMANOTE_STATIONS), '東京', 'at Tokyo arc the readout names Tokyo (the sequence CHECK 1 could never see)');
+assert.equal(tl072.lineStationAt(34456, data072.YAMANOTE_STATIONS), '高輪ゲートウェイ', 'the last station before the wrap');
+{
+  // Monotonicity over two full laps at 0.05 s sampling: the
+  // station index never decreases except at the single wrap
+  // per lap (index 29 -> 0 as head #0 crosses arc 0).
+  const idx072 = (t) => data072.YAMANOTE_STATIONS.findIndex(s => s.name === tl072.lineStationAt(tl072.linePulseAt(t, cfg072).headM, data072.YAMANOTE_STATIONS));
+  let prev = idx072(0), wraps = 0;
+  for (let t = 0.05; t <= 140; t += 0.05) {
+    const cur = idx072(t);
+    if (cur < prev) { wraps++; assert.equal(prev, 29, 'the only backward step is the lap wrap'); assert.equal(cur, 0, 'the wrap lands on Shinagawa'); }
+    prev = cur;
+  }
+  assert.equal(wraps, 2, 'two laps in 140 s wrap exactly twice');
+}
 // The dataset, verbatim from the gate's assembly: the ring is
 // 34.46 km of real track, closed, resampled to <= 25 m; the
 // stations are the gate's canonical 30 in outer-loop order.
@@ -5187,5 +5217,6 @@ assert.ok(viewer.includes('lineMesh.ref.setPulse(frame.linePulsePhase)'), 'viewe
 assert.ok(viewer.includes('© OpenStreetMap contributors（ODbL）'), 'the caption carries the OSM attribution in its source line (ODbL)');
 assert.ok(viewer.includes(' · line head '), 'the probe publishes the line head state');
 const desc072 = read('src/yamanoteLineMesh.ts');
-for (const marker of ['attribute float aArc;', 'headDist(vArc, 1.0)', 'headDist(vArc, -1.0)', 'depthTest: true', 'new Vector3(0.502, 0.761, 0.255)', 'setPulse(phaseM: number)', 'CHUO_SEGMENT', 'YAMANOTE_RING']) assert.ok(desc072.includes(marker), `desc: ${marker}`);
-console.log('PASS: EXP-072 running line (spike retained — one line, one framing, chuo off; pulse clock: phase wraps at one spacing, head #0 circuits in 68.914 s; dataset verbatim from the gate assembly — ring 34,457 m closed, <= 25 m spacing, 30 stations in canonical outer-loop order, Chuo 10,167 m Tokyo->Shinjuku; wide framing under projCal worst (0.768, 0.715) within 0.8, reproducing the offline analysis; tilesets drawn, viewer + desc wiring, OSM attribution in the caption)');
+for (const marker of ['attribute float aArc;', 'headDist(vArc, 1.0)', 'headDist(vArc, -1.0)', 'depthTest: true', 'o.tint ?? DEFAULT_TINT', 'const DEFAULT_TINT: [number, number, number] = [0.023, 0.354, 0];', 'setPulse(phaseM: number)', 'CHUO_SEGMENT', 'YAMANOTE_RING']) assert.ok(desc072.includes(marker), `desc: ${marker}`);
+assert.ok(viewer.includes('lineStationAt(frame.linePulseHead ?? 0, YAMANOTE_STATIONS)'), 'viewer reads the station through the shared lineStationAt law');
+console.log('PASS: EXP-072 running line (spike retained as the session-1 take — one line, one framing, chuo off, 60 m, written tint at base 0.62 / pulse 1.5; session 2: ribbon lowered to 45 m (corridor max 39.3 m + margin), tint solved displayed-first through chain C — written (0.023, 0.354, 0) displays (127, 189, 88), head x2.4 displays (172, 221, 134) and stays green; pulse clock CONTINUOUS across the 30 s camera loop (head 17,500 m at 35 s, lap wrap pinned, phase continuous through the wrap) and the station law monotone over two laps with 東京 reachable; dataset verbatim from the gate assembly — ring 34,457 m closed, <= 25 m spacing, 30 stations in canonical outer-loop order, Chuo 10,167 m Tokyo->Shinjuku; wide framing under projCal worst (0.768, 0.715) within 0.8, reproducing the offline analysis; tilesets drawn, viewer + desc wiring, OSM attribution in the caption)');

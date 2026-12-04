@@ -1,4 +1,4 @@
-import { stageFrame, landingTimeSec, storeysTimeSec, sightLineFromCamera, corridorClass, recordClassOf, withinRadius, withinBand, skylineStateAt, volumeOf, brightnessForLog, volumeClassOf, volumeClassMoved, calendarLit, tochoLit, frontDistanceAt, storeysClassOf, calendarRidgeFactorsAt, aerialPerspectiveUpdate, shadowTestCondition, shadowModelProps, SHADOW_TEST_SUN_ISO, tintSpikeCondition, tintStepCondition } from "./stage";
+import { stageFrame, lineStationAt, landingTimeSec, storeysTimeSec, sightLineFromCamera, corridorClass, recordClassOf, withinRadius, withinBand, skylineStateAt, volumeOf, brightnessForLog, volumeClassOf, volumeClassMoved, calendarLit, tochoLit, frontDistanceAt, storeysClassOf, calendarRidgeFactorsAt, aerialPerspectiveUpdate, shadowTestCondition, shadowModelProps, SHADOW_TEST_SUN_ISO, tintSpikeCondition, tintStepCondition } from "./stage";
 import ThreeView, { Color } from "@navaramap/three";
 import { DefaultPlugin, type DefaultDescriptions } from "@navaramap/three-default-plugin";
 import { getRecipe, getRecipeOrNull, RECIPES, PLACES, TIMES, MATERIALS, seededRank, effectiveCamera } from "./recipes";
@@ -2989,8 +2989,12 @@ async function main() {
           try { lineMesh.ref.setPulse(frame.linePulsePhase); }
           catch (error) { console.warn("line pulse unavailable", error); }
         }
-        let station072 = YAMANOTE_STATIONS[0].name;
-        for (const s of YAMANOTE_STATIONS) if (s.arcM <= (frame.linePulseHead ?? 0)) station072 = s.name;
+        // Session 2: the readout law is stage.ts's lineStationAt
+        // (one designated head — direction A, #0 — tracked
+        // continuously; the inline loop it replaces computed the
+        // same table walk but stageFrame fed the clock
+        // loop-reduced time, which is the defect CHECK 1 saw).
+        const station072 = lineStationAt(frame.linePulseHead ?? 0, YAMANOTE_STATIONS);
         (stageState as any).lineStation = station072;
         const captionText = `${recipe.title} / 外回りのパルスは${station072}を過ぎた · 線路データ © OpenStreetMap contributors（ODbL）· 建物 PLATEAU`;
         if (captionText !== lineCaptionShown) {
