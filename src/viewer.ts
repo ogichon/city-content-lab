@@ -2068,7 +2068,7 @@ async function main() {
       bendMesh = view.addMesh({
         geodetic: { lng: BEND_META.anchorLng, lat: BEND_META.anchorLat, height: 0, heightReference: "terrain" },
         effectIds: ["ccl-bloom"],
-        bendRoutes: { heightM: recipe.performance.bendRoutes.heightM, widthM: recipe.performance.bendRoutes.widthM, routeBase: recipe.performance.bendRoutes.routeBase, ghostBase: recipe.performance.bendRoutes.ghostBase, tint: recipe.performance.bendRoutes.tint },
+        bendRoutes: { heightM: recipe.performance.bendRoutes.heightM, widthM: recipe.performance.bendRoutes.widthM, routeBase: recipe.performance.bendRoutes.routeBase, ghostBase: recipe.performance.bendRoutes.ghostBase, taperM: recipe.performance.bendRoutes.taperM, tint: recipe.performance.bendRoutes.tint },
       } as any);
     } catch (error) { console.warn("bend routes unavailable", error); }
   }
@@ -3136,7 +3136,11 @@ async function main() {
         // route's gate figures (the dataset's own — BEND_ROUTES
         // via scripts/build_bend_routes.py's asserts against
         // the EXP-076 record), and in the acts it names the
-        // barrier in focus. The source line rides every frame:
+        // barrier in focus. The palace act ALSO carries its
+        // emblem figures (session 2, CHECK 1 D1): the assemble
+        // window is 3.3 s against the act's 10 s dwell, and
+        // CHECK 1's sampling caught the palace beat only in
+        // its generic act form. The source line rides every frame:
         // the routes are OpenStreetMap data (ODbL) fetched via
         // Re:Earth Whereabouts — the toolbox's attribution rule
         // for route data. Rewritten only when the composed text
@@ -3152,7 +3156,7 @@ async function main() {
         const phaseText077 = frame.bendPhase === "assemble-palace" ? "皇居の濠 — 実経路が姿を現す · 最大の屈曲555m（皇居・東御苑発 直線1,897m→徒歩3,008m）"
           : frame.bendPhase === "assemble-north" ? "駅北の線路スロート — 大手門前発 直線949m→徒歩1,698m（1.79倍）"
           : frame.bendPhase === "assemble-south" ? "駅南の高架 — 丸の内1丁目発 直線300m→徒歩471m（1.57倍）"
-          : frame.bendPhase === "palace" ? "皇居 — 敷地と濠が直線を拒む · 明るいのが実経路、暗いのが直線の幽霊"
+          : frame.bendPhase === "palace" ? "皇居 — 敷地と濠が直線を拒む · 皇居・東御苑発 直線1,897m→徒歩3,008m（1.59倍）· 明るいのが実経路、暗いのが直線の幽霊"
           : "東京駅 — 線路のマッスが直線を曲げる · 駅北4本＋駅南3本";
         const captionText = `${recipe.title} / ${phaseText077} · ${bendSrc}`;
         if (captionText !== bendCaptionShown) {

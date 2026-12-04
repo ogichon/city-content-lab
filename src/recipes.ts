@@ -512,14 +512,19 @@ export interface Recipe {
     // intensities, tint the written colour solved
     // DISPLAYED-first through B1's chain C (written
     // (1.0, 0.227, 0) displays warm gold (236, 179, 125); the
-    // ghost at 0.14 displays (156, 86, 32) — see EXP-077.md).
+    // ghost at 0.20 displays (173, 103, 46) — session 2 raised
+    // it from 0.14 for legibility over bright ground, see
+    // EXP-077.md). taperM is the endpoint taper's length
+    // (stage.ts's bendTaperAt, session 2): ribbons narrow and
+    // fade over their final approach to the shared station
+    // endpoint so the convergence stays followable.
     // The staging clock is stage.ts's bendGroupAt on the
     // loop-reduced elapsed (loopSec equals the loop total):
     // groups assemble in the wide, then hold act emphases.
     // routeCount mirrors BEND_META (asserted in the tests).
     // Existing recipes never set this, so their behaviour is
     // unchanged. See EXP-077.md.
-    bendRoutes?: { heightM: number; widthM: number; routeBase: number; ghostBase: number; tint: [number, number, number]; loopSec: number; routeCount: number };
+    bendRoutes?: { heightM: number; widthM: number; routeBase: number; ghostBase: number; taperM: number; tint: [number, number, number]; loopSec: number; routeCount: number };
     // EXP-073 opt-in (viewer.ts / stage.ts / editSparksMesh.ts).
     // editSparks is the year of edits: the tilesets ARE drawn
     // (the sparks flash over the real PLATEAU fabric — this key
@@ -2040,7 +2045,7 @@ export const RECIPES: Recipe[] = [
   // tails (0.461, 0.681); the station close (3,400 m) holds
   // groups 1+2 (0.234, 0.619). EXP-077.md registers the design;
   // the tests recompute the margins from the baked routes.
-  { id: "exp077-bend-routes", experiment: "EXP-077", title: "濠と線路 / 曲がるのは直線のほう — 実経路とその幽霊", place: "tokyo", time: "night", mode: "standard", cameraOverride: { lng: 139.7570, lat: 35.6824, distance: 5800, heading: 320, pitch: -52 }, performance: { loop: true, clouds: "off", bendRoutes: { heightM: 75, widthM: 25, routeBase: 1, ghostBase: 0.14, tint: [1.0, 0.227, 0], loopSec: 30, routeCount: 11 }, shots: [{ camera: { lng: 139.7570, lat: 35.6824, distance: 5800, heading: 320, pitch: -52 }, durationSec: 10, ease: "inout" }, { camera: { lng: 139.7545, lat: 35.6852, distance: 4600, heading: 300, pitch: -46 }, durationSec: 10, ease: "inout" }, { camera: { lng: 139.7662, lat: 35.6802, distance: 3400, heading: 325, pitch: -44 }, durationSec: 10, ease: "out" }] }, seed: 42, codeVersion: CODE_VERSION },
+  { id: "exp077-bend-routes", experiment: "EXP-077", title: "濠と線路 / 曲がるのは直線のほう — 実経路とその幽霊", place: "tokyo", time: "night", mode: "standard", cameraOverride: { lng: 139.7570, lat: 35.6824, distance: 5800, heading: 320, pitch: -52 }, performance: { loop: true, clouds: "off", bendRoutes: { heightM: 75, widthM: 25, routeBase: 1, ghostBase: 0.2, taperM: 300, tint: [1.0, 0.227, 0], loopSec: 30, routeCount: 11 }, shots: [{ camera: { lng: 139.7570, lat: 35.6824, distance: 5800, heading: 320, pitch: -52 }, durationSec: 10, ease: "inout" }, { camera: { lng: 139.7545, lat: 35.6852, distance: 4600, heading: 300, pitch: -46 }, durationSec: 10, ease: "inout" }, { camera: { lng: 139.7662, lat: 35.6802, distance: 3400, heading: 325, pitch: -44 }, durationSec: 10, ease: "out" }] }, seed: 42, codeVersion: CODE_VERSION },
 ];
 
 export function effectiveCamera(recipe: Recipe): PlaceDef["camera"] {

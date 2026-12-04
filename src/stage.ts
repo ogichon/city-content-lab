@@ -585,6 +585,33 @@ export function bendGroupAt(elapsedSec: number, cfg: { loopSec: number }): { pha
   return { phase, emphasis };
 }
 
+// EXP-077 session 2: the endpoint taper law. All 11 routes and
+// their ghosts share ONE endpoint (the station anchor), and in
+// the station close shot the full-width, full-strength ribbons
+// braided there into a bright knot where individual routes
+// could not be followed (CHECK 1, D2). The information is in
+// the bends, not the last stretch — so each ribbon tapers over
+// its final approach: measured BACKWARD from the strip's end
+// (the station), distFromEndM metres along the polyline, both
+// its width and its intensity ease from the FLOOR at the
+// endpoint itself to full at taperM metres out (the recipe's
+// taperM = 300 m — the scale of the station mass itself:
+// building + throat, inside which the geometry is the
+// station's own, not the portrait's subject). The floors are
+// 0.30, not zero: the threads still ARRIVE at the station (the
+// wide shot's fan keeps converging to its point — its
+// character is registered unchanged for CHECK 2), but the
+// additive pile-up where 22 ribbons overlap shrinks by the
+// width x intensity product (~0.09 at the point), and each
+// thread stays separable through the throat. One curve, both
+// channels (the smoothstep the staging law uses). Pure; the
+// desc (bendRoutesMesh.ts) bakes it into the geometry and the
+// tests pin it.
+export function bendTaperAt(distFromEndM: number, cfg: { taperM: number }): { fade: number; width: number } {
+  const s = smoothstep(distFromEndM / cfg.taperM);
+  return { fade: 0.3 + 0.7 * s, width: 0.3 + 0.7 * s };
+}
+
 // EXP-073: the edit-spark clock. The loop plays ONE real year
 // of OpenStreetMap edits (the baked window, cfg.startISO for
 // 365 days) linearly across the loop's loopSec seconds — the
