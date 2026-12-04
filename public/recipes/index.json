@@ -4308,7 +4308,10 @@
             0.22,
             0
           ],
-          "startISO": "2025-12-01"
+          "startISO": "2025-12-01",
+          "viewNearM": 3400,
+          "viewFarM": 9500,
+          "closePeak": 1.25
         },
         "shots": [
           {

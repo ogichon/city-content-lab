@@ -558,6 +558,33 @@ export function sparkClockAt(elapsedSec: number, cfg: { loopSec: number; startIS
   return { timeSec, dateISO: `${y}-${pad(m)}-${pad(d)}`, dateLabel: `${y}年${m}月${d}日` };
 }
 
+// EXP-073 session 2: the view law. Session 1's sprites were a
+// fixed 45 m at every distance, so in the station close shot
+// (3,400 m) each disc covered ~2.8x the screen width it covers
+// in the wide (9,500 m) and the hotspot's simultaneous sparks
+// summed into one light mass — the densest data lost its
+// individuals exactly where it is densest (CHECK 1). The law
+// keys off the frame's camera distance: the sprite's WORLD
+// size scales in proportion to distance between the recipe's
+// two registered anchors (viewNearM / viewFarM), which holds
+// its SCREEN size constant, and the peak lerps from closePeak
+// at the near anchor to the authored peak at the far anchor.
+// The close peak (1.25) writes luminance 0.495 through the
+// recipe's tint — just under the 0.55 bloom threshold, core
+// displaying (247, 190, 143) against the wide peak's (251,
+// 198, 153): the same hot gold, minus the bloom that fused
+// neighbours (derivation: ~/workspace/.tmp/exp073s2/
+// close_chain.py, session 1's chain C). At and beyond the far
+// anchor the values are the authored ones EXACTLY, so the
+// wide shot's verified read is untouched; at and inside the
+// near anchor the close values hold. Pure; the viewer and
+// the tests share it.
+export function sparkViewAt(cameraDistanceM: number, cfg: { sizeM: number; peak: number; closePeak: number; viewNearM: number; viewFarM: number }): { sizeM: number; peak: number } {
+  const t = Math.min(1, Math.max(0, (cameraDistanceM - cfg.viewNearM) / (cfg.viewFarM - cfg.viewNearM)));
+  const dist = cfg.viewNearM + (cfg.viewFarM - cfg.viewNearM) * t;
+  return { sizeM: cfg.sizeM * (dist / cfg.viewFarM), peak: cfg.closePeak + (cfg.peak - cfg.closePeak) * t };
+}
+
 // EXP-051: the usage-ridge clock. The loop is usageCount beats
 // of beatSec; each beat shows ONE usage of the ridge and runs
 // the flip clock's shape inside itself: the flat map (extrude
@@ -1599,11 +1626,21 @@ export function stageFrame(recipe: Recipe, elapsedSec: number) {
       let sparkTime: number | undefined;
       let sparkDate: string | undefined;
       let sparkDateLabel: string | undefined;
+      let sparkSizeM: number | undefined;
+      let sparkPeak: number | undefined;
       if (performance.editSparks) {
         const s = sparkClockAt(elapsed, performance.editSparks);
         sparkTime = s.timeSec;
         sparkDate = s.dateISO;
         sparkDateLabel = s.dateLabel;
+        // Session 2: the view law (sparkViewAt) reads THIS
+        // frame's interpolated camera distance, so the sprite
+        // size / peak ride the shot eases continuously — the
+        // close shot keeps its sparks separable at the hotspot
+        // while the wide keeps session 1's verified values.
+        const v = sparkViewAt(camera.distance, performance.editSparks);
+        sparkSizeM = v.sizeM;
+        sparkPeak = v.peak;
       }
       // EXP-059: the lens ridge. There is no clock of its own
       // beyond the two routes: lensCenters is the pair of
@@ -1658,7 +1695,7 @@ export function stageFrame(recipe: Recipe, elapsedSec: number) {
       // extra orbit (+1.2 deg/s) and distance breathing compounded with the
       // shot interpolation and pushed the camera into the lifted slab field,
       // so they are no longer applied during performances.
-      return { camera, shotIndex: i, progress: performance.progressCurve === "tide" ? 0.5 - 0.5 * Math.cos(2 * Math.PI * (elapsed / total)) : elapsed / total, waterLevel: performance.water ? waterLevelAt(performance.water, elapsed / total) : 0, sunDate, bandHeight, frontRadius, frontPlace, frontCenters, frontIntersections, auditStep, auditGoneThrough, auditLabel, lookIndex, lookBlend, lookLabel, lookLine, dropElapsed, dropCycle, corridorPhase, corridorProgress, recordElapsed, recordCycle, floorsElapsed, floorsCycle, floorsAxis, radiusCenter, radiusElapsed, usageIndex, usageElapsed, usageCategory, ruCenter, ruElapsed, ruIndex, ruPhaseElapsed, ruCategory, skylineIndex, skylineElapsed, skylineThreshold, volumeCycle, volumeWeight, volumeLabel, volumeClassCycle, volumeClassElapsed, volumeClassLabel, ridgeExtrude, ridgePhase, storeysExtrude, storeysPhase, storeysMapStep, storeysMapStepElapsed, storeysMapMinClass, storeysMapFlashClass, storeysMapPhase, usageRidgeIndex, usageRidgeBeatElapsed, usageRidgeExtrude, usageRidgePhase, rrCenter, calendarIndex, calendarElapsed, tochoIndex, tochoElapsed, calendarRidgeIndex, calendarRidgeElapsed, lensCenters, lensPhase, lensPhaseElapsed, rimCenter, rimElapsed, gazeBand, gazeBandPhase, gazeBandDeck, breathFactor, breathPhase, breathPhaseElapsed, linePulsePhase, linePulseHead, sparkTime, sparkDate, sparkDateLabel, playing: !finished };
+      return { camera, shotIndex: i, progress: performance.progressCurve === "tide" ? 0.5 - 0.5 * Math.cos(2 * Math.PI * (elapsed / total)) : elapsed / total, waterLevel: performance.water ? waterLevelAt(performance.water, elapsed / total) : 0, sunDate, bandHeight, frontRadius, frontPlace, frontCenters, frontIntersections, auditStep, auditGoneThrough, auditLabel, lookIndex, lookBlend, lookLabel, lookLine, dropElapsed, dropCycle, corridorPhase, corridorProgress, recordElapsed, recordCycle, floorsElapsed, floorsCycle, floorsAxis, radiusCenter, radiusElapsed, usageIndex, usageElapsed, usageCategory, ruCenter, ruElapsed, ruIndex, ruPhaseElapsed, ruCategory, skylineIndex, skylineElapsed, skylineThreshold, volumeCycle, volumeWeight, volumeLabel, volumeClassCycle, volumeClassElapsed, volumeClassLabel, ridgeExtrude, ridgePhase, storeysExtrude, storeysPhase, storeysMapStep, storeysMapStepElapsed, storeysMapMinClass, storeysMapFlashClass, storeysMapPhase, usageRidgeIndex, usageRidgeBeatElapsed, usageRidgeExtrude, usageRidgePhase, rrCenter, calendarIndex, calendarElapsed, tochoIndex, tochoElapsed, calendarRidgeIndex, calendarRidgeElapsed, lensCenters, lensPhase, lensPhaseElapsed, rimCenter, rimElapsed, gazeBand, gazeBandPhase, gazeBandDeck, breathFactor, breathPhase, breathPhaseElapsed, linePulsePhase, linePulseHead, sparkTime, sparkDate, sparkDateLabel, sparkSizeM, sparkPeak, playing: !finished };
     }
     remaining -= shot.durationSec;
     from = to;
