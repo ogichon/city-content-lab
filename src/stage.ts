@@ -1592,6 +1592,29 @@ export function stageFrame(recipe: Recipe, elapsedSec: number) {
         townMapFlashClass = tm.flashClass;
         townMapPhase = tm.phase;
       }
+      // EXP-078: the town relief's assembly clock — the SAME
+      // pure clock again (storeysMapAt), published under its own
+      // fields so the re-draw's state never aliases EXP-075's.
+      // townReliefStep counts the classes revealed so far,
+      // townReliefStepElapsed is the seconds since the current
+      // step began (the flash clock), townReliefMinClass /
+      // townReliefFlashClass are the shader's gate and flash
+      // class, townReliefPhase names the segment for the
+      // caption. Recipes without performance.townRelief get
+      // undefined and the viewer never touches the relief state.
+      let townReliefStep: number | undefined;
+      let townReliefStepElapsed: number | undefined;
+      let townReliefMinClass: number | undefined;
+      let townReliefFlashClass: number | undefined;
+      let townReliefPhase: string | undefined;
+      if (performance.townRelief) {
+        const tr = storeysMapAt(elapsed, total, performance.townRelief);
+        townReliefStep = tr.step;
+        townReliefStepElapsed = tr.stepElapsed;
+        townReliefMinClass = tr.minClass;
+        townReliefFlashClass = tr.flashClass;
+        townReliefPhase = tr.phase;
+      }
       // EXP-051: the usage-ridge clock. usageRidgeAt (above) is
       // the single pure clock: usageRidgeIndex is the beat's
       // usage, usageRidgeExtrude the beat's global extrusion
@@ -1831,7 +1854,7 @@ export function stageFrame(recipe: Recipe, elapsedSec: number) {
       // extra orbit (+1.2 deg/s) and distance breathing compounded with the
       // shot interpolation and pushed the camera into the lifted slab field,
       // so they are no longer applied during performances.
-      return { camera, shotIndex: i, progress: performance.progressCurve === "tide" ? 0.5 - 0.5 * Math.cos(2 * Math.PI * (elapsed / total)) : elapsed / total, waterLevel: performance.water ? waterLevelAt(performance.water, elapsed / total) : 0, sunDate, bandHeight, frontRadius, frontPlace, frontCenters, frontIntersections, auditStep, auditGoneThrough, auditLabel, lookIndex, lookBlend, lookLabel, lookLine, dropElapsed, dropCycle, corridorPhase, corridorProgress, recordElapsed, recordCycle, floorsElapsed, floorsCycle, floorsAxis, radiusCenter, radiusElapsed, usageIndex, usageElapsed, usageCategory, ruCenter, ruElapsed, ruIndex, ruPhaseElapsed, ruCategory, skylineIndex, skylineElapsed, skylineThreshold, volumeCycle, volumeWeight, volumeLabel, volumeClassCycle, volumeClassElapsed, volumeClassLabel, ridgeExtrude, ridgePhase, storeysExtrude, storeysPhase, storeysMapStep, storeysMapStepElapsed, storeysMapMinClass, storeysMapFlashClass, storeysMapPhase, townMapStep, townMapStepElapsed, townMapMinClass, townMapFlashClass, townMapPhase, usageRidgeIndex, usageRidgeBeatElapsed, usageRidgeExtrude, usageRidgePhase, rrCenter, calendarIndex, calendarElapsed, tochoIndex, tochoElapsed, calendarRidgeIndex, calendarRidgeElapsed, lensCenters, lensPhase, lensPhaseElapsed, rimCenter, rimElapsed, gazeBand, gazeBandPhase, gazeBandDeck, breathFactor, breathPhase, breathPhaseElapsed, linePulsePhase, linePulseHead, bendPhase, bendEmphasis, sparkTime, sparkDate, sparkDateLabel, sparkSizeM, sparkPeak, playing: !finished };
+      return { camera, shotIndex: i, progress: performance.progressCurve === "tide" ? 0.5 - 0.5 * Math.cos(2 * Math.PI * (elapsed / total)) : elapsed / total, waterLevel: performance.water ? waterLevelAt(performance.water, elapsed / total) : 0, sunDate, bandHeight, frontRadius, frontPlace, frontCenters, frontIntersections, auditStep, auditGoneThrough, auditLabel, lookIndex, lookBlend, lookLabel, lookLine, dropElapsed, dropCycle, corridorPhase, corridorProgress, recordElapsed, recordCycle, floorsElapsed, floorsCycle, floorsAxis, radiusCenter, radiusElapsed, usageIndex, usageElapsed, usageCategory, ruCenter, ruElapsed, ruIndex, ruPhaseElapsed, ruCategory, skylineIndex, skylineElapsed, skylineThreshold, volumeCycle, volumeWeight, volumeLabel, volumeClassCycle, volumeClassElapsed, volumeClassLabel, ridgeExtrude, ridgePhase, storeysExtrude, storeysPhase, storeysMapStep, storeysMapStepElapsed, storeysMapMinClass, storeysMapFlashClass, storeysMapPhase, townMapStep, townMapStepElapsed, townMapMinClass, townMapFlashClass, townMapPhase, townReliefStep, townReliefStepElapsed, townReliefMinClass, townReliefFlashClass, townReliefPhase, usageRidgeIndex, usageRidgeBeatElapsed, usageRidgeExtrude, usageRidgePhase, rrCenter, calendarIndex, calendarElapsed, tochoIndex, tochoElapsed, calendarRidgeIndex, calendarRidgeElapsed, lensCenters, lensPhase, lensPhaseElapsed, rimCenter, rimElapsed, gazeBand, gazeBandPhase, gazeBandDeck, breathFactor, breathPhase, breathPhaseElapsed, linePulsePhase, linePulseHead, bendPhase, bendEmphasis, sparkTime, sparkDate, sparkDateLabel, sparkSizeM, sparkPeak, playing: !finished };
     }
     remaining -= shot.durationSec;
     from = to;
