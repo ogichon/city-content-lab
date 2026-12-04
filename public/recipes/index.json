@@ -4135,6 +4135,140 @@
       },
       "seed": 42,
       "codeVersion": "0.1.0"
+    },
+    {
+      "id": "exp072-spike-line",
+      "experiment": "EXP-072",
+      "title": "走る線（スパイク）/ 線だけが光る — 提示の判定用、作品ではない",
+      "place": "loop",
+      "time": "night",
+      "mode": "standard",
+      "cameraOverride": {
+        "lng": 139.7357017,
+        "lat": 35.6835967,
+        "distance": 17500,
+        "heading": 315,
+        "pitch": -38
+      },
+      "performance": {
+        "loop": true,
+        "clouds": "off",
+        "yamanoteLine": {
+          "heightM": 60,
+          "widthM": 45,
+          "speedMps": 500,
+          "spacingM": 4307,
+          "sigmaM": 260,
+          "base": 0.62,
+          "pulse": 1.5,
+          "chuo": false,
+          "ringLengthM": 34457
+        },
+        "shots": [
+          {
+            "camera": {
+              "lng": 139.7357017,
+              "lat": 35.6835967,
+              "distance": 17500,
+              "heading": 315,
+              "pitch": -38
+            },
+            "durationSec": 8,
+            "ease": "inout"
+          },
+          {
+            "camera": {
+              "lng": 139.7357017,
+              "lat": 35.6835967,
+              "distance": 17500,
+              "heading": 315,
+              "pitch": -38
+            },
+            "durationSec": 8,
+            "ease": "inout"
+          },
+          {
+            "camera": {
+              "lng": 139.7357017,
+              "lat": 35.6835967,
+              "distance": 17500,
+              "heading": 315,
+              "pitch": -38
+            },
+            "durationSec": 8,
+            "ease": "out"
+          }
+        ]
+      },
+      "seed": 42,
+      "codeVersion": "0.1.0"
+    },
+    {
+      "id": "exp072-running-line",
+      "experiment": "EXP-072",
+      "title": "走る線 / 線だけが光る — パルスは実路線を実方向に走る",
+      "place": "loop",
+      "time": "night",
+      "mode": "standard",
+      "cameraOverride": {
+        "lng": 139.7357017,
+        "lat": 35.6835967,
+        "distance": 17500,
+        "heading": 315,
+        "pitch": -38
+      },
+      "performance": {
+        "loop": true,
+        "clouds": "off",
+        "yamanoteLine": {
+          "heightM": 60,
+          "widthM": 45,
+          "speedMps": 500,
+          "spacingM": 4307,
+          "sigmaM": 260,
+          "base": 0.62,
+          "pulse": 1.5,
+          "chuo": true,
+          "ringLengthM": 34457
+        },
+        "shots": [
+          {
+            "camera": {
+              "lng": 139.7357017,
+              "lat": 35.6835967,
+              "distance": 17500,
+              "heading": 315,
+              "pitch": -38
+            },
+            "durationSec": 10,
+            "ease": "inout"
+          },
+          {
+            "camera": {
+              "lng": 139.7671,
+              "lat": 35.6812,
+              "distance": 5200,
+              "heading": 305,
+              "pitch": -42
+            },
+            "durationSec": 10,
+            "ease": "inout"
+          },
+          {
+            "camera": {
+              "lng": 139.7005,
+              "lat": 35.6938,
+              "distance": 5600,
+              "heading": 125,
+              "pitch": -40
+            },
+            "durationSec": 10,
+            "ease": "out"
+          }
+        ]
+      },
+      "seed": 42,
+      "codeVersion": "0.1.0"
     }
   ]
 }

@@ -68,7 +68,7 @@ const stageCode = stripTypeScriptTypes(read('src/stage.ts')).replace(/^import .*
 const recipeCode = stripTypeScriptTypes(recipes).replaceAll('export ', '');
 const timeline = vm.runInNewContext(recipeCode + '\n' + stageCode + '\n({stageFrame, RECIPES, PLACES, frontDistanceAt, frontIntersectionPoints, aerialPerspectiveUpdate, shadowTestCondition, shadowModelProps, SHADOW_TEST_SUN_ISO, tintSpikeCondition, tintStepCondition});');
 const performances = timeline.RECIPES.filter(r => r.performance);
-assert.equal(performances.length, 54);
+assert.equal(performances.length, 56);
 for (const recipe of performances.filter(r => r.performance.progressCurve !== 'tide' && !r.performance.water)) {
   // The house form is 3 shots. EXP-051 session 2 is the one
   // scoped exception: its 8 shots are beat-aligned (a travel +
@@ -5068,3 +5068,124 @@ assert.ok(viewer.includes(' · breath '), 'the probe publishes the breath state'
 const desc074 = read('src/breathMesh.ts');
 for (const marker of ['uniform float uBreath;', 'mix(aData.x, aData.y, uBreath)', 'setBreath(v: number)', 'BREATH_CELLS', 'classOf'.length ? 'for (const t of this.breathThresholds)' : '']) assert.ok(desc074.includes(marker), `desc: ${marker}`);
 console.log('PASS: EXP-074 breath gradient (breathAt: four 6 s segments, boundaries to the new segment, exact wrap, monotone travels; dataset verbatim from the EXP-071 gate census — 21 meshes, both states, emblems 218,623->55,313 / 199,555->45,839 / 24,705->20,465, heights = population x 0.002, classes [4,3,9,5] under [2,3,4], ladder solved in displayed terms [0.600/0.408/0.278/0.189 -> 0.779/0.347/0.190/0.115], class 0 brightest; framing under projCal (session 2, pitch -22 both shots): wide worst 0.644 within 0.8, pair extents 0.416 within 0.8, registered tops, emblem travel ~-0.17 of frame vs Tsukishima ~-0.006; tilesets drawn, viewer + desc wiring)');
+
+// EXP-072『走る線』(queue 8 draw 2): the subject is a LINE —
+// the Yamanote loop's real centreline (OSM relation 1972920,
+// the gate's graph assembly, baked by
+// scripts/build_yamanote_line.py) drawn as a raised luminous
+// ribbon over the night fabric of all three tileset wards,
+// plus the Chuo segment Tokyo -> Shinjuku (relation 9069258;
+// session 1's carried continuity check: 4 legs, 0 fails,
+// 10.17 km). The spike (exp072-spike-line) is the gate's
+// presentation spike retained as a take: one line, one fixed
+// framing, chuo off.
+const tl072 = vm.runInNewContext(recipeCode + '\n' + stageCode + '\n({stageFrame, linePulseAt, RECIPES, PLACES});');
+const data072 = vm.runInNewContext(stripTypeScriptTypes(read('src/yamanoteLine.ts')).replaceAll('export ', '') + '\n({RAIL_META, YAMANOTE_RING, YAMANOTE_STATIONS, CHUO_SEGMENT});');
+const exp072 = tl072.RECIPES.find(r => r.id === 'exp072-running-line');
+const spike072 = tl072.RECIPES.find(r => r.id === 'exp072-spike-line');
+assert.ok(exp072 && spike072, 'exp072 piece and spike recipes exist');
+assert.equal(exp072.experiment, 'EXP-072');
+assert.equal(exp072.place, 'loop');
+assert.equal(exp072.time, 'night', 'the line identity needs the night preset (EXP-030/047)');
+assert.ok(exp072.title.includes('走る線'), 'title names the piece');
+assert.equal(tl072.PLACES.loop.tilesets.length, 3, 'the loop place draws all three ward tilesets (the fabric is real)');
+assert.deepEqual(JSON.parse(JSON.stringify(tl072.PLACES.loop.camera)), { lng: 139.7357017, lat: 35.6835967, distance: 17500, heading: 315, pitch: -38, roll: 0 }, 'loop place camera = the baked anchor at the whole-loop wide');
+const cfg072 = exp072.performance.yamanoteLine;
+assert.deepEqual(JSON.parse(JSON.stringify(cfg072)), { heightM: 60, widthM: 45, speedMps: 500, spacingM: 4307, sigmaM: 260, base: 0.62, pulse: 1.5, chuo: true, ringLengthM: 34457 }, 'piece config = EXP-072.md session-1 design (60 m ribbon — the census corridor clearance; 45 m wide; 8 heads per direction at 500 m/s; the thread below bloom, the heads above)');
+assert.equal(spike072.performance.yamanoteLine.chuo, false, 'the spike is one line only (the gate minimum form)');
+assert.deepEqual(JSON.parse(JSON.stringify(spike072.performance.shots.map(s => s.camera))), [
+  { lng: 139.7357017, lat: 35.6835967, distance: 17500, heading: 315, pitch: -38 },
+  { lng: 139.7357017, lat: 35.6835967, distance: 17500, heading: 315, pitch: -38 },
+  { lng: 139.7357017, lat: 35.6835967, distance: 17500, heading: 315, pitch: -38 },
+], 'the spike holds ONE framing (the gate pre-registered framing)');
+assert.deepEqual(JSON.parse(JSON.stringify(exp072.performance.shots.map(s => s.camera))), [
+  { lng: 139.7357017, lat: 35.6835967, distance: 17500, heading: 315, pitch: -38 },
+  { lng: 139.7671, lat: 35.6812, distance: 5200, heading: 305, pitch: -42 },
+  { lng: 139.7005, lat: 35.6938, distance: 5600, heading: 125, pitch: -40 },
+], 'piece shots = whole-loop wide / east arc over Tokyo Station / west arc over Shinjuku');
+for (const r of tl072.RECIPES) {
+  if (r.id !== 'exp072-running-line' && r.id !== 'exp072-spike-line') assert.equal(r.performance?.yamanoteLine, undefined, `${r.id} must not set yamanoteLine`);
+}
+// The pulse clock: one comb phase + head #0's arc position.
+const pulse072 = (t) => JSON.parse(JSON.stringify(tl072.linePulseAt(t, cfg072)));
+assert.deepEqual(pulse072(0), { phaseM: 0, headM: 0 });
+assert.deepEqual(pulse072(5), { phaseM: 2500, headM: 2500 }, 'at 5 s the comb has travelled 2,500 m at 500 m/s');
+assert.ok(Math.abs(tl072.linePulseAt(4307 / 500, cfg072).phaseM) < 1e-6, 'the phase wraps at exactly one spacing');
+assert.ok(Math.abs(tl072.linePulseAt(34457 / 500, cfg072).headM) < 1e-6, 'head #0 circuits the ring in 68.914 s and wraps to arc 0');
+assert.equal(tl072.stageFrame(exp072, 5).linePulsePhase, 2500, 'stageFrame publishes the phase');
+assert.equal(tl072.stageFrame(exp072, 5).linePulseHead, 2500, 'stageFrame publishes head #0');
+assert.equal(tl072.stageFrame(tl072.RECIPES.find(r => r.id === 'exp039-volume-ridge'), 5).linePulsePhase, undefined, 'control recipe exposes no line state');
+// The dataset, verbatim from the gate's assembly: the ring is
+// 34.46 km of real track, closed, resampled to <= 25 m; the
+// stations are the gate's canonical 30 in outer-loop order.
+const meta072 = data072.RAIL_META;
+assert.equal(meta072.ringLengthM, cfg072.ringLengthM, 'meta ring length = the recipe ringLengthM (one source)');
+assert.ok(Math.abs(meta072.ringLengthM - 34457) < 1, 'ring length 34,457 m (gate: 34.46 km; JR official 34.5 km)');
+assert.equal(meta072.ringCount, 1724);
+assert.equal(data072.YAMANOTE_RING.length, 1724 * 2);
+assert.ok(Math.abs(meta072.chuoLengthM - 10167.3) < 1, 'Chuo segment 10,167 m (session 1 check: 10.17 km; JR official 10.3 km)');
+assert.equal(meta072.chuoCount, 510);
+assert.equal(data072.CHUO_SEGMENT.length, 510 * 2);
+{
+  const ring = data072.YAMANOTE_RING;
+  assert.ok(Math.abs(ring[0] - ring[ring.length - 2]) < 0.011 && Math.abs(ring[1] - ring[ring.length - 1]) < 0.011, 'the ring seam closes (last vertex = first, to bake rounding)');
+  let maxGap = 0, sum = 0;
+  for (let i = 1; i < ring.length / 2; i++) {
+    const g = Math.hypot(ring[i * 2] - ring[(i - 1) * 2], ring[i * 2 + 1] - ring[(i - 1) * 2 + 1]);
+    maxGap = Math.max(maxGap, g); sum += g;
+  }
+  assert.ok(maxGap <= 25.0, `ring vertex spacing <= 25 m (max ${maxGap.toFixed(1)})`);
+  assert.ok(Math.abs(sum - meta072.ringLengthM) < 30, 'the baked vertices sum to the ring length');
+  const st = data072.YAMANOTE_STATIONS;
+  assert.equal(st.length, 30, '30 stations');
+  assert.deepEqual(JSON.parse(JSON.stringify(st.map(s => s.name))), ['品川', '大崎', '五反田', '目黒', '恵比寿', '渋谷', '原宿', '代々木', '新宿', '新大久保', '高田馬場', '目白', '池袋', '大塚', '巣鴨', '駒込', '田端', '西日暮里', '日暮里', '鶯谷', '上野', '御徒町', '秋葉原', '神田', '東京', '有楽町', '新橋', '浜松町', '田町', '高輪ゲートウェイ'], 'the canonical outer-loop order (the gate record)');
+  assert.equal(st[0].arcM, 0, 'Shinagawa is arc 0 (the baked direction starts there)');
+  for (let i = 1; i < st.length; i++) assert.ok(st[i].arcM > st[i - 1].arcM, 'station arcs strictly ascend in travel order');
+  assert.ok(st[st.length - 1].arcM < meta072.ringLengthM, 'the last station sits inside the ring');
+  // The Chuo segment runs from Tokyo (east of the anchor) to
+  // Shinjuku (west): its first vertex is ~2.9 km east, its last
+  // ~3.3 km west of the anchor.
+  const seg = data072.CHUO_SEGMENT;
+  assert.ok(seg[0] > 2500 && seg[0] < 3300, 'Chuo starts east of the anchor (Tokyo)');
+  assert.ok(seg[seg.length - 2] < -2900 && seg[seg.length - 2] > -3700, 'Chuo ends west of the anchor (Shinjuku)');
+}
+// Framing registration under the calibrated projector (projCal,
+// K = 1.25): the whole ring at the wide framing holds the
+// calibrated margin — the spike's condition 3, offline numbers
+// (0.768, 0.715) from the EPSG:6677 analysis.
+const projCal072 = (cam, east, north, h) => {
+  const kx = 111320 * Math.cos(meta072.anchorLat * Math.PI / 180);
+  const tx = (cam.lng - meta072.anchorLng) * kx, ty = (cam.lat - meta072.anchorLat) * 110540;
+  const th = cam.heading * Math.PI / 180, ph = cam.pitch * Math.PI / 180;
+  const f = { x: Math.sin(th) * Math.cos(ph), y: Math.cos(th) * Math.cos(ph), z: Math.sin(ph) };
+  const E = { x: tx - cam.distance * f.x, y: ty - cam.distance * f.y, z: -cam.distance * f.z };
+  let r = { x: f.y, y: -f.x, z: 0 };
+  const rl = Math.hypot(r.x, r.y); r = { x: r.x / rl, y: r.y / rl, z: 0 };
+  const u2 = { x: r.y * f.z - r.z * f.y, y: r.z * f.x - r.x * f.z, z: r.x * f.y - r.y * f.x };
+  const v = { x: east - E.x, y: north - E.y, z: h - E.z };
+  const depth = v.x * f.x + v.y * f.y + v.z * f.z;
+  if (depth <= 0) return { fx: 99, fy: 99 };
+  const tanV = Math.tan(22.5 * Math.PI / 180) / 1.25;
+  return { fx: (v.x * r.x + v.y * r.y + v.z * r.z) / (depth * 1.6 * tanV), fy: (v.x * u2.x + v.y * u2.y + v.z * u2.z) / (depth * tanV) };
+};
+{
+  const wide = exp072.performance.shots[0].camera;
+  let worstX = 0, worstY = 0;
+  const ring = data072.YAMANOTE_RING;
+  for (let i = 0; i < ring.length / 2; i++) {
+    const p = projCal072(wide, ring[i * 2], ring[i * 2 + 1], cfg072.heightM);
+    worstX = Math.max(worstX, Math.abs(p.fx)); worstY = Math.max(worstY, Math.abs(p.fy));
+  }
+  assert.ok(worstX <= 0.8 && worstY <= 0.8, `wide: the whole ring holds the calibrated margin (worst ${worstX.toFixed(3)}, ${worstY.toFixed(3)} <= 0.8)`);
+  assert.ok(Math.abs(worstX - 0.768) < 0.03 && Math.abs(worstY - 0.715) < 0.03, `wide: the extents reproduce the offline EPSG:6677 analysis (0.768, 0.715) — got (${worstX.toFixed(3)}, ${worstY.toFixed(3)})`);
+}
+// Viewer + desc wiring (source contracts). The tileset skip
+// list must NOT name yamanoteLine — the fabric is drawn.
+assert.ok(!viewer.includes('yamanoteLine ? []'), 'yamanoteLine is absent from the tileset skip list (the line threads the real fabric)');
+assert.ok(viewer.includes('view.registerMesh("yamanoteLine", YamanoteLineDesc as any)'), 'viewer registers the line desc');
+assert.ok(viewer.includes('lineMesh.ref.setPulse(frame.linePulsePhase)'), 'viewer drives the desc with the published phase');
+assert.ok(viewer.includes('© OpenStreetMap contributors（ODbL）'), 'the caption carries the OSM attribution in its source line (ODbL)');
+assert.ok(viewer.includes(' · line head '), 'the probe publishes the line head state');
+const desc072 = read('src/yamanoteLineMesh.ts');
+for (const marker of ['attribute float aArc;', 'headDist(vArc, 1.0)', 'headDist(vArc, -1.0)', 'depthTest: true', 'new Vector3(0.502, 0.761, 0.255)', 'setPulse(phaseM: number)', 'CHUO_SEGMENT', 'YAMANOTE_RING']) assert.ok(desc072.includes(marker), `desc: ${marker}`);
+console.log('PASS: EXP-072 running line (spike retained — one line, one framing, chuo off; pulse clock: phase wraps at one spacing, head #0 circuits in 68.914 s; dataset verbatim from the gate assembly — ring 34,457 m closed, <= 25 m spacing, 30 stations in canonical outer-loop order, Chuo 10,167 m Tokyo->Shinjuku; wide framing under projCal worst (0.768, 0.715) within 0.8, reproducing the offline analysis; tilesets drawn, viewer + desc wiring, OSM attribution in the caption)');

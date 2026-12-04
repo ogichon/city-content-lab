@@ -47,6 +47,25 @@ export const PLACES: Record<string, PlaceDef> = {
     tilesets: [],
     camera: { lng: 139.810709, lat: 35.7100375, distance: 2450, heading: 335, pitch: -6, roll: 0 },
   },
+  // EXP-072: the Yamanote loop field — all three viewer
+  // tilesets (Chiyoda + Chuo + Shinjuku), because the ring
+  // threads all three wards (the gate measured ~67% of the
+  // ring inside the three-ward fabric; the northern arc and
+  // the Shinagawa side run over the photo basemap where the
+  // stage has no tileset — recorded in EXP-072.md). The
+  // default camera is the piece's wide: the loop centroid
+  // (the baked dataset's anchor) at the projCal-verified
+  // whole-loop framing.
+  loop: {
+    label: "山手線環（千代田・中央・新宿）",
+    note: "PLATEAU 千代田区+中央区+新宿区 LOD2（テクスチャなし・白モデル）",
+    tilesets: [
+      "https://assets.cms.plateau.reearth.io/assets/db/070026-aa27-431b-8d53-7cc6b03244f8/13101_chiyoda-ku_pref_2023_citygml_1_op_bldg_3dtiles_13101_chiyoda-ku_lod2_no_texture/tileset.json",
+      "https://assets.cms.plateau.reearth.io/assets/4c/f2436a-e2be-40e2-83da-f1781f36e30b/13102_chuo-ku_pref_2023_citygml_1_op_bldg_3dtiles_13102_chuo-ku_lod2_no_texture/tileset.json",
+      "https://assets.cms.plateau.reearth.io/assets/f0/840fc4-114c-41e4-9a65-67768efd3629/13104_shinjuku-ku_pref_2023_citygml_2_op_bldg_3dtiles_13104_shinjuku-ku_lod2_no_texture/tileset.json",
+    ],
+    camera: { lng: 139.7357017, lat: 35.6835967, distance: 17500, heading: 315, pitch: -38, roll: 0 },
+  },
 };
 
 // Time grading presets. Ground photo is baked daylight, so grading is done
@@ -448,6 +467,28 @@ export interface Recipe {
     // build_breath_cells.py). Existing recipes never set this,
     // so their behaviour is unchanged.
     breathMesh?: { cycleSec: number; dayHoldSec: number; sinkSec: number; nightHoldSec: number; riseSec: number; heightScale: number; thresholds: number[]; shades: number[] };
+    // EXP-072 opt-in (viewer.ts / stage.ts / yamanoteLineMesh.ts).
+    // yamanoteLine is the running line: the tilesets ARE drawn
+    // (the line threads the real PLATEAU fabric — this key is
+    // deliberately absent from the viewer's tileset-skip list),
+    // and a custom MeshDesc ribbon (src/yamanoteLineMesh.ts)
+    // draws the baked centrelines of src/yamanoteLine.ts —
+    // the Yamanote loop (OSM relation 1972920, one
+    // representative line per the gate's decision) and, when
+    // chuo is set, the Chuo segment Tokyo -> Shinjuku (relation
+    // 9069258; session 1's continuity check: 4 legs, 0 fails).
+    // The ribbon floats at heightM over the anchor's tangent
+    // plane (a schematisation — OSM ways carry no elevation;
+    // the gate's verbalised placement) with widthM; a comb of
+    // pulse heads every spacingM travels both of each line's
+    // real directions at speedMps on one clock (stage.ts's
+    // linePulseAt, published as linePulsePhase / linePulseHead;
+    // ringLengthM is the baked ring's own length, asserted by
+    // the build script). base / pulse are the shader's thread
+    // and head intensities, sigmaM the head glow's sigma.
+    // Existing recipes never set this, so their behaviour is
+    // unchanged. See EXP-072.md.
+    yamanoteLine?: { heightM: number; widthM: number; speedMps: number; spacingM: number; sigmaM: number; base: number; pulse: number; chuo: boolean; ringLengthM: number };
     // EXP-044 opt-in (viewer.ts / stage.ts / storeysRidgeMesh.ts).
     // storeysRidge is the storeys terrain: the same stage picture
     // as volumeRidge (no buildings drawn, the void, a custom
@@ -1880,6 +1921,8 @@ export const RECIPES: Recipe[] = [
   { id: "exp066-skytree-band", experiment: "EXP-066", title: "視線の帯 / 光の帯は実測の高さを登り、帯の中の点だけが灯る", place: "sumida", time: "night", mode: "standard", cameraOverride: { lng: 139.810709, lat: 35.7100375, distance: 2450, heading: 335, pitch: -6 }, performance: { loop: true, clouds: "off", skytreeBand: { cycleSec: 24, climbSec: 19.6, bandHalfM: 55, featherM: 25, bottomM: 23.558, topM: 634.884, decksM: [350, 450], dwellSec: 1.2 }, shots: [{ camera: { lng: 139.810709, lat: 35.7100375, distance: 2450, heading: 335, pitch: -6 }, durationSec: 8, ease: "inout" }, { camera: { lng: 139.810709, lat: 35.7100375, distance: 2350, heading: 275, pitch: -4 }, durationSec: 8, ease: "inout" }, { camera: { lng: 139.810709, lat: 35.7100375, distance: 2550, heading: 30, pitch: -8 }, durationSec: 8, ease: "out" }] }, seed: 42, codeVersion: CODE_VERSION },
   { id: "exp070-skytree-band-track", experiment: "EXP-070", title: "視線の帯・追従 / 光の帯は実測の高さを登り、カメラは帯と共に登る", place: "sumida", time: "night", mode: "standard", cameraOverride: { lng: 139.810709, lat: 35.7100375, distance: 2450, heading: 335, pitch: -6 }, performance: { loop: true, clouds: "off", skytreeBand: { cycleSec: 34, climbSec: 29.6, bandHalfM: 55, featherM: 25, bottomM: 23.558, topM: 634.884, decksM: [350, 450], dwellSec: 1.2, peak: 0.7, sizeM: 2.6, floor: 0.12, residueSizeM: 5.0, trackCamera: { horizM: 230, pitchDeg: 12, minCamAltM: 10, heading: 335, blendSec: 1.2, context: { distance: 2450, heading: 335, pitch: -6 } } }, shots: [{ camera: { lng: 139.810709, lat: 35.7100375, distance: 2450, heading: 335, pitch: -6 }, durationSec: 17, ease: "inout" }, { camera: { lng: 139.810709, lat: 35.7100375, distance: 2450, heading: 335, pitch: -6 }, durationSec: 17, ease: "inout" }] }, seed: 42, codeVersion: CODE_VERSION },
   { id: "exp074-breath-gradient", experiment: "EXP-074", title: "呼吸する街・勾配 / 高さは滞在人口だけが決める — 色は昼夜比の級", place: "tokyo", time: "shadowpm", mode: "standard", cameraOverride: { lng: 139.7671, lat: 35.6812, distance: 10000, heading: 0, pitch: -22 }, performance: { loop: true, clouds: "off", breathMesh: { cycleSec: 24, dayHoldSec: 6, sinkSec: 6, nightHoldSec: 6, riseSec: 6, heightScale: 0.002, thresholds: [2, 3, 4], shades: [0.779, 0.347, 0.19, 0.115] }, shots: [{ camera: { lng: 139.76875, lat: 35.68333, distance: 10000, heading: 0, pitch: -22 }, durationSec: 8, ease: "inout" }, { camera: { lng: 139.775, lat: 35.6792, distance: 5600, heading: 0, pitch: -22 }, durationSec: 8, ease: "out" }, { camera: { lng: 139.76875, lat: 35.68333, distance: 10000, heading: 0, pitch: -22 }, durationSec: 8, ease: "out" }] }, seed: 42, codeVersion: CODE_VERSION },
+  { id: "exp072-spike-line", experiment: "EXP-072", title: "走る線（スパイク）/ 線だけが光る — 提示の判定用、作品ではない", place: "loop", time: "night", mode: "standard", cameraOverride: { lng: 139.7357017, lat: 35.6835967, distance: 17500, heading: 315, pitch: -38 }, performance: { loop: true, clouds: "off", yamanoteLine: { heightM: 60, widthM: 45, speedMps: 500, spacingM: 4307, sigmaM: 260, base: 0.62, pulse: 1.5, chuo: false, ringLengthM: 34457 }, shots: [{ camera: { lng: 139.7357017, lat: 35.6835967, distance: 17500, heading: 315, pitch: -38 }, durationSec: 8, ease: "inout" }, { camera: { lng: 139.7357017, lat: 35.6835967, distance: 17500, heading: 315, pitch: -38 }, durationSec: 8, ease: "inout" }, { camera: { lng: 139.7357017, lat: 35.6835967, distance: 17500, heading: 315, pitch: -38 }, durationSec: 8, ease: "out" }] }, seed: 42, codeVersion: CODE_VERSION },
+  { id: "exp072-running-line", experiment: "EXP-072", title: "走る線 / 線だけが光る — パルスは実路線を実方向に走る", place: "loop", time: "night", mode: "standard", cameraOverride: { lng: 139.7357017, lat: 35.6835967, distance: 17500, heading: 315, pitch: -38 }, performance: { loop: true, clouds: "off", yamanoteLine: { heightM: 60, widthM: 45, speedMps: 500, spacingM: 4307, sigmaM: 260, base: 0.62, pulse: 1.5, chuo: true, ringLengthM: 34457 }, shots: [{ camera: { lng: 139.7357017, lat: 35.6835967, distance: 17500, heading: 315, pitch: -38 }, durationSec: 10, ease: "inout" }, { camera: { lng: 139.7671, lat: 35.6812, distance: 5200, heading: 305, pitch: -42 }, durationSec: 10, ease: "inout" }, { camera: { lng: 139.7005, lat: 35.6938, distance: 5600, heading: 125, pitch: -40 }, durationSec: 10, ease: "out" }] }, seed: 42, codeVersion: CODE_VERSION },
 ];
 
 export function effectiveCamera(recipe: Recipe): PlaceDef["camera"] {

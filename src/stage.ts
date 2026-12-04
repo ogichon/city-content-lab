@@ -491,6 +491,27 @@ export function breathAt(elapsedSec: number, cfg: { cycleSec: number; dayHoldSec
   return { breath: 1 - smoothstep((t - riseStart) / cfg.riseSec), phase: "rise", phaseElapsed: t - riseStart };
 }
 
+// EXP-072: the pulse clock. The pulses are a comb of gaussian
+// heads, spacingM apart, travelling the baked centrelines at
+// speedMps in BOTH of each line's real directions. Because the
+// comb is uniform, the drawn pattern is a pure function of one
+// number — phaseM, the comb's travel modulo the spacing — which
+// is what the viewer hands to the line desc's shader. headM is
+// the arc position of direction A's head #0 (the head that sat
+// at arc 0 at elapsed 0), published for the caption's station
+// readout: the last real station that head has passed. The
+// speed is schematic (500 m/s — a head circuits the 34.46 km
+// ring in ~69 s), NOT a timetable: the pulses are a flow, and
+// the caption says so. Pure, shared between stageFrame and the
+// tests.
+export function linePulseAt(elapsedSec: number, cfg: { speedMps: number; spacingM: number; ringLengthM: number }): { phaseM: number; headM: number } {
+  const travelled = Math.max(0, elapsedSec) * cfg.speedMps;
+  return {
+    phaseM: travelled % cfg.spacingM,
+    headM: travelled % cfg.ringLengthM,
+  };
+}
+
 // EXP-051: the usage-ridge clock. The loop is usageCount beats
 // of beatSec; each beat shows ONE usage of the ridge and runs
 // the flip clock's shape inside itself: the flat map (extrude
@@ -1497,6 +1518,22 @@ export function stageFrame(recipe: Recipe, elapsedSec: number) {
         breathPhase = b.phase;
         breathPhaseElapsed = b.phaseElapsed;
       }
+      // EXP-072: the running line. linePulseAt (above) is the
+      // single pure clock: linePulsePhase is the pulse comb's
+      // travel the viewer hands to the line desc's shader, and
+      // linePulseHead is direction A's head #0 arc position for
+      // the caption's station readout. The ring length is the
+      // baked dataset's own (RAIL_META via recipes.ts's
+      // constant — the recipe carries it, the dataset asserts
+      // it). Recipes without performance.yamanoteLine get
+      // undefined and the viewer never touches the line state.
+      let linePulsePhase: number | undefined;
+      let linePulseHead: number | undefined;
+      if (performance.yamanoteLine) {
+        const p = linePulseAt(elapsed, performance.yamanoteLine);
+        linePulsePhase = p.phaseM;
+        linePulseHead = p.headM;
+      }
       // EXP-059: the lens ridge. There is no clock of its own
       // beyond the two routes: lensCenters is the pair of
       // walkers' ground points (lensGateCentersAt — each
@@ -1550,7 +1587,7 @@ export function stageFrame(recipe: Recipe, elapsedSec: number) {
       // extra orbit (+1.2 deg/s) and distance breathing compounded with the
       // shot interpolation and pushed the camera into the lifted slab field,
       // so they are no longer applied during performances.
-      return { camera, shotIndex: i, progress: performance.progressCurve === "tide" ? 0.5 - 0.5 * Math.cos(2 * Math.PI * (elapsed / total)) : elapsed / total, waterLevel: performance.water ? waterLevelAt(performance.water, elapsed / total) : 0, sunDate, bandHeight, frontRadius, frontPlace, frontCenters, frontIntersections, auditStep, auditGoneThrough, auditLabel, lookIndex, lookBlend, lookLabel, lookLine, dropElapsed, dropCycle, corridorPhase, corridorProgress, recordElapsed, recordCycle, floorsElapsed, floorsCycle, floorsAxis, radiusCenter, radiusElapsed, usageIndex, usageElapsed, usageCategory, ruCenter, ruElapsed, ruIndex, ruPhaseElapsed, ruCategory, skylineIndex, skylineElapsed, skylineThreshold, volumeCycle, volumeWeight, volumeLabel, volumeClassCycle, volumeClassElapsed, volumeClassLabel, ridgeExtrude, ridgePhase, storeysExtrude, storeysPhase, storeysMapStep, storeysMapStepElapsed, storeysMapMinClass, storeysMapFlashClass, storeysMapPhase, usageRidgeIndex, usageRidgeBeatElapsed, usageRidgeExtrude, usageRidgePhase, rrCenter, calendarIndex, calendarElapsed, tochoIndex, tochoElapsed, calendarRidgeIndex, calendarRidgeElapsed, lensCenters, lensPhase, lensPhaseElapsed, rimCenter, rimElapsed, gazeBand, gazeBandPhase, gazeBandDeck, breathFactor, breathPhase, breathPhaseElapsed, playing: !finished };
+      return { camera, shotIndex: i, progress: performance.progressCurve === "tide" ? 0.5 - 0.5 * Math.cos(2 * Math.PI * (elapsed / total)) : elapsed / total, waterLevel: performance.water ? waterLevelAt(performance.water, elapsed / total) : 0, sunDate, bandHeight, frontRadius, frontPlace, frontCenters, frontIntersections, auditStep, auditGoneThrough, auditLabel, lookIndex, lookBlend, lookLabel, lookLine, dropElapsed, dropCycle, corridorPhase, corridorProgress, recordElapsed, recordCycle, floorsElapsed, floorsCycle, floorsAxis, radiusCenter, radiusElapsed, usageIndex, usageElapsed, usageCategory, ruCenter, ruElapsed, ruIndex, ruPhaseElapsed, ruCategory, skylineIndex, skylineElapsed, skylineThreshold, volumeCycle, volumeWeight, volumeLabel, volumeClassCycle, volumeClassElapsed, volumeClassLabel, ridgeExtrude, ridgePhase, storeysExtrude, storeysPhase, storeysMapStep, storeysMapStepElapsed, storeysMapMinClass, storeysMapFlashClass, storeysMapPhase, usageRidgeIndex, usageRidgeBeatElapsed, usageRidgeExtrude, usageRidgePhase, rrCenter, calendarIndex, calendarElapsed, tochoIndex, tochoElapsed, calendarRidgeIndex, calendarRidgeElapsed, lensCenters, lensPhase, lensPhaseElapsed, rimCenter, rimElapsed, gazeBand, gazeBandPhase, gazeBandDeck, breathFactor, breathPhase, breathPhaseElapsed, linePulsePhase, linePulseHead, playing: !finished };
     }
     remaining -= shot.durationSec;
     from = to;
