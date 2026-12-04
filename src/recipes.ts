@@ -497,6 +497,29 @@ export interface Recipe {
     // Existing recipes never set this, so their behaviour is
     // unchanged. See EXP-072.md.
     yamanoteLine?: { heightM: number; widthM: number; speedMps: number; spacingM: number; sigmaM: number; base: number; pulse: number; chuo: boolean; ringLengthM: number; tint?: [number, number, number] };
+    // EXP-077 opt-in (viewer.ts / stage.ts / bendRoutesMesh.ts).
+    // bendRoutes is the barrier portrait: the tilesets ARE drawn
+    // (the routes thread the real fabric — this key is
+    // deliberately absent from the viewer's tileset-skip list),
+    // and a custom MeshDesc ribbon field (src/bendRoutesMesh.ts)
+    // draws the 11 baked hero routes of src/bendRoutes.ts (real
+    // Whereabouts walk geometries from the EXP-076 gate), each
+    // paired with its straight-line ghost derived from the
+    // route's own endpoints. All ribbons float at heightM over
+    // the anchor's tangent plane (a schematisation of the
+    // EXP-072 kind — a route carries no elevation) with widthM;
+    // routeBase / ghostBase are the shader's route and ghost
+    // intensities, tint the written colour solved
+    // DISPLAYED-first through B1's chain C (written
+    // (1.0, 0.227, 0) displays warm gold (236, 179, 125); the
+    // ghost at 0.14 displays (156, 86, 32) — see EXP-077.md).
+    // The staging clock is stage.ts's bendGroupAt on the
+    // loop-reduced elapsed (loopSec equals the loop total):
+    // groups assemble in the wide, then hold act emphases.
+    // routeCount mirrors BEND_META (asserted in the tests).
+    // Existing recipes never set this, so their behaviour is
+    // unchanged. See EXP-077.md.
+    bendRoutes?: { heightM: number; widthM: number; routeBase: number; ghostBase: number; tint: [number, number, number]; loopSec: number; routeCount: number };
     // EXP-073 opt-in (viewer.ts / stage.ts / editSparksMesh.ts).
     // editSparks is the year of edits: the tilesets ARE drawn
     // (the sparks flash over the real PLATEAU fabric — this key
@@ -2000,6 +2023,24 @@ export const RECIPES: Recipe[] = [
   // 0.747. EXP-075.md registers the design; the tests recompute
   // the margins from the baked polygons.
   { id: "exp075-vessel-residents", experiment: "EXP-075", title: "器と住人 / 色は1人あたりの建物量の級だけが決める", place: "tokyo", time: "shadowpm", mode: "standard", cameraOverride: { lng: 139.7671, lat: 35.6812, distance: 10500, heading: 0, pitch: -40 }, performance: { loop: true, clouds: "off", townMap: { classCount: 5, thresholds: [400, 2000, 10000, 50000], shades: [0.779, 0.296, 0.148, 0.084, 0.052], startSec: 2, stepSec: 3.6, flashSec: 0.45 }, shots: [{ camera: { lng: 139.7671, lat: 35.6812, distance: 10500, heading: 0, pitch: -40 }, durationSec: 8, ease: "inout" }, { camera: { lng: 139.76696, lat: 35.68148, distance: 2400, heading: 0, pitch: -40 }, durationSec: 8, ease: "out" }, { camera: { lng: 139.78575, lat: 35.66779, distance: 2800, heading: 0, pitch: -40 }, durationSec: 8, ease: "out" }] }, seed: 42, codeVersion: CODE_VERSION },
+  // EXP-077 『濠と線路』: the EXP-076 gate's re-specified seed —
+  // a portrait of the two barriers (the palace moats, Tokyo
+  // Station's rail mass) as 11 real walk routes (Whereabouts,
+  // the gate's cache) drawn as luminous ribbons at 75 m over
+  // the night fabric, each with its straight-line ghost at the
+  // same height. The height clears the corridor the bake
+  // measured (exp032 census: max building within 25 m of any
+  // hero polyline = 67 m, beside the Kyobashi route; 8 m of
+  // margin). Staging (stage.ts's bendGroupAt, 30 s loop):
+  // groups assemble in the wide (palace -> north -> south),
+  // then the palace act, then the station act. Framing under
+  // projCal (K = 1.25), computed over the raw geometries:
+  // wide 5,800 m / -52 holds ALL routes (worst 0.391, 0.760);
+  // the palace close (4,600 m) holds group 0 incl. its station
+  // tails (0.461, 0.681); the station close (3,400 m) holds
+  // groups 1+2 (0.234, 0.619). EXP-077.md registers the design;
+  // the tests recompute the margins from the baked routes.
+  { id: "exp077-bend-routes", experiment: "EXP-077", title: "濠と線路 / 曲がるのは直線のほう — 実経路とその幽霊", place: "tokyo", time: "night", mode: "standard", cameraOverride: { lng: 139.7570, lat: 35.6824, distance: 5800, heading: 320, pitch: -52 }, performance: { loop: true, clouds: "off", bendRoutes: { heightM: 75, widthM: 25, routeBase: 1, ghostBase: 0.14, tint: [1.0, 0.227, 0], loopSec: 30, routeCount: 11 }, shots: [{ camera: { lng: 139.7570, lat: 35.6824, distance: 5800, heading: 320, pitch: -52 }, durationSec: 10, ease: "inout" }, { camera: { lng: 139.7545, lat: 35.6852, distance: 4600, heading: 300, pitch: -46 }, durationSec: 10, ease: "inout" }, { camera: { lng: 139.7662, lat: 35.6802, distance: 3400, heading: 325, pitch: -44 }, durationSec: 10, ease: "out" }] }, seed: 42, codeVersion: CODE_VERSION },
 ];
 
 export function effectiveCamera(recipe: Recipe): PlaceDef["camera"] {
