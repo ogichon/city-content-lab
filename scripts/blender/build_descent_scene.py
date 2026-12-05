@@ -15,7 +15,7 @@ the film-lane mirror of EXP-068 (where only the sun moved).
 Recorded seed (docs/research-30daymapchallenge-2026.md, S4): "from a
 flat map at 40 km, one descent to LOD4 detail". The literal 40 km is
 NOT staged: the on-hand photo plane spans 2.6 x 2.25 km. The descent
-is staged honestly inside it — altitude 2,400 m -> 135 m.
+is staged honestly inside it — altitude 2,400 m -> 126 m.
 
 Session-1 design finding (from key stills): a single straight axis
 cannot serve both ends of the shot — the map read wants a near-nadir
@@ -56,11 +56,14 @@ HERO = "bldg_4ab21821-b73b-4ef2-95b4-de2859999fc7"  # Tokyo Port City Takeshiba 
 
 # --- Descent path (design, v2 — see header) --------------------------------
 LENS = float(argval("--lens", "85.0"))
-Z0, Z1 = 2400.0, 135.0                       # altitude law endpoints (m)
+Z0, Z1 = 2400.0, 126.0                       # altitude law endpoints (m)
 POS_CP = [Vector((100, -250, 2400)),         # start: nadir over the waterfront
           Vector((100, -250, 900)),          # the map shaft (pure vertical)
           Vector((270, -430, 270)),          # swing out over the bay
-          Vector((125, -235, 135))]          # end: SSE of the hero's SE corner
+          Vector((72, -169, 126))]           # end: SSE of the hero's SE corner,
+                                             # ~200 m from the aim (session-2
+                                             # closer landing: the LOD4 grid
+                                             # band is the payoff, land on it)
 AIM_CP = [Vector((100, -250, 0)),            # nadir ground point
           Vector((-70, -30, 70)),            # glide toward the hero
           Vector((-52, -14, 105))]           # the hero's SE corner / grid bay
