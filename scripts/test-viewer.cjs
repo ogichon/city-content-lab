@@ -6338,6 +6338,7 @@ console.log('PASS: EXP-085 flight routes (the owner\'s proposal as a spike — t
   assert.ok(viewer.includes('徒歩、到着 — 車はまだ走っている'), 'the walk-arrival caption states the car is still en route (distance, never time)');
   assert.ok(viewer.includes('徒歩 © OpenStreetMap contributors / 車 © Overture Maps + OpenStreetMap（ODbL）· Re:Earth Whereabouts'), 'the caption carries both route attributions + Whereabouts (ODbL, every frame)');
   assert.ok(viewer.includes('(stageState as any).racePhase'), 'the probe publishes the race state');
+  assert.ok(viewer.includes('raceButtons.forEach((b) => { b.style.background = ""; b.setAttribute("aria-current", "false"); });'), 'the pageshow reset clears the pair buttons highlight with the selection (no stale selected button after a bfcache restore)');
   assert.ok(viewer.includes(' · race '), 'the probe carries the race segment');
   assert.ok(viewer.includes('"raceRoutes", RaceRoutesDesc'), 'the race desc is registered');
   assert.ok(viewer.includes('lng: RACE_META.anchorLng'), 'the race mesh is anchored at the dataset anchor');

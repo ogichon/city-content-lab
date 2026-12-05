@@ -4222,6 +4222,7 @@ async function main() {
       // same latent behaviour and is not reset here; recorded in
       // EXP-086.md as an observed, out-of-scope item.)
       raceSel = -1; raceCaptionShown = "";
+      raceButtons.forEach((b) => { b.style.background = ""; b.setAttribute("aria-current", "false"); });
       (stageState as any).racePhase = undefined;
       if (waterPlane) {
         waterPlaneLevel = 0;
