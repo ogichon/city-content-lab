@@ -68,7 +68,7 @@ const stageCode = stripTypeScriptTypes(read('src/stage.ts')).replace(/^import .*
 const recipeCode = stripTypeScriptTypes(recipes).replaceAll('export ', '');
 const timeline = vm.runInNewContext(recipeCode + '\n' + stageCode + '\n({stageFrame, RECIPES, PLACES, frontDistanceAt, frontIntersectionPoints, aerialPerspectiveUpdate, shadowTestCondition, shadowModelProps, SHADOW_TEST_SUN_ISO, tintSpikeCondition, tintStepCondition});');
 const performances = timeline.RECIPES.filter(r => r.performance);
-assert.equal(performances.length, 61);
+assert.equal(performances.length, 62);
 for (const recipe of performances.filter(r => r.performance.progressCurve !== 'tide' && !r.performance.water)) {
   // The house form is 3 shots. EXP-051 session 2 is the one
   // scoped exception: its 8 shots are beat-aligned (a travel +
@@ -6099,3 +6099,121 @@ assert.ok(viewer.includes(' · pocket '), 'the probe publishes the pocket state'
 const desc081 = read('src/pocketRoutesMesh.ts');
 for (const marker of ['attribute float aGroup;', 'attribute float aKind;', 'attribute float aFade;', 'bendTaperAt', 'setEmphasis(e: [number, number, number, number, number, number])', 'POCKET_ROUTES', 'depthTest: true', 'const DEFAULT_TINT: [number, number, number] = [1.0, 0.227, 0];', 'uEmphasisA', 'uEmphasisB', 'uniform float uStationBase;', 'appendStationDot', 'const DEFAULT_STATION_BASE = 1.3;', 'vKind < 1.5 ? uGhostBase : uStationBase']) assert.ok(desc081.includes(marker), `desc: ${marker}`);
 console.log('PASS: EXP-081 pocket routes (the EXP-080 gate re-specified as a pocket portrait — 12 hero routes from the gate cache: Ryogoku 1 / Hamarikyu 2 / palace south 3 / Koto 3 / throat 2 / Ueno 1, gate figures verbatim (field-max excess 819 m at Ryogoku — the crossing is the bridge itself; field-max index 6.33x at Ueno, 89 m straight; largest drawn bend 319 m at the Hamarikyu wall), each route ending at ITS OWN station (no shared endpoint — the formal difference from EXP-077; shared-station pairs converge within metres), spacing <= 25 m, polylines summing to the gate walk lengths, every bend apex at taper fade >= 0.994 under the 200 m taper; one 60 m plane clearing the measured 42 m covered-corridor max; EXP-077s tint/ghost values verbatim (written (1.0, 0.227, 0) displays (236, 179, 125), ghost at 0.20 displays (173, 103, 46)); staging law assembles six groups in a geographic sweep in the wide, then holds act emphases {0,3} / {1,2,4} / {0,5} keyed to the closes, continuous across the whole loop incl. the wrap; framing under projCal: wide (0.564, 0.733), east (0.407, 0.708), south-west (0.337, 0.769), north (0.593, 0.468), all <= 0.8 and reproducing the offline analysis; tilesets drawn, viewer + desc wiring, ODbL attribution in the caption; SESSION 2 (CHECK 1 fixes): the extremes act hands its last 3 s to a Ueno micro beat — a fifth shot framed on the Ueno route own extent (worst (0.504, 0.702), the route spanning ~48% x 62% of the frame against the north close\'s pinned glyph span fx 0.094 x fy 0.084), the staging settles to group 5 alone over u 0.90 -> 0.93, the extremes and micro captions both carry Ueno\'s full figures (直線89m→徒歩566m（6.33倍）), and the desc draws station endpoint markers (soft discs, stationBase 1.3, exempt from the taper) so shared-station arrivals have a brightening destination during their group\'s act)');
+
+// EXP-085『時速300km』(the owner's own proposal): from Tokyo
+// Station, the viewer picks one of four baked destinations and
+// flies its real Whereabouts WALK route at a constant TRUE
+// 300 km/h (stage.ts's flightCameraAt / flightPointAt — the
+// laws are pure; the SELECTION state is the viewer's, so the
+// tick publishes the law's camera itself rather than through
+// stageFrame). The gate (EXP-085.md) found all seven candidates
+// in both modes and measured the walk durations at 300 km/h
+// inside the registered 20–100 s band — so the piece adopts no
+// adjusted speed, and the caption's seconds are the baked
+// lengths divided by the true speed.
+const tl085 = vm.runInNewContext(recipeCode + '\n' + stageCode + '\n({stageFrame, flightPointAt, flightCameraAt, RECIPES, PLACES});');
+const data085 = vm.runInNewContext(stripTypeScriptTypes(read('src/flightRoutes.ts')).replaceAll('export ', '') + '\n({FLIGHT_META, FLIGHT_ROUTES});');
+const exp085 = tl085.RECIPES.find(r => r.id === 'exp085-flight-routes');
+assert.ok(exp085, 'exp085 recipe exists');
+assert.equal(exp085.experiment, 'EXP-085');
+assert.equal(exp085.place, 'loop', 'the loop place: every route starts in Chiyoda fabric and the Tocho route ends inside the Shinjuku tileset');
+assert.equal(exp085.time, 'night', 'the line identity needs the night preset (EXP-030/047)');
+assert.ok(exp085.title.includes('時速300km'), 'title names the piece');
+assert.equal(tl085.PLACES.loop.tilesets.length, 3, 'the loop place draws all three tilesets (the flight streams the real fabric)');
+const cfg085 = exp085.performance.flightRoutes;
+assert.deepEqual(JSON.parse(JSON.stringify(cfg085)), { speedMps: 83.3333, widthM: 30, camUpM: 130, backM: 420, blendSec: 2.5, arrivalDistanceM: 900, arrivalPitchDeg: 34, arrivalHeadingOffsetDeg: 155, menuBase: 0.3, dimBase: 0.05, pathBase: 0.3, tint: [1.0, 0.227, 0], routeCount: 4 }, 'piece config = EXP-085.md design (true 300 km/h = 83.3333 m/s, unadjusted; chase camera 130 m above the route plane, 420 m behind the nose; arrival 900 m at -34 deg)');
+assert.equal(cfg085.speedMps, 83.3333, 'the flown speed is 300 km/h (300000/3600 = 83.3333) — the caption claims exactly this');
+assert.equal(exp085.performance.shots.length, 3, 'the shots are only the idle menu framing (the flight is viewer state)');
+assert.equal(exp085.performance.shots.reduce((s, x) => s + x.durationSec, 0), 24, 'the menu orbit loop is 24 s');
+for (const r of tl085.RECIPES) {
+  if (r.id !== 'exp085-flight-routes') assert.equal(r.performance?.flightRoutes, undefined, `${r.id} must not set flightRoutes`);
+}
+// The dataset, verbatim from the gate: four walk routes from
+// Tokyo Station (baked lengths EPSG:6677, the API's metres
+// beside them, corridor maxima from the exp032 + exp045
+// censuses, flight planes = corridor + 15 m, floor 60 m).
+const meta085 = data085.FLIGHT_META;
+assert.equal(meta085.anchorLng, 139.767049);
+assert.equal(meta085.anchorLat, 35.681126);
+assert.equal(meta085.routeCount, cfg085.routeCount, 'meta route count = the recipe routeCount (one source)');
+const expect085 = [
+  // id, name, baked lengthM, apiM, corridor25M, ribbonM, flight seconds at 300 km/h
+  ['tokyo-tower', '東京タワー', 3695, 3706, 43.4, 60, 44],
+  ['ueno', '上野駅', 4050, 4066, 78.2, 95, 49],
+  ['skytree', '東京スカイツリー', 5892, 5902, 167.2, 185, 71],
+  ['tocho', '東京都庁', 8130, 8135, 226, 245, 98],
+];
+assert.equal(data085.FLIGHT_ROUTES.length, 4);
+data085.FLIGHT_ROUTES.forEach((r, i) => {
+  const [id, name, lengthM, apiM, corridor25M, ribbonM] = expect085[i];
+  assert.equal(r.id, id); assert.equal(r.name, name);
+  assert.equal(r.lengthM, lengthM, `${id}: baked length (gate geometry, EPSG:6677)`);
+  assert.equal(r.apiM, apiM, `${id}: the API's own metres`);
+  assert.ok(Math.abs(r.lengthM - r.apiM) <= 20, `${id}: baked length and API metres agree within 20 m`);
+  assert.equal(r.corridor25M, corridor25M, `${id}: corridor maximum within 25 m (the gate's census measurement)`);
+  assert.equal(r.ribbonM, ribbonM, `${id}: flight plane = corridor + 15 m (floor 60 m)`);
+  assert.equal(r.pts[0], 0); assert.equal(r.pts[1], 0, `${id}: every route starts at the anchor (0, 0) — Tokyo Station`);
+  let recomputed = 0, maxSeg = 0;
+  for (let v = 1; v < r.pts.length / 2; v++) {
+    const seg = Math.hypot(r.pts[v * 2] - r.pts[(v - 1) * 2], r.pts[v * 2 + 1] - r.pts[(v - 1) * 2 + 1]);
+    recomputed += seg; maxSeg = Math.max(maxSeg, seg);
+  }
+  assert.ok(Math.abs(recomputed - r.lengthM) <= 2, `${id}: the baked polyline sums to lengthM (${recomputed.toFixed(1)} vs ${r.lengthM})`);
+  assert.ok(maxSeg <= 25.5, `${id}: vertex spacing <= 25 m (max ${maxSeg.toFixed(1)})`);
+});
+// The flight law: point interpolation, the chase camera, the
+// arrival blend — and the honest clock (headM = speed x t,
+// never more than the route's length).
+const anchor085 = { lng: meta085.anchorLng, lat: meta085.anchorLat };
+const kx085 = 111320 * Math.cos(anchor085.lat * Math.PI / 180);
+data085.FLIGHT_ROUTES.forEach((r, i) => {
+  const p0 = tl085.flightPointAt(r.pts, 0);
+  assert.equal(p0.e, 0); assert.equal(p0.n, 0, `${r.id}: arc 0 is the station`);
+  assert.ok(Math.abs(p0.totalM - r.lengthM) <= 2, `${r.id}: the law's total is the baked length`);
+  const pEnd = tl085.flightPointAt(r.pts, p0.totalM);
+  assert.ok(Math.abs(pEnd.e - r.pts[r.pts.length - 2]) < 0.2 && Math.abs(pEnd.n - r.pts[r.pts.length - 1]) < 0.2, `${r.id}: arc total lands on the last vertex`);
+  const f0 = tl085.flightCameraAt(tl085.PLACES.loop.camera, anchor085, r, cfg085, 0);
+  assert.equal(f0.phase, 'fly'); assert.equal(f0.headM, 0, `${r.id}: the flight opens at the station`);
+  assert.ok(Math.abs(f0.flySec - expect085[i][6]) <= 1, `${r.id}: flight time at 300 km/h is ${expect085[i][6]} s (got ${f0.flySec.toFixed(1)}) — the gate's measured duration`);
+  assert.equal(f0.camera.height, r.ribbonM, `${r.id}: the look-at point rides the route's flight plane`);
+  const fMid = tl085.flightCameraAt(tl085.PLACES.loop.camera, anchor085, r, cfg085, f0.flySec / 2);
+  assert.ok(Math.abs(fMid.headM - r.lengthM / 2) <= 2, `${r.id}: at half time the nose is at half length (constant true speed)`);
+  assert.ok(fMid.camera.pitch < -5 && fMid.camera.pitch > -35, `${r.id}: the chase pitch is a dive, not a glide (${fMid.camera.pitch.toFixed(1)} deg)`);
+  assert.ok(fMid.camera.distance > 200 && fMid.camera.distance < 500, `${r.id}: the chase distance is the backM/camUpM ray (${fMid.camera.distance.toFixed(0)} m)`);
+  const noseMid = tl085.flightPointAt(r.pts, fMid.headM);
+  const camE = (fMid.camera.lng - anchor085.lng) * kx085, camN = (fMid.camera.lat - anchor085.lat) * 110540;
+  assert.ok(Math.hypot(camE - noseMid.e, camN - noseMid.n) <= 2, `${r.id}: the camera target IS the nose point on the route`);
+  let prevHead = -1, prevE = null, prevN = null;
+  for (let t = 0; t <= f0.flySec; t += 0.25) {
+    const f = tl085.flightCameraAt(tl085.PLACES.loop.camera, anchor085, r, cfg085, t);
+    assert.ok(f.headM >= prevHead, `${r.id}: headM is monotone (t=${t})`);
+    prevHead = f.headM;
+    const e = (f.camera.lng - anchor085.lng) * kx085, n = (f.camera.lat - anchor085.lat) * 110540;
+    if (prevE !== null) assert.ok(Math.hypot(e - prevE, n - prevN) <= 21.5, `${r.id}: the target never jumps (t=${t}, step ${Math.hypot(e - prevE, n - prevN).toFixed(1)} m > the 300 km/h step 20.8 m)`);
+    prevE = e; prevN = n;
+  }
+  const fArr = tl085.flightCameraAt(tl085.PLACES.loop.camera, anchor085, r, cfg085, f0.flySec + cfg085.blendSec + 1);
+  assert.equal(fArr.phase, 'arrive', `${r.id}: after the blend the arrival framing holds`);
+  assert.ok(Math.abs(fArr.headM - r.lengthM) <= 2, `${r.id}: headM clamps at the route length`);
+  assert.equal(fArr.camera.lng, r.destLng); assert.equal(fArr.camera.lat, r.destLat, `${r.id}: the arrival framing targets the destination point`);
+  assert.equal(fArr.camera.distance, cfg085.arrivalDistanceM); assert.equal(fArr.camera.pitch, -cfg085.arrivalPitchDeg);
+  const fBlend = tl085.flightCameraAt(tl085.PLACES.loop.camera, anchor085, r, cfg085, f0.flySec + cfg085.blendSec / 2);
+  assert.equal(fBlend.phase, 'blend', `${r.id}: the blend phase separates fly and arrive`);
+});
+// Viewer + desc wiring (source contracts). The tileset skip
+// list must NOT name flightRoutes — the fabric is drawn (the
+// flight streams the real buildings below).
+assert.ok(!viewer.includes('flightRoutes ? []'), 'flightRoutes is absent from the tileset skip list (the routes thread the real fabric)');
+assert.ok(viewer.includes('view.registerMesh("flightRoutes", FlightRoutesDesc as any)'), 'viewer registers the flight desc');
+assert.ok(viewer.includes('flightMesh.ref.setFlight(flightSel, fc.headM)'), 'viewer drives the desc with the same headM the camera law published');
+assert.ok(viewer.includes('flightMesh.ref.setFlight(-1, 0)'), 'the menu state is published to the desc (all routes faint)');
+assert.ok(viewer.includes('flightCameraAt('), 'viewer flies the stage.ts law');
+assert.ok(viewer.includes('行き先を選んでください'), 'the menu caption invites the selection with the measured lengths');
+assert.ok(viewer.includes('を時速300kmで飛行中'), 'the flight caption claims exactly the flown speed (300 km/h, unadjusted)');
+assert.ok(viewer.includes('到着 — '), 'the arrival caption names the destination with its measured seconds');
+assert.ok(viewer.includes('© OpenStreetMap contributors（ODbL）· Re:Earth Whereabouts'), 'the caption carries the OSM attribution + Whereabouts source line (ODbL, every frame)');
+assert.ok(viewer.includes(' · flight '), 'the probe publishes the flight state');
+assert.ok(viewer.includes('東京駅にもどる'), 'the selector carries the return-to-menu button');
+const desc085 = read('src/flightRoutesMesh.ts');
+for (const marker of ['attribute float aSide;', 'attribute float aRoute;', 'attribute float aArc;', 'setFlight(active: number, headM: number)', 'FLIGHT_ROUTES', 'depthTest: true', 'const DEFAULT_TINT: [number, number, number] = [1.0, 0.227, 0];', 'uHeadM', 'uActive', 'uMenuBase', 'route.ribbonM']) assert.ok(desc085.includes(marker), `desc: ${marker}`);
+console.log('PASS: EXP-085 flight routes (the owner\'s proposal as a spike — the gate found all 7 candidates in both modes (walk ratios 1.12–1.30, drive 1.20–1.53, geometry/API agreement within 20 m, no suspect route); WALK adopted (shorter, lower-ratio, street-following; drive adds one-way detours and expressway jumps); four destinations baked (東京タワー 3,695 m / 上野駅 4,050 m / 東京スカイツリー 5,892 m / 東京都庁 8,130 m), each starting at the anchor (0,0), spacing <= 25 m, per-route flight planes 60 / 95 / 185 / 245 m = the measured 25 m-corridor maxima (43.4 / 78.2 / 167.2 / 226.0 m, exp032 + exp045 censuses) + 15 m; TRUE 300 km/h adopted with no adjustment (durations 44 / 49 / 71 / 98 s, all inside the registered 20–100 s band — the caption\'s seconds are length/speed, nothing else); the flight law: nose = speed x t clamped at the length, chase camera 420 m behind / 130 m above the plane, target continuous (<= the 20.8 m step), blend 2.5 s into the arrival framing at the destination point; menu state = all four routes faint with the destination buttons; tilesets drawn, viewer + desc wiring, ODbL attribution in the caption)');

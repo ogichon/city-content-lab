@@ -1,4 +1,4 @@
-import { stageFrame, lineStationAt, landingTimeSec, storeysTimeSec, sightLineFromCamera, corridorClass, recordClassOf, withinRadius, withinBand, skylineStateAt, volumeOf, brightnessForLog, volumeClassOf, volumeClassMoved, calendarLit, tochoLit, frontDistanceAt, storeysClassOf, townClassOf, calendarRidgeFactorsAt, aerialPerspectiveUpdate, shadowTestCondition, shadowModelProps, SHADOW_TEST_SUN_ISO, tintSpikeCondition, tintStepCondition } from "./stage";
+import { stageFrame, lineStationAt, landingTimeSec, storeysTimeSec, sightLineFromCamera, corridorClass, recordClassOf, withinRadius, withinBand, skylineStateAt, volumeOf, brightnessForLog, volumeClassOf, volumeClassMoved, calendarLit, tochoLit, frontDistanceAt, storeysClassOf, townClassOf, calendarRidgeFactorsAt, aerialPerspectiveUpdate, shadowTestCondition, shadowModelProps, SHADOW_TEST_SUN_ISO, tintSpikeCondition, tintStepCondition, flightCameraAt } from "./stage";
 import ThreeView, { Color } from "@navaramap/three";
 import { DefaultPlugin, type DefaultDescriptions } from "@navaramap/three-default-plugin";
 import { getRecipe, getRecipeOrNull, RECIPES, PLACES, TIMES, MATERIALS, seededRank, effectiveCamera } from "./recipes";
@@ -36,6 +36,8 @@ import { BendRoutesDesc } from "./bendRoutesMesh";
 import { BEND_META } from "./bendRoutes";
 import { PocketRoutesDesc } from "./pocketRoutesMesh";
 import { POCKET_META } from "./pocketRoutes";
+import { FlightRoutesDesc } from "./flightRoutesMesh";
+import { FLIGHT_META, FLIGHT_ROUTES } from "./flightRoutes";
 import { STOREYS_CELLS, STOREYS_RIDGE_META } from "./storeysCells";
 import { LIGHTING_CALENDAR_2026_10, LIGHTING_CALENDAR_META } from "./lightingCalendar";
 import { TOCHO_CALENDAR_2025_10, TOCHO_CALENDAR_META } from "./tochoCalendar";
@@ -388,6 +390,22 @@ async function main() {
   // gate record), never a runtime estimate.
   let pocketMesh: any;
   let pocketCaptionShown = "";
+  // EXP-085: flight state — the selection is the viewer's own
+  // (a stage has no click state), so unlike the laws above
+  // this state does NOT come from stageFrame: flightSel is
+  // the chosen FLIGHT_ROUTES index (-1 = the menu state) and
+  // flightStartedAt the performance.now() of the click. The
+  // tick computes the flight clock from it, asks stage.ts's
+  // flightCameraAt for the camera, overrides the shot camera,
+  // and hands the same headM to the desc's setFlight. The
+  // caption carries the dataset's own figures (FLIGHT_ROUTES —
+  // asserted by the build script against the EXP-085 gate
+  // record), never a runtime estimate.
+  let flightMesh: any;
+  let flightCaptionShown = "";
+  let flightSel = -1;
+  let flightStartedAt = 0;
+  const flightButtons: HTMLButtonElement[] = [];
   // EXP-073: spark state — the same pattern as the line's.
   // sparkMesh is the EditSparksDesc handle (undefined for
   // every other recipe); the tick publishes frame.sparkTime
@@ -679,6 +697,37 @@ async function main() {
     document.body.append(credits);
     const probe = document.createElement("p"); probe.id = "stage-probe"; probe.textContent = "probe init";
     document.body.append(probe);
+    if (recipe.performance?.flightRoutes) {
+      // EXP-085: the destination selector — the stage UI's own
+      // buttons (viewer.html's button styling), one per baked
+      // route plus the return-to-menu button. A click is the
+      // piece's only input: it sets the viewer's flight state
+      // (flightSel / flightStartedAt, declared with the other
+      // stage state) and the tick does the rest. The labels
+      // carry the dataset's own lengths (FLIGHT_ROUTES).
+      const bar = document.createElement("div");
+      bar.id = "flight-dests";
+      bar.style.cssText = "position:fixed;bottom:88px;left:50%;transform:translateX(-50%);display:flex;gap:8px;flex-wrap:wrap;justify-content:center;z-index:5;max-width:92vw";
+      const markActive = () => {
+        flightButtons.forEach((b, i) => {
+          const on = i === flightSel;
+          b.style.background = on ? "#26476a" : "";
+          b.setAttribute("aria-current", on ? "true" : "false");
+        });
+      };
+      FLIGHT_ROUTES.forEach((route, i) => {
+        const b = document.createElement("button");
+        b.textContent = `${route.name} ${(route.lengthM / 1000).toFixed(1)}km`;
+        b.addEventListener("click", () => { flightSel = i; flightStartedAt = performance.now(); markActive(); });
+        flightButtons.push(b);
+        bar.append(b);
+      });
+      const back = document.createElement("button");
+      back.textContent = "東京駅にもどる";
+      back.addEventListener("click", () => { flightSel = -1; markActive(); });
+      bar.append(back);
+      document.body.append(bar);
+    }
     // Time presets configure the scene at initialization only. Live time drift
     // is unsupported; timeFrom/timeTo remain part of the durable recipe.
   }
@@ -2117,6 +2166,29 @@ async function main() {
       } as any);
     } catch (error) { console.warn("pocket routes unavailable", error); }
   }
+  if (stage && recipe.performance?.flightRoutes) {
+    // EXP-085: the piece. Register the FlightRoutesDesc (the
+    // four baked destination routes, src/flightRoutes.ts) and
+    // add it at the dataset's own anchor — Tokyo Station, every
+    // route's start (FLIGHT_META), NOT the camera target: the
+    // geometry's ENU offsets are relative to that anchor, so
+    // every route lands on its real streets wherever the camera
+    // goes. Terrain-referenced at height 0 (each ribbon's flight
+    // plane is the dataset's ribbonM inside the geometry). The
+    // tilesets ARE loaded for this recipe (flightRoutes is
+    // absent from the tileset-skip chain): the routes thread
+    // the real fabric, and the flight streams the real PLATEAU
+    // buildings below. The stage tick drives the selection
+    // through handle.ref.setFlight().
+    try {
+      view.registerMesh("flightRoutes", FlightRoutesDesc as any);
+      flightMesh = view.addMesh({
+        geodetic: { lng: FLIGHT_META.anchorLng, lat: FLIGHT_META.anchorLat, height: 0, heightReference: "terrain" },
+        effectIds: ["ccl-bloom"],
+        flightRoutes: { widthM: recipe.performance.flightRoutes.widthM, menuBase: recipe.performance.flightRoutes.menuBase, dimBase: recipe.performance.flightRoutes.dimBase, pathBase: recipe.performance.flightRoutes.pathBase, tint: recipe.performance.flightRoutes.tint },
+      } as any);
+    } catch (error) { console.warn("flight routes unavailable", error); }
+  }
   if (stage && recipe.performance?.editSparks) {
     // EXP-073: the piece. Register the EditSparksDesc (the
     // year's human edits as decaying sparks, src/editSparks.ts)
@@ -2574,7 +2646,7 @@ async function main() {
   let probeSecs = 0;
   const renderProbeText = () => {
     const el = document.getElementById("stage-probe");
-    if (el) el.textContent = `probe ${probeSecs}s f${probeState.frames} ${stageStarted ? "run" : "wait"} · ${probeState.text}${(stageState as any).waterLevel !== undefined ? ` · w${((stageState as any).waterLevel as number).toFixed(1)}` : ""}${(stageState as any).bandHeight !== undefined ? ` · band${Math.round((stageState as any).bandHeight as number)}m` : ""}${(stageState as any).frontRadius !== undefined ? ` · front${Math.round((stageState as any).frontRadius as number)}m${(stageState as any).frontPlace ? ` ${(stageState as any).frontPlace}` : ""}` : ""}${(stageState as any).auditLabel !== undefined ? ` · audit ${(stageState as any).auditLabel} · 消去 用途${(stageState as any).auditVanishedCounts?.[1] ?? 0} 高さ${(stageState as any).auditVanishedCounts?.[3] ?? 0} 詳細${(stageState as any).auditVanishedCounts?.[4] ?? 0}` : ""}${(stageState as any).lookLabel !== undefined ? ` · look ${(stageState as any).lookLabel}` : ""}${(stageState as any).dropElapsed !== undefined ? ` · drop ${((stageState as any).dropElapsed as number).toFixed(1)}s landed ${(stageState as any).dropLanded ?? 0}` : ""}${(stageState as any).corridorPhase !== undefined ? ` · corridor p${(stageState as any).corridorPhase} blockers ${(stageState as any).corridorBlockers ?? 0} hidden ${(stageState as any).corridorHidden ?? 0}` : ""}${(stageState as any).recordElapsed !== undefined ? ` · record ${((stageState as any).recordElapsed as number).toFixed(1)}s 完全${(stageState as any).recordCounts?.[0] ?? 0} 部分${(stageState as any).recordCounts?.[1] ?? 0} 詳細なし${(stageState as any).recordCounts?.[2] ?? 0}` : ""}${(stageState as any).floorsElapsed !== undefined ? ` · floors ${(stageState as any).floorsAxis ?? ""} ${((stageState as any).floorsElapsed as number).toFixed(1)}s lit ${(stageState as any).floorsLit ?? 0}` : ""}${(stageState as any).radiusElapsed !== undefined ? ` · radius ${((stageState as any).radiusElapsed as number).toFixed(1)}s lit ${(stageState as any).radiusLit ?? 0}` : ""}${(stageState as any).usageCategory !== undefined ? ` · usage ${(stageState as any).usageCategory} ${((stageState as any).usageElapsed as number).toFixed(1)}s lit ${(stageState as any).usageLit ?? 0}` : ""}${(stageState as any).ruCategory !== undefined ? ` · ru ${(stageState as any).ruCategory} ${((stageState as any).ruPhaseElapsed as number).toFixed(1)}s lit ${(stageState as any).ruLit ?? 0}` : ""}${(stageState as any).rimElapsed !== undefined ? ` · rim ${((stageState as any).rimElapsed as number).toFixed(1)}s lit ${(stageState as any).rimLit ?? 0}` : ""}${(stageState as any).skylineThreshold !== undefined ? ` · skyline ${Math.round((stageState as any).skylineThreshold as number)}m lit ${(stageState as any).skylineLit ?? 0}` : ""}${(stageState as any).volumeLabel !== undefined ? ` · volume ${(stageState as any).volumeLabel} w${((stageState as any).volumeWeight as number).toFixed(2)} pop ${(stageState as any).volumePop ?? 0}` : ""}${(stageState as any).volumeClassLabel !== undefined ? ` · vclass ${(stageState as any).volumeClassLabel} pop ${(stageState as any).vclassPop ?? 0}` : ""}${(stageState as any).calendarKind !== undefined ? ` · calendar ${(stageState as any).calendarDate} ${(stageState as any).calendarKind} lit ${(stageState as any).calendarLit ?? 0}` : ""}${(stageState as any).tochoKind !== undefined ? ` · tocho ${(stageState as any).tochoDate} ${(stageState as any).tochoKind} lit ${(stageState as any).tochoLit ?? 0}` : ""}${(stageState as any).calendarRidgeKind !== undefined ? ` · calridge ${(stageState as any).calendarRidgeDate} ${(stageState as any).calendarRidgeKind} f${((stageState as any).calendarRidgeFactors ?? []).map((f: number) => f.toFixed(1)).join("/")}` : ""}${(stageState as any).shadowDiag ? ` · shadowdiag viewers ${(stageState as any).shadowViewerCount ?? "?"} enabled ${(stageState as any).shadowViewersEnabled ? "on" : "off"}` : ""}${(stageState as any).apInscatter !== undefined ? ` · apinscatter ${(stageState as any).apInscatter}` : ""}${(stageState as any).shadowTest ? ` · shadowtest ${(stageState as any).shadowTest}${(stageState as any).shadowTest === "depthfix" ? ` patched ${(stageState as any).shadowPatched ?? 0}` : ""}` : ""}${(stageState as any).tintSpike ? ` · tintspike ${(stageState as any).tintSpike} n${(stageState as any).tintSpikeEvals ?? 0} last ${(stageState as any).tintSpikeLast ? `#${((stageState as any).tintSpikeLast.hex as number).toString(16).padStart(6, "0")} rgb ${((stageState as any).tintSpikeLast.rgb as number[]).map((v: number) => v.toFixed(3)).join("/")}` : "-"}` : ""}${(stageState as any).tintStep !== undefined ? ` · tintstep ${(stageState as any).tintStep} n${(stageState as any).tintStepEvals ?? 0} last ${(stageState as any).tintStepLast ? `#${((stageState as any).tintStepLast.hex as number).toString(16).padStart(6, "0")} rgb ${((stageState as any).tintStepLast.rgb as number[]).map((v: number) => v.toFixed(3)).join("/")}` : "-"}` : ""}${(stageState as any).gazeBand !== undefined ? ` · gaze ${Math.round((stageState as any).gazeBand as number)}m ${(stageState as any).gazeBandPhase ?? ""}${(stageState as any).gazeTargetM !== undefined ? ` target ${Math.round((stageState as any).gazeTargetM as number)}m` : ""}` : ""}${(stageState as any).breathPhase !== undefined ? ` · breath ${(stageState as any).breathPhase} ${(((stageState as any).breathFactor as number) ?? 0).toFixed(2)}` : ""}${(stageState as any).townMapPhase !== undefined ? ` · town ${(stageState as any).townMapPhase} step ${(stageState as any).townMapStep ?? 0} minclass ${(stageState as any).townMapMinClass ?? "-"}` : ""}${(stageState as any).townReliefPhase !== undefined ? ` · relief ${(stageState as any).townReliefPhase} step ${(stageState as any).townReliefStep ?? 0} minclass ${(stageState as any).townReliefMinClass ?? "-"}` : ""}${(stageState as any).linePulseHead !== undefined ? ` · line head ${Math.round((stageState as any).linePulseHead as number)}m ${(stageState as any).lineStation ?? ""}` : ""}${(stageState as any).bendPhase !== undefined ? ` · bend ${(stageState as any).bendPhase} routes ${BEND_META.routeCount} e${(((stageState as any).bendEmphasis ?? []) as number[]).map((v: number) => v.toFixed(2)).join("/")}` : ""}${(stageState as any).pocketPhase !== undefined ? ` · pocket ${(stageState as any).pocketPhase} routes ${POCKET_META.routeCount} e${(((stageState as any).pocketEmphasis ?? []) as number[]).map((v: number) => v.toFixed(2)).join("/")}` : ""}${(stageState as any).sparkDate !== undefined ? ` · spark ${(stageState as any).sparkDate}` : ""}`;
+    if (el) el.textContent = `probe ${probeSecs}s f${probeState.frames} ${stageStarted ? "run" : "wait"} · ${probeState.text}${(stageState as any).waterLevel !== undefined ? ` · w${((stageState as any).waterLevel as number).toFixed(1)}` : ""}${(stageState as any).bandHeight !== undefined ? ` · band${Math.round((stageState as any).bandHeight as number)}m` : ""}${(stageState as any).frontRadius !== undefined ? ` · front${Math.round((stageState as any).frontRadius as number)}m${(stageState as any).frontPlace ? ` ${(stageState as any).frontPlace}` : ""}` : ""}${(stageState as any).auditLabel !== undefined ? ` · audit ${(stageState as any).auditLabel} · 消去 用途${(stageState as any).auditVanishedCounts?.[1] ?? 0} 高さ${(stageState as any).auditVanishedCounts?.[3] ?? 0} 詳細${(stageState as any).auditVanishedCounts?.[4] ?? 0}` : ""}${(stageState as any).lookLabel !== undefined ? ` · look ${(stageState as any).lookLabel}` : ""}${(stageState as any).dropElapsed !== undefined ? ` · drop ${((stageState as any).dropElapsed as number).toFixed(1)}s landed ${(stageState as any).dropLanded ?? 0}` : ""}${(stageState as any).corridorPhase !== undefined ? ` · corridor p${(stageState as any).corridorPhase} blockers ${(stageState as any).corridorBlockers ?? 0} hidden ${(stageState as any).corridorHidden ?? 0}` : ""}${(stageState as any).recordElapsed !== undefined ? ` · record ${((stageState as any).recordElapsed as number).toFixed(1)}s 完全${(stageState as any).recordCounts?.[0] ?? 0} 部分${(stageState as any).recordCounts?.[1] ?? 0} 詳細なし${(stageState as any).recordCounts?.[2] ?? 0}` : ""}${(stageState as any).floorsElapsed !== undefined ? ` · floors ${(stageState as any).floorsAxis ?? ""} ${((stageState as any).floorsElapsed as number).toFixed(1)}s lit ${(stageState as any).floorsLit ?? 0}` : ""}${(stageState as any).radiusElapsed !== undefined ? ` · radius ${((stageState as any).radiusElapsed as number).toFixed(1)}s lit ${(stageState as any).radiusLit ?? 0}` : ""}${(stageState as any).usageCategory !== undefined ? ` · usage ${(stageState as any).usageCategory} ${((stageState as any).usageElapsed as number).toFixed(1)}s lit ${(stageState as any).usageLit ?? 0}` : ""}${(stageState as any).ruCategory !== undefined ? ` · ru ${(stageState as any).ruCategory} ${((stageState as any).ruPhaseElapsed as number).toFixed(1)}s lit ${(stageState as any).ruLit ?? 0}` : ""}${(stageState as any).rimElapsed !== undefined ? ` · rim ${((stageState as any).rimElapsed as number).toFixed(1)}s lit ${(stageState as any).rimLit ?? 0}` : ""}${(stageState as any).skylineThreshold !== undefined ? ` · skyline ${Math.round((stageState as any).skylineThreshold as number)}m lit ${(stageState as any).skylineLit ?? 0}` : ""}${(stageState as any).volumeLabel !== undefined ? ` · volume ${(stageState as any).volumeLabel} w${((stageState as any).volumeWeight as number).toFixed(2)} pop ${(stageState as any).volumePop ?? 0}` : ""}${(stageState as any).volumeClassLabel !== undefined ? ` · vclass ${(stageState as any).volumeClassLabel} pop ${(stageState as any).vclassPop ?? 0}` : ""}${(stageState as any).calendarKind !== undefined ? ` · calendar ${(stageState as any).calendarDate} ${(stageState as any).calendarKind} lit ${(stageState as any).calendarLit ?? 0}` : ""}${(stageState as any).tochoKind !== undefined ? ` · tocho ${(stageState as any).tochoDate} ${(stageState as any).tochoKind} lit ${(stageState as any).tochoLit ?? 0}` : ""}${(stageState as any).calendarRidgeKind !== undefined ? ` · calridge ${(stageState as any).calendarRidgeDate} ${(stageState as any).calendarRidgeKind} f${((stageState as any).calendarRidgeFactors ?? []).map((f: number) => f.toFixed(1)).join("/")}` : ""}${(stageState as any).shadowDiag ? ` · shadowdiag viewers ${(stageState as any).shadowViewerCount ?? "?"} enabled ${(stageState as any).shadowViewersEnabled ? "on" : "off"}` : ""}${(stageState as any).apInscatter !== undefined ? ` · apinscatter ${(stageState as any).apInscatter}` : ""}${(stageState as any).shadowTest ? ` · shadowtest ${(stageState as any).shadowTest}${(stageState as any).shadowTest === "depthfix" ? ` patched ${(stageState as any).shadowPatched ?? 0}` : ""}` : ""}${(stageState as any).tintSpike ? ` · tintspike ${(stageState as any).tintSpike} n${(stageState as any).tintSpikeEvals ?? 0} last ${(stageState as any).tintSpikeLast ? `#${((stageState as any).tintSpikeLast.hex as number).toString(16).padStart(6, "0")} rgb ${((stageState as any).tintSpikeLast.rgb as number[]).map((v: number) => v.toFixed(3)).join("/")}` : "-"}` : ""}${(stageState as any).tintStep !== undefined ? ` · tintstep ${(stageState as any).tintStep} n${(stageState as any).tintStepEvals ?? 0} last ${(stageState as any).tintStepLast ? `#${((stageState as any).tintStepLast.hex as number).toString(16).padStart(6, "0")} rgb ${((stageState as any).tintStepLast.rgb as number[]).map((v: number) => v.toFixed(3)).join("/")}` : "-"}` : ""}${(stageState as any).gazeBand !== undefined ? ` · gaze ${Math.round((stageState as any).gazeBand as number)}m ${(stageState as any).gazeBandPhase ?? ""}${(stageState as any).gazeTargetM !== undefined ? ` target ${Math.round((stageState as any).gazeTargetM as number)}m` : ""}` : ""}${(stageState as any).breathPhase !== undefined ? ` · breath ${(stageState as any).breathPhase} ${(((stageState as any).breathFactor as number) ?? 0).toFixed(2)}` : ""}${(stageState as any).townMapPhase !== undefined ? ` · town ${(stageState as any).townMapPhase} step ${(stageState as any).townMapStep ?? 0} minclass ${(stageState as any).townMapMinClass ?? "-"}` : ""}${(stageState as any).townReliefPhase !== undefined ? ` · relief ${(stageState as any).townReliefPhase} step ${(stageState as any).townReliefStep ?? 0} minclass ${(stageState as any).townReliefMinClass ?? "-"}` : ""}${(stageState as any).linePulseHead !== undefined ? ` · line head ${Math.round((stageState as any).linePulseHead as number)}m ${(stageState as any).lineStation ?? ""}` : ""}${(stageState as any).bendPhase !== undefined ? ` · bend ${(stageState as any).bendPhase} routes ${BEND_META.routeCount} e${(((stageState as any).bendEmphasis ?? []) as number[]).map((v: number) => v.toFixed(2)).join("/")}` : ""}${(stageState as any).pocketPhase !== undefined ? ` · pocket ${(stageState as any).pocketPhase} routes ${POCKET_META.routeCount} e${(((stageState as any).pocketEmphasis ?? []) as number[]).map((v: number) => v.toFixed(2)).join("/")}` : ""}${(stageState as any).flightPhase !== undefined ? ` · flight ${(stageState as any).flightDest ?? "menu"} ${(stageState as any).flightPhase} ${Math.round((stageState as any).flightHeadM as number)}m` : ""}${(stageState as any).sparkDate !== undefined ? ` · spark ${(stageState as any).sparkDate}` : ""}`;
   };
   if (stage) {
     try { (view as any).on("postRender", probeHandler); } catch (error) { probeState.text = `on-err ${(error as any)?.name ?? "unknown"}`; }
@@ -3289,6 +3361,65 @@ async function main() {
         const captionText = `${recipe.title} / ${phaseText081} · ${pocketSrc}`;
         if (captionText !== pocketCaptionShown) {
           pocketCaptionShown = captionText;
+          (stageState as any).caption = captionText;
+          const captionEl = document.getElementById("stage-caption");
+          if (captionEl) captionEl.textContent = captionText;
+          renderProbeText();
+        }
+      }
+      if (recipe.performance?.flightRoutes) {
+        // EXP-085: the flight — the one staging state that is
+        // NOT stageFrame's (the selection is a click; see the
+        // state declaration). Every tick: hand the selection to
+        // the desc (setFlight — the menu state is active -1),
+        // and while a flight runs, override the shot camera
+        // with stage.ts's flightCameraAt on the flight clock
+        // (the SAME headM goes to the desc, so the ribbon's
+        // flown band and the viewpoint's nose never disagree).
+        // The camera override is a second setCamera in the same
+        // tick, after the shot camera — during a flight the
+        // piece's camera IS the flight law; in the menu state
+        // the recipe's shots hold the framing untouched. The
+        // caption names the destination with the dataset's own
+        // figures (FLIGHT_ROUTES: lengthM is the baked length;
+        // the seconds are lengthM / speedMps at the true
+        // 300 km/h — no adjusted figure exists in the piece).
+        // The source line rides every frame (the routes are
+        // ODbL). Rewritten only when the composed text changes
+        // (the EXP-039 caption discipline); the remaining-seconds
+        // readout changes once a second by construction.
+        const cfg085 = recipe.performance.flightRoutes;
+        const flightSrc = "経路 © OpenStreetMap contributors（ODbL）· Re:Earth Whereabouts · 建物 PLATEAU";
+        let phaseText085: string;
+        if (flightSel < 0) {
+          (stageState as any).flightPhase = "menu";
+          (stageState as any).flightDest = undefined;
+          (stageState as any).flightHeadM = 0;
+          if (flightMesh) {
+            try { flightMesh.ref.setFlight(-1, 0); }
+            catch (error) { console.warn("flight selection unavailable", error); }
+          }
+          phaseText085 = `行き先を選んでください — ${FLIGHT_ROUTES.map((r) => `${r.name} ${(r.lengthM / 1000).toFixed(1)}km`).join(" · ")}（徒歩最短経路を時速300kmで飛ぶ）`;
+        } else {
+          const route085 = FLIGHT_ROUTES[flightSel];
+          const t085 = (performance.now() - flightStartedAt) / 1000;
+          const fc = flightCameraAt(PLACES[recipe.place].camera, { lng: FLIGHT_META.anchorLng, lat: FLIGHT_META.anchorLat }, route085, cfg085, t085);
+          view.setCamera(fc.camera);
+          (stageState as any).flightPhase = fc.phase;
+          (stageState as any).flightDest = route085.name;
+          (stageState as any).flightHeadM = fc.headM;
+          if (flightMesh) {
+            try { flightMesh.ref.setFlight(flightSel, fc.headM); }
+            catch (error) { console.warn("flight selection unavailable", error); }
+          }
+          const km085 = (route085.lengthM / 1000).toFixed(1);
+          phaseText085 = fc.phase === "fly"
+            ? `東京駅 → ${route085.name} · ${km085}km を時速300kmで飛行中 · 残り約${Math.max(0, Math.ceil(fc.flySec - t085))}秒`
+            : `到着 — ${route085.name} · ${km085}km を ${Math.round(fc.flySec)}秒（時速300km）`;
+        }
+        const captionText = `${recipe.title} / ${phaseText085} · ${flightSrc}`;
+        if (captionText !== flightCaptionShown) {
+          flightCaptionShown = captionText;
           (stageState as any).caption = captionText;
           const captionEl = document.getElementById("stage-caption");
           if (captionEl) captionEl.textContent = captionText;
