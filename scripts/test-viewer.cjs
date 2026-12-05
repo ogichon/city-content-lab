@@ -68,7 +68,7 @@ const stageCode = stripTypeScriptTypes(read('src/stage.ts')).replace(/^import .*
 const recipeCode = stripTypeScriptTypes(recipes).replaceAll('export ', '');
 const timeline = vm.runInNewContext(recipeCode + '\n' + stageCode + '\n({stageFrame, RECIPES, PLACES, frontDistanceAt, frontIntersectionPoints, aerialPerspectiveUpdate, shadowTestCondition, shadowModelProps, SHADOW_TEST_SUN_ISO, tintSpikeCondition, tintStepCondition});');
 const performances = timeline.RECIPES.filter(r => r.performance);
-assert.equal(performances.length, 62);
+assert.equal(performances.length, 63);
 for (const recipe of performances.filter(r => r.performance.progressCurve !== 'tide' && !r.performance.water)) {
   // The house form is 3 shots. EXP-051 session 2 is the one
   // scoped exception: its 8 shots are beat-aligned (a travel +
@@ -6235,3 +6235,122 @@ assert.ok(viewer.includes('東京駅にもどる'), 'the selector carries the re
 const desc085 = read('src/flightRoutesMesh.ts');
 for (const marker of ['attribute float aSide;', 'attribute float aRoute;', 'attribute float aArc;', 'setFlight(active: number, headM: number, drawM: number)', 'FLIGHT_ROUTES', 'depthTest: true', 'const DEFAULT_TINT: [number, number, number] = [1.0, 0.227, 0];', 'uHeadM', 'uDrawM', 'uActive', 'uMenuBase', 'route.hs', 'if (vArc > uDrawM) discard;']) assert.ok(desc085.includes(marker), `desc: ${marker}`);
 console.log('PASS: EXP-085 flight routes (the owner\'s proposal as a spike — the gate found all 7 candidates in both modes (walk ratios 1.12–1.30, drive 1.20–1.53, geometry/API agreement within 20 m, no suspect route); WALK adopted (shorter, lower-ratio, street-following; drive adds one-way detours and expressway jumps); four destinations baked (東京タワー 3,695 m / 上野駅 4,050 m / 東京スカイツリー 5,892 m / 東京都庁 8,130 m), each starting at the anchor (0,0), spacing <= 25 m; SESSION 2 (owner CHECK 1: the session-1 flat planes floated a median 43–210 m above the local fabric and the line read detached from the streets; the baked geometry itself was faithful to the raw routes within 0.07 m) — the planes are replaced by per-vertex DRAPE profiles (>= 12 m above the max census building within 25 m of the centreline — corridor maxima 43.4 / 78.2 / 167.2 / 226.0 m, exp032 + exp045 censuses — floor 15 m, grade <= 0.10, bake-asserted per vertex; medians 15.0 / 40.8 / 32.0 / 37.7 m, maxima 55.4 / 90.2 / 179.2 / 238.0 m only at their obstacles), the chase camera lowered to 240 m behind / 60 m above the nose, and the selected route now DRAWS PROGRESSIVELY (the owner\'s addition: the frontier rides drawLeadM = 600 m ahead of the nose, the shader discards beyond it, the whole route stands drawn at arrival; the menu keeps all four routes faint and full-length); TRUE 300 km/h adopted with no adjustment (durations 44 / 49 / 71 / 98 s, all inside the registered 20–100 s band — the caption\'s seconds are length/speed, nothing else); the flight law: nose = speed x t clamped at the length, its height the drape height at the nose, target continuous (<= the 20.8 m step), blend 2.5 s into the arrival framing at the destination point; tilesets drawn, viewer + desc wiring, ODbL attribution in the caption)');
+// EXP-086: the distance race (the gate's re-specified form —
+// the TIME race was rejected on the gate's own measurements:
+// the router's car seconds are free-flow and the walk wins on
+// time in 0 of 9 pairs; the owner approved the distance reframe
+// 2026-12-06). Contract: the recipe carries the race config
+// verbatim; the baked dataset IS the gate record (the build
+// script asserts the API metres against the gate table; here
+// the table is pinned again, with the endpoint gaps and the
+// one measured corridor); polylines sum to the baked lengths
+// at <= 25 m spacing (EXP-072's bake discipline); the race law
+// is FAIR — at one shared speed both heads are identical until
+// the walk arrives, the walk leg takes exactly raceSec, the car
+// is still en route by exactly the measured difference, and the
+// cycle wraps; the viewer wires the selection state, the pair
+// buttons and the captions (figures + rule + detour cause +
+// ODbL attribution); the desc carries the race bands. No
+// travel-time figure exists anywhere in the piece.
+{
+  const tl086 = vm.runInNewContext(recipeCode + '\n' + stageCode + '\n({raceHeadsAt, RECIPES, PLACES});');
+  const exp086 = tl086.RECIPES.find((r) => r.id === 'exp086-distance-race');
+  assert.ok(exp086, 'exp086-distance-race recipe exists');
+  assert.deepEqual(JSON.parse(JSON.stringify(exp086.performance.raceRoutes)), { raceSec: 24, holdSec: 6, widthM: 26, menuBase: 0.3, dimBase: 0.05, pathBase: 0.3, walkTint: [1.0, 0.227, 0], carTint: [0.19, 0.42, 0.76], pairCount: 3 });
+  assert.equal(exp086.place, 'loop');
+  assert.equal(exp086.time, 'night');
+  const data086 = vm.runInNewContext(stripTypeScriptTypes(read('src/raceRoutes.ts')).replaceAll('export ', '') + '\n({RACE_META, RACE_PAIRS});');
+  assert.equal(data086.RACE_META.anchorLng, 139.72159); assert.equal(data086.RACE_META.anchorLat, 35.676176);
+  assert.equal(data086.RACE_META.pairCount, 3);
+  assert.equal(exp086.performance.raceRoutes.pairCount, data086.RACE_META.pairCount, 'the recipe pairCount mirrors the dataset');
+  const expect086 = [
+    // id, walkApiM, driveApiM, ratio, walkLengthM, driveLengthM, startGapM, goalGapM, corridor25M, planeM, camLng, camLat, camDistanceM
+    ['shinagawa', 1216, 2520, 2.07, 1215, 2520, 59, 164, null, 50, 139.739201, 35.627377, 2560],
+    ['ikebukuro', 552, 873, 1.58, 550, 873, 0, 9, null, 50, 139.710385, 35.728285, 1100],
+    ['shinjuku', 679, 961, 1.42, 678, 961, 0, 0, 45.8, 60, 139.701053, 35.690046, 1214],
+  ];
+  assert.equal(data086.RACE_PAIRS.length, 3);
+  data086.RACE_PAIRS.forEach((p, i) => {
+    const e = expect086[i];
+    assert.equal(p.id, e[0]); assert.equal(p.walkApiM, e[1], `${p.id}: walk metres = the gate figure`);
+    assert.equal(p.driveApiM, e[2], `${p.id}: drive metres = the gate figure`);
+    assert.equal(p.ratio, e[3]); assert.equal(p.walkLengthM, e[4]); assert.equal(p.driveLengthM, e[5]);
+    assert.equal(p.startGapM, e[6]); assert.equal(p.goalGapM, e[7]);
+    assert.equal(p.corridor25M, e[8]); assert.equal(p.planeM, e[9]);
+    assert.equal(p.camLng, e[10]); assert.equal(p.camLat, e[11]); assert.equal(p.camDistanceM, e[12]);
+    assert.equal(p.camHeadingDeg, 0); assert.equal(p.camPitchDeg, 48);
+    assert.ok(Math.abs(p.driveApiM / p.walkApiM - p.ratio) <= 0.0051, `${p.id}: the ratio is the two API figures' quotient`);
+    assert.ok(p.cause.length > 0 && p.startName.length > 0 && p.goalName.length > 0, `${p.id}: endpoints + detour cause named`);
+    for (const key of ['walkPts', 'drivePts']) {
+      const pts = p[key];
+      assert.ok(pts.length >= 8 && pts.length % 2 === 0, `${p.id} ${key}: flat ENU pairs`);
+      let sum = 0;
+      for (let k = 2; k < pts.length; k += 2) {
+        const seg = Math.hypot(pts[k] - pts[k - 2], pts[k + 1] - pts[k - 1]);
+        assert.ok(seg <= 25.05, `${p.id} ${key}: vertex spacing <= 25 m (the bake subdivides at 25 m and rounds coordinates to centimetres, so a subdivided segment can read 25.02)`);
+        sum += seg;
+      }
+      const len = key === 'walkPts' ? p.walkLengthM : p.driveLengthM;
+      assert.ok(Math.abs(sum - len) <= 0.51, `${p.id} ${key}: the polyline sums to its baked length`);
+    }
+  });
+  // The race law: fairness first — identical heads at one
+  // shared speed until the walk arrives; the walk leg is
+  // exactly raceSec; at that moment the car has exactly the
+  // measured difference left; then the car arrives and the
+  // cycle holds and wraps.
+  const cfg086 = exp086.performance.raceRoutes;
+  for (const p of data086.RACE_PAIRS) {
+    const h0 = tl086.raceHeadsAt(p, cfg086, 0);
+    assert.equal(h0.walkHeadM, 0); assert.equal(h0.carHeadM, 0);
+    assert.equal(h0.walkSec, cfg086.raceSec, `${p.id}: the walk leg takes raceSec by construction`);
+    assert.ok(Math.abs(h0.speedMps - p.walkLengthM / cfg086.raceSec) <= 1e-9, `${p.id}: one shared speed, derived from the walk leg`);
+    assert.ok(Math.abs(h0.carSec - cfg086.raceSec * (p.driveLengthM / p.walkLengthM)) <= 1e-6, `${p.id}: the car leg is raceSec x the length ratio`);
+    assert.equal(h0.cycleSec, h0.carSec + cfg086.holdSec);
+    const hMid = tl086.raceHeadsAt(p, cfg086, cfg086.raceSec / 2);
+    assert.equal(hMid.walkHeadM, hMid.carHeadM, `${p.id}: FAIR — identical heads at the shared speed before any arrival`);
+    assert.ok(!hMid.walkDone && !hMid.carDone);
+    // Sampled, not just the midpoint: at every sampled time
+    // before the walk arrives, both heads equal speed x t
+    // exactly — the fairness is linear shared motion, not two
+    // curves that happen to meet once.
+    for (const frac of [0.1, 0.25, 0.5, 0.75, 0.9]) {
+      const hs = tl086.raceHeadsAt(p, cfg086, cfg086.raceSec * frac);
+      const expectM = h0.speedMps * cfg086.raceSec * frac;
+      assert.ok(Math.abs(hs.walkHeadM - expectM) <= 0.01 && Math.abs(hs.carHeadM - expectM) <= 0.01, `${p.id}: at ${frac} of the walk leg both heads are at speed x t (${expectM.toFixed(1)} m)`);
+    }
+    const hWalk = tl086.raceHeadsAt(p, cfg086, cfg086.raceSec);
+    assert.ok(hWalk.walkDone, `${p.id}: the pedestrian arrives at raceSec`);
+    assert.ok(!hWalk.carDone, `${p.id}: the car is still en route when the pedestrian arrives`);
+    assert.ok(Math.abs(hWalk.carRemainingM - (p.driveLengthM - p.walkLengthM)) <= 0.01, `${p.id}: what remains is exactly the measured length difference`);
+    const hCar = tl086.raceHeadsAt(p, cfg086, h0.carSec + 0.01);
+    assert.ok(hCar.carDone && hCar.phase === 'hold', `${p.id}: the car arrives, then the hold`);
+    const hWrap = tl086.raceHeadsAt(p, cfg086, h0.cycleSec + 5);
+    const h5 = tl086.raceHeadsAt(p, cfg086, 5);
+    assert.ok(Math.abs(hWrap.walkHeadM - h5.walkHeadM) <= 0.01 && Math.abs(hWrap.carHeadM - h5.carHeadM) <= 0.01, `${p.id}: the cycle wraps — the race replays`);
+  }
+  const viewer = read('src/viewer.ts');
+  assert.ok(viewer.includes('raceHeadsAt'), 'the viewer drives the race law');
+  assert.ok(viewer.includes('id = "race-pairs"'), 'the pair selector bar exists');
+  assert.ok(viewer.includes('RACE_PAIRS.forEach'), 'one button per baked pair');
+  assert.ok(viewer.includes('一覧にもどる'), 'the selector carries the return-to-menu button');
+  assert.ok(viewer.includes('車の迂回： '), 'the caption names the pair detour cause');
+  assert.ok(viewer.includes('徒歩、到着 — 車はまだ走っている'), 'the walk-arrival caption states the car is still en route (distance, never time)');
+  assert.ok(viewer.includes('徒歩 © OpenStreetMap contributors / 車 © Overture Maps + OpenStreetMap（ODbL）· Re:Earth Whereabouts'), 'the caption carries both route attributions + Whereabouts (ODbL, every frame)');
+  assert.ok(viewer.includes('(stageState as any).racePhase'), 'the probe publishes the race state');
+  assert.ok(viewer.includes('raceButtons.forEach((b) => { b.style.background = ""; b.setAttribute("aria-current", "false"); });'), 'the pageshow reset clears the pair buttons highlight with the selection (no stale selected button after a bfcache restore)');
+  assert.ok(viewer.includes(' · race '), 'the probe carries the race segment');
+  assert.ok(viewer.includes('"raceRoutes", RaceRoutesDesc'), 'the race desc is registered');
+  assert.ok(viewer.includes('lng: RACE_META.anchorLng'), 'the race mesh is anchored at the dataset anchor');
+  const skipLine = viewer.split('\n').find((l) => l.includes('place.tilesets)'));
+  assert.ok(skipLine && !skipLine.includes('raceRoutes'), 'raceRoutes is absent from the tileset-skip chain (tilesets drawn)');
+  // The no-travel-time guarantee, scoped honestly: the race
+  // caption block (menu + pair captions, the only place race
+  // text is composed) contains no seconds figure at all.
+  const raceBlock086 = viewer.slice(viewer.indexOf('EXP-086: the distance race'), viewer.indexOf('if (frame.sparkTime'));
+  assert.ok(raceBlock086.length > 500, 'the race tick block is located for the caption scan');
+  assert.ok(!raceBlock086.includes('秒'), 'no seconds figure anywhere in the race caption block (the piece never states a travel time)');
+  const desc086 = read('src/raceRoutesMesh.ts');
+  for (const marker of ['attribute float aSide;', 'attribute float aPair;', 'attribute float aMode;', 'attribute float aKind;', 'attribute float aArc;', 'setRace(active: number, walkHeadM: number, carHeadM: number)', 'RACE_PAIRS', 'depthTest: true', 'uWalkHeadM', 'uCarHeadM', 'uActive', 'uMenuBase', 'const DEFAULT_WALK_TINT: [number, number, number] = [1.0, 0.227, 0];', 'i, 1, 2, p.driveLengthM', 'float goalHead = vMode < 0.5 ? uWalkHeadM : uCarHeadM;']) assert.ok(desc086.includes(marker), `desc: ${marker}`);
+  console.log('PASS: EXP-086 distance race (the gate re-specified — TIME race rejected: the router car seconds are free-flow, walk wins on time in 0/9 pairs; DISTANCE race adopted with the owner approval: both markers at ONE shared speed, the walk leg = raceSec 24 s by construction, the car still en route by exactly the measured difference; three pairs baked verbatim from the gate cache (品川 港南口→高輪口 walk 1,216 m / drive 2,520 m = 2.07x, endpoint gaps 59/164 m kept unedited; 池袋 552/873 = 1.58x; 新宿 679/961 = 1.42x, the one pair with a measured corridor 45.8 m -> plane 60 m, the uncovered pairs at the flat 50 m rule); polylines sum to the baked lengths at <= 25 m spacing; the law is fair (identical heads until the walk arrives) and wraps after the car arrival + 6 s hold; per-pair north-up framings from the union bbox; captions carry both API metres, the ratio, the rule and the detour cause — and no travel-time figure in the caption block (source-pinned); each mode carries its own start/goal discs at its own snapped endpoints (Shinagawa goals 164 m apart, drawn); tilesets drawn, viewer + desc wiring, ODbL attribution in the caption)');
+}

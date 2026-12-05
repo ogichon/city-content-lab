@@ -4747,6 +4747,81 @@
       },
       "seed": 42,
       "codeVersion": "0.1.0"
+    },
+    {
+      "id": "exp086-distance-race",
+      "experiment": "EXP-086",
+      "title": "車は2倍走らされる / 同じ速さの競走 — 品川・池袋・新宿",
+      "place": "loop",
+      "time": "night",
+      "mode": "standard",
+      "cameraOverride": {
+        "lng": 139.72159,
+        "lat": 35.676176,
+        "distance": 12500,
+        "heading": 300,
+        "pitch": -50
+      },
+      "performance": {
+        "loop": true,
+        "clouds": "off",
+        "raceRoutes": {
+          "raceSec": 24,
+          "holdSec": 6,
+          "widthM": 26,
+          "menuBase": 0.3,
+          "dimBase": 0.05,
+          "pathBase": 0.3,
+          "walkTint": [
+            1,
+            0.227,
+            0
+          ],
+          "carTint": [
+            0.19,
+            0.42,
+            0.76
+          ],
+          "pairCount": 3
+        },
+        "shots": [
+          {
+            "camera": {
+              "lng": 139.72159,
+              "lat": 35.676176,
+              "distance": 12500,
+              "heading": 300,
+              "pitch": -50
+            },
+            "durationSec": 10,
+            "ease": "inout"
+          },
+          {
+            "camera": {
+              "lng": 139.72159,
+              "lat": 35.676176,
+              "distance": 14200,
+              "heading": 345,
+              "pitch": -54
+            },
+            "durationSec": 10,
+            "ease": "inout"
+          },
+          {
+            "camera": {
+              "lng": 139.72159,
+              "lat": 35.676176,
+              "distance": 11200,
+              "heading": 262,
+              "pitch": -46
+            },
+            "durationSec": 10,
+            "ease": "inout"
+          }
+        ]
+      },
+      "seed": 42,
+      "codeVersion": "0.1.0"
     }
   ]
 }

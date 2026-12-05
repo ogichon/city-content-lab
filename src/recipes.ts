@@ -554,6 +554,33 @@ export interface Recipe {
     // Existing recipes never set this, so their behaviour is
     // unchanged. See EXP-085.md.
     flightRoutes?: { speedMps: number; widthM: number; camUpM: number; backM: number; drawLeadM: number; blendSec: number; arrivalDistanceM: number; arrivalPitchDeg: number; arrivalHeadingOffsetDeg: number; menuBase: number; dimBase: number; pathBase: number; tint: [number, number, number]; routeCount: number };
+    // EXP-086 opt-in (viewer.ts / stage.ts / raceRoutesMesh.ts).
+    // raceRoutes is the distance race: the tilesets ARE drawn
+    // (this key is deliberately absent from the viewer's
+    // tileset-skip list), and a custom MeshDesc ribbon field
+    // (src/raceRoutesMesh.ts) draws the three baked pairs of
+    // src/raceRoutes.ts (real Whereabouts geometries from the
+    // EXP-086 gate — walk = OpenStreetMap, drive = Overture
+    // Maps + OpenStreetMap), each pair on its own plane (the
+    // dataset's planeM). The viewer owns the selection state:
+    // the stage's shots are only the idle menu framing (a slow
+    // wide orbit with all six routes at menuBase); a pair button
+    // starts a race, and the viewer's tick overrides the camera
+    // with the pair's baked framing and drives the desc through
+    // setRace with stage.ts's raceHeadsAt heads — both markers
+    // at the SAME ground speed (the walk leg takes raceSec by
+    // construction), so the pedestrian arrives first purely
+    // because the car's measured route is longer. NO travel-time
+    // figure exists in the piece (the gate rejected the time
+    // race: the router's car seconds are free-flow). holdSec is
+    // the both-arrived hold before the race replays. menuBase /
+    // dimBase / pathBase are the shader's band intensities;
+    // walkTint is EXP-077's displayed-first gold, carTint a
+    // written steel blue at a matched written luminance.
+    // pairCount mirrors RACE_META (asserted in the tests).
+    // Existing recipes never set this, so their behaviour is
+    // unchanged. See EXP-086.md.
+    raceRoutes?: { raceSec: number; holdSec: number; widthM: number; menuBase: number; dimBase: number; pathBase: number; walkTint: [number, number, number]; carTint: [number, number, number]; pairCount: number };
     // EXP-081 opt-in (viewer.ts / stage.ts / pocketRoutesMesh.ts).
     // pocketRoutes is the severed-catchment portrait: the
     // tilesets ARE drawn (absent from the viewer's tileset-skip
@@ -2181,6 +2208,19 @@ export const RECIPES: Recipe[] = [
   // baked routes take 44 / 49 / 71 / 98 s at that speed — the
   // gate's measured durations, unadjusted.
   { id: "exp085-flight-routes", experiment: "EXP-085", title: "時速300km / 東京駅から最短経路を飛ぶ", place: "loop", time: "night", mode: "standard", cameraOverride: { lng: 139.7671, lat: 35.6812, distance: 2600, heading: 300, pitch: -42 }, performance: { loop: true, clouds: "off", flightRoutes: { speedMps: 83.3333, widthM: 30, camUpM: 60, backM: 240, drawLeadM: 600, blendSec: 2.5, arrivalDistanceM: 900, arrivalPitchDeg: 34, arrivalHeadingOffsetDeg: 155, menuBase: 0.3, dimBase: 0.05, pathBase: 0.3, tint: [1.0, 0.227, 0], routeCount: 4 }, shots: [{ camera: { lng: 139.7671, lat: 35.6812, distance: 2600, heading: 300, pitch: -42 }, durationSec: 8, ease: "inout" }, { camera: { lng: 139.7671, lat: 35.6812, distance: 3400, heading: 345, pitch: -48 }, durationSec: 8, ease: "inout" }, { camera: { lng: 139.7671, lat: 35.6812, distance: 2100, heading: 262, pitch: -38 }, durationSec: 8, ease: "inout" }] }, seed: 42, codeVersion: CODE_VERSION },
+  // EXP-086: the gate's re-specified form — a DISTANCE race
+  // (the time race was rejected on the gate's measurements; the
+  // owner approved the reframe 2026-12-06). Place "loop" (all
+  // three tileset wards loaded; of the pairs, only Shinjuku sits
+  // inside a tileset ward — Shinagawa and Ikebukuro run over
+  // the photo basemap, recorded in EXP-086.md). The shots are
+  // ONLY the idle menu framing (a slow wide orbit of the six
+  // routes' field, all faint); the race itself is viewer state
+  // (see the raceRoutes type note). raceSec 24: every pair's
+  // walk leg takes 24 s at the shared speed by construction;
+  // the car legs take 24 x the pair's ratio (about 50 / 38 /
+  // 34 s) plus the 6 s hold.
+  { id: "exp086-distance-race", experiment: "EXP-086", title: "車は2倍走らされる / 同じ速さの競走 — 品川・池袋・新宿", place: "loop", time: "night", mode: "standard", cameraOverride: { lng: 139.72159, lat: 35.676176, distance: 12500, heading: 300, pitch: -50 }, performance: { loop: true, clouds: "off", raceRoutes: { raceSec: 24, holdSec: 6, widthM: 26, menuBase: 0.3, dimBase: 0.05, pathBase: 0.3, walkTint: [1.0, 0.227, 0], carTint: [0.19, 0.42, 0.76], pairCount: 3 }, shots: [{ camera: { lng: 139.72159, lat: 35.676176, distance: 12500, heading: 300, pitch: -50 }, durationSec: 10, ease: "inout" }, { camera: { lng: 139.72159, lat: 35.676176, distance: 14200, heading: 345, pitch: -54 }, durationSec: 10, ease: "inout" }, { camera: { lng: 139.72159, lat: 35.676176, distance: 11200, heading: 262, pitch: -46 }, durationSec: 10, ease: "inout" }] }, seed: 42, codeVersion: CODE_VERSION },
 ];
 
 export function effectiveCamera(recipe: Recipe): PlaceDef["camera"] {
