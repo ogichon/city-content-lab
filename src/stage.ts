@@ -612,6 +612,138 @@ export function bendTaperAt(distFromEndM: number, cfg: { taperM: number }): { fa
   return { fade: 0.3 + 0.7 * s, width: 0.3 + 0.7 * s };
 }
 
+// EXP-085: the flight laws. The piece flies ONE baked walk
+// route (src/flightRoutes.ts) from Tokyo Station at a constant
+// TRUE 300 km/h — the gate measured every candidate's walk
+// route at 44–98 s at 83.33 m/s, inside the registered
+// watchable band, so the piece adopts no speed adjustment:
+// the caption's seconds are the route's real metres divided
+// by the real speed (see EXP-085.md). The selection state
+// (which route, when the flight started) is the VIEWER's —
+// a stage has no click state — so unlike the staging laws
+// above, these are published by the viewer's tick directly,
+// not via stageFrame; the laws themselves stay pure and
+// shared with the tests, the house discipline.
+//
+// flightPointAt: the point at arc length arcM along a baked
+// route's flat ENU pairs, with the direction of travel as a
+// bearing (deg, 0 = north, clockwise — the heading convention
+// sightLineFromCamera documents: view direction (sin H,
+// cos H) in (east, north)). Arc lengths outside [0, total]
+// EXTRAPOLATE along the end segments: the chase camera sits
+// backM behind the nose, so at t = 0 its ground point is
+// behind the station along the route's own first direction —
+// the departure framing is the route's geometry, not a
+// special case.
+export function flightPointAt(pts: number[], arcM: number): { e: number; n: number; bearingDeg: number; totalM: number } {
+  const count = pts.length / 2;
+  const cum: number[] = [0];
+  for (let i = 1; i < count; i++) {
+    cum.push(cum[i - 1] + Math.hypot(pts[i * 2] - pts[(i - 1) * 2], pts[i * 2 + 1] - pts[(i - 1) * 2 + 1]));
+  }
+  const totalM = cum[count - 1];
+  const bearing = (i0: number, i1: number) => {
+    const dE = pts[i1 * 2] - pts[i0 * 2], dN = pts[i1 * 2 + 1] - pts[i0 * 2 + 1];
+    return ((Math.atan2(dE, dN) * 180 / Math.PI) % 360 + 360) % 360;
+  };
+  if (arcM <= 0) {
+    const b = bearing(0, 1);
+    const rad = b * Math.PI / 180;
+    return { e: pts[0] + Math.sin(rad) * arcM, n: pts[1] + Math.cos(rad) * arcM, bearingDeg: b, totalM };
+  }
+  if (arcM >= totalM) {
+    const b = bearing(count - 2, count - 1);
+    const rad = b * Math.PI / 180;
+    const over = arcM - totalM;
+    return { e: pts[(count - 1) * 2] + Math.sin(rad) * over, n: pts[(count - 1) * 2 + 1] + Math.cos(rad) * over, bearingDeg: b, totalM };
+  }
+  let lo = 0, hi = count - 1;
+  while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (cum[mid] <= arcM) lo = mid; else hi = mid; }
+  const segLen = cum[hi] - cum[lo];
+  const f = segLen > 0 ? (arcM - cum[lo]) / segLen : 0;
+  return {
+    e: pts[lo * 2] + (pts[hi * 2] - pts[lo * 2]) * f,
+    n: pts[lo * 2 + 1] + (pts[hi * 2 + 1] - pts[lo * 2 + 1]) * f,
+    bearingDeg: bearing(lo, hi),
+    totalM,
+  };
+}
+
+// EXP-085: the flight camera at flight-elapsed tSec (seconds
+// since the viewer started this flight). Three phases:
+//   fly    — the chase camera: the look-at point is the NOSE
+//            (the route point at headM = speedMps x t, at the
+//            route's ribbon height), the camera's ground point
+//            rides backM behind the nose along the route, and
+//            the camera flies camUpM above the ribbon plane.
+//            Heading is the ground chord's bearing (camera ->
+//            nose), pitch the dive from camUpM over that
+//            chord, distance the 3D ray — the camera semantics
+//            cameraGroundPoint inverts.
+//   blend  — over blendSec after the nose arrives, the camera
+//            eases (inout, heading the short way — the
+//            interpolateCamera discipline) from the final
+//            flight camera to the arrival framing.
+//   arrive — the arrival framing holds: the destination point
+//            at ground height, distance/pitch from the config,
+//            heading = the route's end bearing + the config's
+//            offset (the landmark framed with the arrived
+//            route behind the viewer).
+// headM never exceeds the route's length; progress is
+// headM / totalM. Pure; the viewer and the tests share it.
+export function flightCameraAt(
+  base: PlaceDef["camera"],
+  anchor: { lng: number; lat: number },
+  route: { pts: number[]; ribbonM: number; destLng: number; destLat: number },
+  cfg: { speedMps: number; camUpM: number; backM: number; blendSec: number; arrivalDistanceM: number; arrivalPitchDeg: number; arrivalHeadingOffsetDeg: number },
+  tSec: number,
+): { camera: PlaceDef["camera"] & { height: number }; phase: "fly" | "blend" | "arrive"; headM: number; totalM: number; flySec: number } {
+  const kx = 111320 * Math.cos(anchor.lat * Math.PI / 180);
+  const toLngLat = (e: number, n: number) => ({ lng: anchor.lng + e / kx, lat: anchor.lat + n / 110540 });
+  const probe = flightPointAt(route.pts, 0);
+  const totalM = probe.totalM;
+  const flySec = totalM / cfg.speedMps;
+  const headM = Math.min(totalM, Math.max(0, cfg.speedMps * tSec));
+  const nose = flightPointAt(route.pts, headM);
+  const tail = flightPointAt(route.pts, headM - cfg.backM);
+  const dE = nose.e - tail.e, dN = nose.n - tail.n;
+  const horiz = Math.max(1, Math.hypot(dE, dN));
+  const heading = ((Math.atan2(dE, dN) * 180 / Math.PI) % 360 + 360) % 360;
+  const target = toLngLat(nose.e, nose.n);
+  const flyCamera: PlaceDef["camera"] & { height: number } = {
+    ...base,
+    lng: target.lng, lat: target.lat,
+    distance: Math.hypot(horiz, cfg.camUpM),
+    heading,
+    pitch: -(Math.atan2(cfg.camUpM, horiz) * 180 / Math.PI),
+    height: route.ribbonM,
+  };
+  if (tSec <= flySec) return { camera: flyCamera, phase: "fly", headM, totalM, flySec };
+  const endBearing = flightPointAt(route.pts, totalM).bearingDeg;
+  const arrivalCamera: PlaceDef["camera"] & { height: number } = {
+    ...base,
+    lng: route.destLng, lat: route.destLat,
+    distance: cfg.arrivalDistanceM,
+    heading: ((endBearing + cfg.arrivalHeadingOffsetDeg) % 360 + 360) % 360,
+    pitch: -cfg.arrivalPitchDeg,
+    height: 0,
+  };
+  const u = (tSec - flySec) / cfg.blendSec;
+  if (u >= 1) return { camera: arrivalCamera, phase: "arrive", headM, totalM, flySec };
+  const e = u * u * (3 - 2 * u);
+  const headingDelta = ((arrivalCamera.heading - flyCamera.heading) % 360 + 540) % 360 - 180;
+  const blended: PlaceDef["camera"] & { height: number } = {
+    ...base,
+    lng: flyCamera.lng + (arrivalCamera.lng - flyCamera.lng) * e,
+    lat: flyCamera.lat + (arrivalCamera.lat - flyCamera.lat) * e,
+    distance: flyCamera.distance + (arrivalCamera.distance - flyCamera.distance) * e,
+    heading: ((flyCamera.heading + headingDelta * e) % 360 + 360) % 360,
+    pitch: flyCamera.pitch + (arrivalCamera.pitch - flyCamera.pitch) * e,
+    height: flyCamera.height + (arrivalCamera.height - flyCamera.height) * e,
+  };
+  return { camera: blended, phase: "blend", headM, totalM, flySec };
+}
+
 // EXP-081: the pocket staging law. The piece is a portrait of
 // SIX severed-catchment pockets in six route groups (0 =
 // Ryogoku bridge, 1 = Hamarikyu wall, 2 = palace south edge,

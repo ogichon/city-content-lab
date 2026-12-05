@@ -525,6 +525,31 @@ export interface Recipe {
     // Existing recipes never set this, so their behaviour is
     // unchanged. See EXP-077.md.
     bendRoutes?: { heightM: number; widthM: number; routeBase: number; ghostBase: number; taperM: number; tint: [number, number, number]; loopSec: number; routeCount: number };
+    // EXP-085 opt-in (viewer.ts / stage.ts / flightRoutesMesh.ts).
+    // flightRoutes is the 300 km/h flight: the tilesets ARE drawn
+    // (the routes thread the real fabric — this key is
+    // deliberately absent from the viewer's tileset-skip list),
+    // and a custom MeshDesc ribbon field (src/flightRoutesMesh.ts)
+    // draws the four baked destination routes of
+    // src/flightRoutes.ts (real Whereabouts WALK geometries from
+    // the EXP-085 gate), each on its own flight plane (the
+    // dataset's ribbonM — per-route corridor clearance, not a
+    // config value). The viewer owns the selection state: the
+    // stage's shots are only the idle menu framing (a slow orbit
+    // of Tokyo Station with all four routes at menuBase); a
+    // destination button starts a flight, and the viewer's tick
+    // overrides the camera with stage.ts's flightCameraAt (true
+    // speedMps = 300 km/h — the gate measured every route inside
+    // the watchable band at that speed, so NO adjusted speed
+    // exists in the piece) and drives the desc through
+    // setFlight. camUpM / backM shape the chase camera;
+    // blendSec and the arrival* fields shape the arrival
+    // framing; menuBase / dimBase / pathBase are the shader's
+    // band intensities; tint is EXP-077's displayed-first gold.
+    // routeCount mirrors FLIGHT_META (asserted in the tests).
+    // Existing recipes never set this, so their behaviour is
+    // unchanged. See EXP-085.md.
+    flightRoutes?: { speedMps: number; widthM: number; camUpM: number; backM: number; blendSec: number; arrivalDistanceM: number; arrivalPitchDeg: number; arrivalHeadingOffsetDeg: number; menuBase: number; dimBase: number; pathBase: number; tint: [number, number, number]; routeCount: number };
     // EXP-081 opt-in (viewer.ts / stage.ts / pocketRoutesMesh.ts).
     // pocketRoutes is the severed-catchment portrait: the
     // tilesets ARE drawn (absent from the viewer's tileset-skip
@@ -2141,6 +2166,17 @@ export const RECIPES: Recipe[] = [
   // (0.504, 0.702) — all <= 0.8; EXP-081.md registers the
   // design, the tests recompute.
   { id: "exp081-pocket-routes", experiment: "EXP-081", title: "見えるのに、届かない / 駅は見えるのに、歩くと遠い — 実経路とその幽霊", place: "tokyo", time: "night", mode: "standard", cameraOverride: { lng: 139.781, lat: 35.684, distance: 11500, heading: 35, pitch: -50 }, performance: { loop: true, clouds: "off", pocketRoutes: { heightM: 60, widthM: 30, routeBase: 1, ghostBase: 0.2, taperM: 200, stationBase: 1.3, tint: [1.0, 0.227, 0], loopSec: 30, routeCount: 12 }, shots: [{ camera: { lng: 139.781, lat: 35.684, distance: 11500, heading: 35, pitch: -50 }, durationSec: 9, ease: "inout" }, { camera: { lng: 139.800, lat: 35.677, distance: 8500, heading: 35, pitch: -47 }, durationSec: 8, ease: "inout" }, { camera: { lng: 139.758, lat: 35.6755, distance: 5800, heading: 0, pitch: -46 }, durationSec: 7, ease: "inout" }, { camera: { lng: 139.786, lat: 35.7045, distance: 3600, heading: 20, pitch: -46 }, durationSec: 3, ease: "inout" }, { camera: { lng: 139.7763, lat: 35.7134, distance: 400, heading: 20, pitch: -55 }, durationSec: 3, ease: "out" }] }, seed: 42, codeVersion: CODE_VERSION },
+  // EXP-085: the owner's own proposal — from Tokyo Station, pick
+  // a destination and fly its shortest route at a true 300 km/h.
+  // Place "loop" (all three tileset wards: every route starts in
+  // Chiyoda fabric; the Tocho route ends inside the Shinjuku
+  // tileset). The shots are ONLY the idle menu framing (a slow
+  // orbit of the station, all four routes faint); the flight
+  // itself is viewer state (see the flightRoutes type note).
+  // speedMps 83.3333 = 300 km/h exactly (300000/3600); the four
+  // baked routes take 44 / 49 / 71 / 98 s at that speed — the
+  // gate's measured durations, unadjusted.
+  { id: "exp085-flight-routes", experiment: "EXP-085", title: "時速300km / 東京駅から最短経路を飛ぶ", place: "loop", time: "night", mode: "standard", cameraOverride: { lng: 139.7671, lat: 35.6812, distance: 2600, heading: 300, pitch: -42 }, performance: { loop: true, clouds: "off", flightRoutes: { speedMps: 83.3333, widthM: 30, camUpM: 130, backM: 420, blendSec: 2.5, arrivalDistanceM: 900, arrivalPitchDeg: 34, arrivalHeadingOffsetDeg: 155, menuBase: 0.3, dimBase: 0.05, pathBase: 0.3, tint: [1.0, 0.227, 0], routeCount: 4 }, shots: [{ camera: { lng: 139.7671, lat: 35.6812, distance: 2600, heading: 300, pitch: -42 }, durationSec: 8, ease: "inout" }, { camera: { lng: 139.7671, lat: 35.6812, distance: 3400, heading: 345, pitch: -48 }, durationSec: 8, ease: "inout" }, { camera: { lng: 139.7671, lat: 35.6812, distance: 2100, heading: 262, pitch: -38 }, durationSec: 8, ease: "inout" }] }, seed: 42, codeVersion: CODE_VERSION },
 ];
 
 export function effectiveCamera(recipe: Recipe): PlaceDef["camera"] {

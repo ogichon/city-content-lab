@@ -4671,6 +4671,81 @@
       },
       "seed": 42,
       "codeVersion": "0.1.0"
+    },
+    {
+      "id": "exp085-flight-routes",
+      "experiment": "EXP-085",
+      "title": "時速300km / 東京駅から最短経路を飛ぶ",
+      "place": "loop",
+      "time": "night",
+      "mode": "standard",
+      "cameraOverride": {
+        "lng": 139.7671,
+        "lat": 35.6812,
+        "distance": 2600,
+        "heading": 300,
+        "pitch": -42
+      },
+      "performance": {
+        "loop": true,
+        "clouds": "off",
+        "flightRoutes": {
+          "speedMps": 83.3333,
+          "widthM": 30,
+          "camUpM": 130,
+          "backM": 420,
+          "blendSec": 2.5,
+          "arrivalDistanceM": 900,
+          "arrivalPitchDeg": 34,
+          "arrivalHeadingOffsetDeg": 155,
+          "menuBase": 0.3,
+          "dimBase": 0.05,
+          "pathBase": 0.3,
+          "tint": [
+            1,
+            0.227,
+            0
+          ],
+          "routeCount": 4
+        },
+        "shots": [
+          {
+            "camera": {
+              "lng": 139.7671,
+              "lat": 35.6812,
+              "distance": 2600,
+              "heading": 300,
+              "pitch": -42
+            },
+            "durationSec": 8,
+            "ease": "inout"
+          },
+          {
+            "camera": {
+              "lng": 139.7671,
+              "lat": 35.6812,
+              "distance": 3400,
+              "heading": 345,
+              "pitch": -48
+            },
+            "durationSec": 8,
+            "ease": "inout"
+          },
+          {
+            "camera": {
+              "lng": 139.7671,
+              "lat": 35.6812,
+              "distance": 2100,
+              "heading": 262,
+              "pitch": -38
+            },
+            "durationSec": 8,
+            "ease": "inout"
+          }
+        ]
+      },
+      "seed": 42,
+      "codeVersion": "0.1.0"
     }
   ]
 }
