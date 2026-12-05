@@ -18,14 +18,28 @@ Station (every geometry STARTS at exactly (139.767049,
 over 25 m subdivided (the EXP-072/077 discipline — a uniform
 resample cuts corners on street geometry).
 
-Corridor heights (the ribbon heights' evidence): the lab's
+Ribbon heights (session 2 — the owner's CHECK 1 found the
+session-1 flat planes floating 43–210 m (median) above the
+local fabric; the bake diagnosis is in EXP-085.md): each
+vertex's height comes from a DRAPE profile over the lab's
 censuses (exp032 Chiyoda+Chuo + exp045 Shinjuku, centroid +
-measured height) — max building height within 25 m of each
-polyline (the EXP-072 spike's method), asserted against the
-gate's measured values. Each route's ribbon flies at
-max(60, corridor25 + 15 rounded up to 5 m): the flight plane
-clears its own corridor; per-route heights (unlike EXP-077's
-single portrait plane) because each route is its own flight.
+measured height):
+  obstacle(s) = max census height whose centroid lies within
+    25 m of the polyline point at arc s (5 m grid; 0 where no
+    census building is near — outside the census wards the
+    stage draws no PLATEAU fabric, so the street is the
+    photo basemap and the obstacle is the ground itself);
+  required(s) = max(15, obstacle(s) + 12);
+  profile = the least 0.10-Lipschitz majorant of required
+    (the profile never climbs or dives steeper than 10 m per
+    100 m, so it cannot jitter, and it is >= required at
+    every grid point by construction).
+Collision rule (asserted below): at every baked vertex the
+profile clears every census building within 25 m of that
+vertex by >= 12 m (less a 0.75 m grid/rounding tolerance),
+and the corridor maxima (max building within 25 m of the
+polyline, the EXP-072 spike's method) still reproduce the
+gate's measured values.
 
 Run: PYTHONPATH=~/workspace/pylibs python3 scripts/build_flight_routes.py
 """
@@ -77,6 +91,69 @@ def subdivide(pts, max_gap=25.0):
     return out
 
 ax0, ay0 = to6677.transform(*ANCHOR)
+
+# census lookup: grid index over the projected buildings
+CELL = 100.0
+bgrid = {}
+for i, (bx, by, bh) in enumerate(buildings):
+    bgrid.setdefault((int(bx // CELL), int(by // CELL)), []).append(i)
+
+def max_h_within(x, y, r):
+    best = 0.0
+    cx, cy = int(x // CELL), int(y // CELL)
+    span = int(r // CELL) + 1
+    for gx in range(cx - span, cx + span + 1):
+        for gy in range(cy - span, cy + span + 1):
+            for i in bgrid.get((gx, gy), ()):
+                bx, by, bh = buildings[i]
+                if bh > best and (bx - x) ** 2 + (by - y) ** 2 <= r * r:
+                    best = bh
+    return best
+
+DRAPE_MARGIN = 12.0   # clearance above the local obstacle, m
+DRAPE_FLOOR = 15.0    # lowest ribbon height (over open ground), m
+DRAPE_SLOPE = 0.10    # max profile grade: 10 m per 100 m
+DRAPE_GRID = 5.0      # obstacle sampling step along the arc, m
+DRAPE_RADIUS = 25.0   # obstacle disc around the centreline, m
+
+def drape_profile(pts):
+    """Per-vertex ribbon heights for the projected polyline pts:
+    the least DRAPE_SLOPE-Lipschitz majorant of
+    max(DRAPE_FLOOR, obstacle + DRAPE_MARGIN), sampled on a
+    DRAPE_GRID arc grid and evaluated at each vertex's arc."""
+    cum = [0.0]
+    for i in range(1, len(pts)):
+        cum.append(cum[-1] + math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]))
+    total = cum[-1]
+    ns = int(total // DRAPE_GRID)
+    req = []
+    j = 0
+    for k in range(ns + 1):
+        s = k * DRAPE_GRID
+        while j < len(pts) - 2 and cum[j + 1] < s:
+            j += 1
+        seg = cum[j + 1] - cum[j]
+        f = 0.0 if seg == 0 else (s - cum[j]) / seg
+        x = pts[j][0] + (pts[j + 1][0] - pts[j][0]) * f
+        y = pts[j][1] + (pts[j + 1][1] - pts[j][1]) * f
+        req.append(max(DRAPE_FLOOR, max_h_within(x, y, DRAPE_RADIUS) + DRAPE_MARGIN))
+    env = req[:]
+    for i in range(1, len(env)):
+        env[i] = max(env[i], env[i - 1] - DRAPE_SLOPE * DRAPE_GRID)
+    for i in range(len(env) - 2, -1, -1):
+        env[i] = max(env[i], env[i + 1] - DRAPE_SLOPE * DRAPE_GRID)
+
+    def at(s):
+        if s <= 0:
+            return env[0]
+        if s >= ns * DRAPE_GRID:
+            return env[-1]
+        k = int(s // DRAPE_GRID)
+        f = (s - k * DRAPE_GRID) / DRAPE_GRID
+        return env[k] + (env[k + 1] - env[k]) * f
+
+    return [at(s) for s in cum], cum
+
 routes = []
 for key, name, corr_gate in ROUTES:
     raw = json.load(open(f"{GATE}/raw/{key}-walk.json"))
@@ -94,8 +171,21 @@ for key, name, corr_gate in ROUTES:
         if min(seg_dist(bx, by, a[0], a[1], b[0], b[1]) for a, b in segs) <= 25.0:
             corr = bh
     assert abs(corr - corr_gate) <= 1.0, f"{key}: corridor25 {corr} vs gate {corr_gate}"
-    ribbon = max(60, 5 * math.ceil((corr + 15) / 5))
     sub = subdivide(pts)
+    hs_raw, _ = drape_profile(sub)
+    hs = [round(h, 1) for h in hs_raw]
+    # the collision rule, asserted per vertex: the profile
+    # clears every census building within 25 m of the vertex
+    # by >= DRAPE_MARGIN (0.75 m of grid/rounding tolerance),
+    # and adjacent heights respect the slope limit.
+    for i, (vx, vy) in enumerate(sub):
+        obs = max_h_within(vx, vy, DRAPE_RADIUS)
+        assert hs[i] >= obs + DRAPE_MARGIN - 0.75, \
+            f"{key}: vertex {i} height {hs[i]} clears local obstacle {obs} by < {DRAPE_MARGIN} m"
+        if i > 0:
+            seg = math.hypot(sub[i][0] - sub[i - 1][0], sub[i][1] - sub[i - 1][1])
+            assert abs(hs[i] - hs[i - 1]) <= DRAPE_SLOPE * seg + 0.25, \
+                f"{key}: profile slope at vertex {i} exceeds {DRAPE_SLOPE}"
     enu = [(round(x - ax0, 1), round(y - ay0, 1)) for x, y in sub]
     assert enu[0] == (0.0, 0.0), f"{key}: first ENU vertex {enu[0]}"
     blen = sum(math.hypot(enu[i][0] - enu[i-1][0], enu[i][1] - enu[i-1][1]) for i in range(1, len(enu)))
@@ -103,12 +193,17 @@ for key, name, corr_gate in ROUTES:
     routes.append({
         "id": key, "name": name, "destLng": geom[-1][0], "destLat": geom[-1][1],
         "lengthM": round(blen), "apiM": raw["metres"], "corridor25M": corr,
-        "ribbonM": ribbon, "pts": enu,
+        "profileMaxM": max(hs), "hs": hs, "pts": enu,
     })
-    print(f"{key}: verts={len(enu)} length={blen:.0f} api={raw['metres']} corridor25={corr} ribbon={ribbon}")
+    med = sorted(hs)[len(hs) // 2]
+    print(f"{key}: verts={len(enu)} length={blen:.0f} api={raw['metres']} corridor25={corr} "
+          f"profile med={med} max={max(hs)} start={hs[0]} end={hs[-1]}")
 
 def fmt_pts(pts):
     return ", ".join(f"{e},{n}" for e, n in pts)
+
+def fmt_hs(hs):
+    return ", ".join(f"{h}" for h in hs)
 
 body = []
 for r in routes:
@@ -120,8 +215,9 @@ for r in routes:
     lengthM: {r['lengthM']},
     apiM: {r['apiM']},
     corridor25M: {r['corridor25M']},
-    ribbonM: {r['ribbonM']},
+    profileMaxM: {r['profileMaxM']},
     pts: [{fmt_pts(r['pts'])}],
+    hs: [{fmt_hs(r['hs'])}],
   }}""")
 
 ts = f"""// GENERATED by scripts/build_flight_routes.py — do not edit by hand.
@@ -144,9 +240,15 @@ ts = f"""// GENERATED by scripts/build_flight_routes.py — do not edit by hand.
 // the API's own metres (the two agree within 20 m, asserted).
 // corridor25M is the max census building height within 25 m
 // of the polyline (exp032 + exp045 censuses, the EXP-072
-// method); ribbonM is the route's flight plane =
-// max(60, corridor25 + 15 rounded up to 5 m), asserted against
-// the gate's measured corridor values.
+// method), asserted against the gate's measured values.
+// hs is the route's DRAPE profile (session 2): one ribbon
+// height per vertex — the least 0.10-Lipschitz majorant of
+// max(15, obstacle + 12), where obstacle(s) is the max census
+// height within 25 m of the centreline at arc s (0 outside
+// the census wards, where the stage draws no PLATEAU fabric).
+// The build asserts every vertex clears its local obstacle
+// by >= 12 m and the profile's grade never exceeds 0.10.
+// profileMaxM is the profile's maximum (informational).
 
 export interface FlightMeta {{
   /** Anchor (Tokyo Station, every route's start): lon / lat. */
@@ -175,10 +277,14 @@ export interface FlightRoute {{
   apiM: number;
   /** Max census building height within 25 m of the polyline. */
   corridor25M: number;
-  /** This route's flight plane, metres above the anchor plane. */
-  ribbonM: number;
+  /** The drape profile's maximum height, metres. */
+  profileMaxM: number;
   /** Flat ENU metre pairs from the anchor: [e0, n0, e1, n1, ...]. */
   pts: number[];
+  /** The drape profile: one ribbon height per vertex
+   *  (hs.length === pts.length / 2), metres above the anchor
+   *  plane. See the header for the rule and its asserts. */
+  hs: number[];
 }}
 
 export const FLIGHT_ROUTES: FlightRoute[] = [

@@ -9,30 +9,40 @@
 // registered watchable band, so no speed adjustment exists
 // anywhere in the piece; see EXP-085.md).
 //
-// Form: horizontal ribbons of constant width, one flight
-// plane PER ROUTE (src/flightRoutes.ts's ribbonM — each
-// route's plane clears its own measured corridor: the max
-// census building within 25 m of the polyline + 15 m, floor
-// 60 m). Per-route heights, unlike EXP-077's single portrait
-// plane: each route here is its own flight path, and the
-// camera rides camUpM above the same plane, so ribbon and
-// camera never meet the corridor's towers. The routes carry
-// no elevation of their own; the plane is the EXP-072
-// schematisation, recorded as such. depthTest ON (foreground
-// fabric occludes honestly — the EXP-072 session-2 static
-// proof), depthWrite OFF.
+// Form: horizontal ribbons of constant width, DRAPED per
+// vertex (src/flightRoutes.ts's hs — session 2, after the
+// owner's CHECK 1 found the session-1 flat planes floating
+// a median 43–210 m above the local fabric). The profile is
+// the bake's rule: at least 12 m above the tallest census
+// building within 25 m of the centreline, floored at 15 m,
+// grade capped at 0.10 so it climbs as ramps, never steps —
+// the ribbon hugs the street's own rooftop line and the
+// camera rides camUpM above the nose's height on the same
+// profile, so ribbon and camera clear the corridor by the
+// same measured margin. Where the census has no buildings
+// (outside the three tileset wards) the stage draws no
+// PLATEAU fabric either, and the profile rests at its floor
+// over the photo streets. depthTest ON (foreground fabric
+// occludes honestly — the EXP-072 session-2 static proof),
+// depthWrite OFF.
 //
 // Staging (the viewer's selection state, driven through
 // setFlight): with no selection (uActive < 0) every route
 // sits at menuBase — the four faint paths ARE the menu, read
 // against the destination buttons' labels. During a flight
-// the active route reads in three bands along its arc: the
-// unflown path ahead at pathBase, the flown part behind the
-// nose at full strength, and a bright head band around the
-// nose itself (uHeadM — the same arc position
-// flightCameraAt publishes); the other routes drop to
-// dimBase. At arrival the head rests at the destination and
-// the whole route is lit (headM = the route's length).
+// the active route is drawn only up to the progressive
+// frontier uDrawM (session 2, the owner's addition — the
+// line is traced onto the streets ahead of the flight, not
+// shown fully formed): behind the nose the flown part reads
+// at full strength with a bright head band around the nose
+// itself (uHeadM — the same arc position flightCameraAt
+// publishes), between nose and frontier the unflown path
+// reads at pathBase with a glowing tip at the frontier, and
+// beyond the frontier nothing is drawn; the other routes
+// drop to dimBase, still fully drawn (they are context, not
+// the subject). At arrival the frontier has reached the
+// destination and the whole route is lit (headM = drawM =
+// the route's length).
 //
 // Colour — DISPLAYED-first (B1 chain C, the EXP-072 unlit
 // path): the tint is EXP-077's solved warm gold (written
@@ -44,8 +54,8 @@
 // Placement: the viewer's addMesh anchors the desc
 // geodetically at the baked anchor (FLIGHT_META — Tokyo
 // Station, every route's start), terrain-referenced at
-// height 0; each strip's y is its route's ribbonM above
-// that tangent plane.
+// height 0; each vertex's y is its drape height (route.hs)
+// above that tangent plane.
 import {
   MeshDescWithSelectiveEffect,
   setupMaterialForMRT,
@@ -105,6 +115,7 @@ const vertexShader = /* glsl */ `
 const fragmentShader = /* glsl */ `
   uniform float uActive; // selected route index, -1 = menu
   uniform float uHeadM; // the nose's arc position on the active route
+  uniform float uDrawM; // the progressive-draw frontier (arc metres) on the active route
   uniform float uMenuBase;
   uniform float uDimBase;
   uniform float uPathBase;
@@ -129,9 +140,15 @@ const fragmentShader = /* glsl */ `
     } else if (abs(vRoute - uActive) > 0.5) {
       base = uDimBase;
     } else {
+      // Progressive draw: beyond the frontier the selected
+      // route does not exist yet (the discard is this band's
+      // only hard edge, and the tip glow sits on it, so the
+      // cut reads as the drawing pen's nib).
+      if (vArc > uDrawM) discard;
       float flown = step(vArc, uHeadM);
       float head = 1.0 - smoothstep(60.0, 160.0, abs(vArc - uHeadM));
-      base = mix(uPathBase, 1.0, flown) + head * 0.6;
+      float tip = (1.0 - smoothstep(30.0, 130.0, uDrawM - vArc)) * step(uHeadM, vArc);
+      base = mix(uPathBase, 1.0, flown) + head * 0.6 + tip * 0.6;
     }
     float intensity = base * edge;
     if (intensity <= 0.003) discard;
@@ -140,11 +157,12 @@ const fragmentShader = /* glsl */ `
 `;
 
 /** Append one ribbon strip to the geometry arrays. pts: flat
- *  ENU pairs relative to the anchor; the strip floats at the
- *  route's own ribbonM; aArc carries each vertex's arc length
+ *  ENU pairs relative to the anchor; hs: the route's drape
+ *  profile, one height per vertex (the strip follows it
+ *  vertex by vertex); aArc carries each vertex's arc length
  *  along the route (the shader's flown/path/head bands). */
 function appendStrip(
-  pts: number[], routeIndex: number, heightM: number, halfWidthM: number,
+  pts: number[], hs: number[], routeIndex: number, halfWidthM: number,
   position: number[], side: number[], rte: number[], arc: number[], index: number[],
 ): void {
   const n = pts.length / 2;
@@ -164,7 +182,7 @@ function appendStrip(
     const pe = -dz / len, pn = dx / len;
     const e = pts[r * 2], nn = pts[r * 2 + 1];
     for (const s of [-1, 1]) {
-      position.push(-(e + pe * halfWidthM * s), heightM, nn + pn * halfWidthM * s);
+      position.push(-(e + pe * halfWidthM * s), hs[r], nn + pn * halfWidthM * s);
       side.push(s);
       rte.push(routeIndex);
       arc.push(cum[r]);
@@ -180,6 +198,7 @@ export class FlightRoutesDesc extends MeshDescWithSelectiveEffect<FlightRoutesCo
   private config: FlightRoutesConfig;
   private active = { value: -1 };
   private headM = { value: 0 };
+  private drawM = { value: 0 };
   private material: ShaderMaterial | undefined;
 
   constructor(view: ThreeView, ctx: ViewContext, config: FlightRoutesConfig) {
@@ -188,13 +207,15 @@ export class FlightRoutesDesc extends MeshDescWithSelectiveEffect<FlightRoutesCo
   }
 
   /** The selection driver: the viewer hands this the selected
-   *  route index (-1 = the menu state) and the nose's arc
-   *  position on it (stage.ts's flightCameraAt publishes the
-   *  same headM for the camera, so ribbon and viewpoint never
+   *  route index (-1 = the menu state), the nose's arc
+   *  position on it, and the progressive-draw frontier
+   *  (stage.ts's flightCameraAt publishes the same headM /
+   *  drawM for the camera, so ribbon and viewpoint never
    *  disagree). */
-  setFlight(active: number, headM: number): void {
+  setFlight(active: number, headM: number, drawM: number): void {
     this.active.value = active;
     this.headM.value = headM;
+    this.drawM.value = drawM;
   }
 
   createMesh() {
@@ -206,7 +227,7 @@ export class FlightRoutesDesc extends MeshDescWithSelectiveEffect<FlightRoutesCo
     const arc: number[] = [];
     const index: number[] = [];
     FLIGHT_ROUTES.forEach((route, i) => {
-      appendStrip(route.pts, i, route.ribbonM, halfWidthM, position, side, rte, arc, index);
+      appendStrip(route.pts, route.hs, i, halfWidthM, position, side, rte, arc, index);
     });
 
     const geometry = new BufferGeometry();
@@ -222,6 +243,7 @@ export class FlightRoutesDesc extends MeshDescWithSelectiveEffect<FlightRoutesCo
       uniforms: {
         uActive: this.active,
         uHeadM: this.headM,
+        uDrawM: this.drawM,
         uMenuBase: { value: o.menuBase ?? DEFAULT_MENU_BASE },
         uDimBase: { value: o.dimBase ?? DEFAULT_DIM_BASE },
         uPathBase: { value: o.pathBase ?? DEFAULT_PATH_BASE },

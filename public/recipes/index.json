@@ -4692,8 +4692,9 @@
         "flightRoutes": {
           "speedMps": 83.3333,
           "widthM": 30,
-          "camUpM": 130,
-          "backM": 420,
+          "camUpM": 60,
+          "backM": 240,
+          "drawLeadM": 600,
           "blendSec": 2.5,
           "arrivalDistanceM": 900,
           "arrivalPitchDeg": 34,

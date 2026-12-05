@@ -397,7 +397,7 @@ async function main() {
   // flightStartedAt the performance.now() of the click. The
   // tick computes the flight clock from it, asks stage.ts's
   // flightCameraAt for the camera, overrides the shot camera,
-  // and hands the same headM to the desc's setFlight. The
+  // and hands the same headM / drawM to the desc's setFlight. The
   // caption carries the dataset's own figures (FLIGHT_ROUTES —
   // asserted by the build script against the EXP-085 gate
   // record), never a runtime estimate.
@@ -2174,7 +2174,7 @@ async function main() {
     // geometry's ENU offsets are relative to that anchor, so
     // every route lands on its real streets wherever the camera
     // goes. Terrain-referenced at height 0 (each ribbon's flight
-    // plane is the dataset's ribbonM inside the geometry). The
+    // profile is the dataset's hs inside the geometry). The
     // tilesets ARE loaded for this recipe (flightRoutes is
     // absent from the tileset-skip chain): the routes thread
     // the real fabric, and the flight streams the real PLATEAU
@@ -3374,8 +3374,9 @@ async function main() {
         // the desc (setFlight — the menu state is active -1),
         // and while a flight runs, override the shot camera
         // with stage.ts's flightCameraAt on the flight clock
-        // (the SAME headM goes to the desc, so the ribbon's
-        // flown band and the viewpoint's nose never disagree).
+        // (the SAME headM / drawM go to the desc, so the
+        // ribbon's flown band, its progressive frontier and
+        // the viewpoint's nose never disagree).
         // The camera override is a second setCamera in the same
         // tick, after the shot camera — during a flight the
         // piece's camera IS the flight law; in the menu state
@@ -3396,7 +3397,7 @@ async function main() {
           (stageState as any).flightDest = undefined;
           (stageState as any).flightHeadM = 0;
           if (flightMesh) {
-            try { flightMesh.ref.setFlight(-1, 0); }
+            try { flightMesh.ref.setFlight(-1, 0, 0); }
             catch (error) { console.warn("flight selection unavailable", error); }
           }
           phaseText085 = `行き先を選んでください — ${FLIGHT_ROUTES.map((r) => `${r.name} ${(r.lengthM / 1000).toFixed(1)}km`).join(" · ")}（徒歩最短経路を時速300kmで飛ぶ）`;
@@ -3409,7 +3410,7 @@ async function main() {
           (stageState as any).flightDest = route085.name;
           (stageState as any).flightHeadM = fc.headM;
           if (flightMesh) {
-            try { flightMesh.ref.setFlight(flightSel, fc.headM); }
+            try { flightMesh.ref.setFlight(flightSel, fc.headM, fc.drawM); }
             catch (error) { console.warn("flight selection unavailable", error); }
           }
           const km085 = (route085.lengthM / 1000).toFixed(1);
