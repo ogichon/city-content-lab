@@ -634,8 +634,12 @@ export function bendTaperAt(distFromEndM: number, cfg: { taperM: number }): { fa
 // backM behind the nose, so at t = 0 its ground point is
 // behind the station along the route's own first direction —
 // the departure framing is the route's geometry, not a
-// special case.
-export function flightPointAt(pts: number[], arcM: number): { e: number; n: number; bearingDeg: number; totalM: number } {
+// special case. When the route's drape profile hs (one
+// height per vertex, session 2) is given, h is the profile
+// height interpolated at the same arc (clamped to the end
+// heights under extrapolation — the profile has no meaning
+// off the route); without hs, h is 0.
+export function flightPointAt(pts: number[], arcM: number, hs?: number[]): { e: number; n: number; bearingDeg: number; totalM: number; h: number } {
   const count = pts.length / 2;
   const cum: number[] = [0];
   for (let i = 1; i < count; i++) {
@@ -649,13 +653,13 @@ export function flightPointAt(pts: number[], arcM: number): { e: number; n: numb
   if (arcM <= 0) {
     const b = bearing(0, 1);
     const rad = b * Math.PI / 180;
-    return { e: pts[0] + Math.sin(rad) * arcM, n: pts[1] + Math.cos(rad) * arcM, bearingDeg: b, totalM };
+    return { e: pts[0] + Math.sin(rad) * arcM, n: pts[1] + Math.cos(rad) * arcM, bearingDeg: b, totalM, h: hs ? hs[0] : 0 };
   }
   if (arcM >= totalM) {
     const b = bearing(count - 2, count - 1);
     const rad = b * Math.PI / 180;
     const over = arcM - totalM;
-    return { e: pts[(count - 1) * 2] + Math.sin(rad) * over, n: pts[(count - 1) * 2 + 1] + Math.cos(rad) * over, bearingDeg: b, totalM };
+    return { e: pts[(count - 1) * 2] + Math.sin(rad) * over, n: pts[(count - 1) * 2 + 1] + Math.cos(rad) * over, bearingDeg: b, totalM, h: hs ? hs[count - 1] : 0 };
   }
   let lo = 0, hi = count - 1;
   while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (cum[mid] <= arcM) lo = mid; else hi = mid; }
@@ -666,6 +670,7 @@ export function flightPointAt(pts: number[], arcM: number): { e: number; n: numb
     n: pts[lo * 2 + 1] + (pts[hi * 2 + 1] - pts[lo * 2 + 1]) * f,
     bearingDeg: bearing(lo, hi),
     totalM,
+    h: hs ? hs[lo] + (hs[hi] - hs[lo]) * f : 0,
   };
 }
 
@@ -673,13 +678,29 @@ export function flightPointAt(pts: number[], arcM: number): { e: number; n: numb
 // since the viewer started this flight). Three phases:
 //   fly    — the chase camera: the look-at point is the NOSE
 //            (the route point at headM = speedMps x t, at the
-//            route's ribbon height), the camera's ground point
-//            rides backM behind the nose along the route, and
-//            the camera flies camUpM above the ribbon plane.
-//            Heading is the ground chord's bearing (camera ->
-//            nose), pitch the dive from camUpM over that
-//            chord, distance the 3D ray — the camera semantics
-//            cameraGroundPoint inverts.
+//            route's DRAPE height there — session 2: the
+//            profile hs, not a flat plane), the camera's
+//            ground point rides backM behind the nose along
+//            the route, and the camera flies camUpM above the
+//            nose's drape height. Heading is the ground
+//            chord's bearing (camera -> nose), pitch the dive
+//            from camUpM over that chord, distance the 3D ray
+//            — the camera semantics cameraGroundPoint
+//            inverts. The profile's grade is capped at 0.10
+//            by the bake, so along the backM chord the ribbon
+//            drops at most 0.10 x backM below the nose's
+//            height: the camera stays >= camUpM - 0.10 x
+//            backM above the ribbon everywhere behind it
+//            (36 m at the session-2 config) — the chase is
+//            collision-free by the same rule that clears the
+//            ribbon. The same call also publishes drawM, the
+//            progressive-draw frontier (session 2, the
+//            owner's addition): the selected ribbon is drawn
+//            only up to headM + drawLeadM, so the line is
+//            traced onto the streets ahead of the nose and
+//            the flight chases its own drawing tip; drawM
+//            clamps at the route's length (at arrival the
+//            whole route stands drawn).
 //   blend  — over blendSec after the nose arrives, the camera
 //            eases (inout, heading the short way — the
 //            interpolateCamera discipline) from the final
@@ -694,18 +715,19 @@ export function flightPointAt(pts: number[], arcM: number): { e: number; n: numb
 export function flightCameraAt(
   base: PlaceDef["camera"],
   anchor: { lng: number; lat: number },
-  route: { pts: number[]; ribbonM: number; destLng: number; destLat: number },
-  cfg: { speedMps: number; camUpM: number; backM: number; blendSec: number; arrivalDistanceM: number; arrivalPitchDeg: number; arrivalHeadingOffsetDeg: number },
+  route: { pts: number[]; hs: number[]; destLng: number; destLat: number },
+  cfg: { speedMps: number; camUpM: number; backM: number; drawLeadM: number; blendSec: number; arrivalDistanceM: number; arrivalPitchDeg: number; arrivalHeadingOffsetDeg: number },
   tSec: number,
-): { camera: PlaceDef["camera"] & { height: number }; phase: "fly" | "blend" | "arrive"; headM: number; totalM: number; flySec: number } {
+): { camera: PlaceDef["camera"] & { height: number }; phase: "fly" | "blend" | "arrive"; headM: number; drawM: number; totalM: number; flySec: number } {
   const kx = 111320 * Math.cos(anchor.lat * Math.PI / 180);
   const toLngLat = (e: number, n: number) => ({ lng: anchor.lng + e / kx, lat: anchor.lat + n / 110540 });
-  const probe = flightPointAt(route.pts, 0);
+  const probe = flightPointAt(route.pts, 0, route.hs);
   const totalM = probe.totalM;
   const flySec = totalM / cfg.speedMps;
   const headM = Math.min(totalM, Math.max(0, cfg.speedMps * tSec));
-  const nose = flightPointAt(route.pts, headM);
-  const tail = flightPointAt(route.pts, headM - cfg.backM);
+  const drawM = Math.min(totalM, headM + cfg.drawLeadM);
+  const nose = flightPointAt(route.pts, headM, route.hs);
+  const tail = flightPointAt(route.pts, headM - cfg.backM, route.hs);
   const dE = nose.e - tail.e, dN = nose.n - tail.n;
   const horiz = Math.max(1, Math.hypot(dE, dN));
   const heading = ((Math.atan2(dE, dN) * 180 / Math.PI) % 360 + 360) % 360;
@@ -716,10 +738,10 @@ export function flightCameraAt(
     distance: Math.hypot(horiz, cfg.camUpM),
     heading,
     pitch: -(Math.atan2(cfg.camUpM, horiz) * 180 / Math.PI),
-    height: route.ribbonM,
+    height: nose.h,
   };
-  if (tSec <= flySec) return { camera: flyCamera, phase: "fly", headM, totalM, flySec };
-  const endBearing = flightPointAt(route.pts, totalM).bearingDeg;
+  if (tSec <= flySec) return { camera: flyCamera, phase: "fly", headM, drawM, totalM, flySec };
+  const endBearing = flightPointAt(route.pts, totalM, route.hs).bearingDeg;
   const arrivalCamera: PlaceDef["camera"] & { height: number } = {
     ...base,
     lng: route.destLng, lat: route.destLat,
@@ -729,7 +751,7 @@ export function flightCameraAt(
     height: 0,
   };
   const u = (tSec - flySec) / cfg.blendSec;
-  if (u >= 1) return { camera: arrivalCamera, phase: "arrive", headM, totalM, flySec };
+  if (u >= 1) return { camera: arrivalCamera, phase: "arrive", headM, drawM, totalM, flySec };
   const e = u * u * (3 - 2 * u);
   const headingDelta = ((arrivalCamera.heading - flyCamera.heading) % 360 + 540) % 360 - 180;
   const blended: PlaceDef["camera"] & { height: number } = {
@@ -741,7 +763,7 @@ export function flightCameraAt(
     pitch: flyCamera.pitch + (arrivalCamera.pitch - flyCamera.pitch) * e,
     height: flyCamera.height + (arrivalCamera.height - flyCamera.height) * e,
   };
-  return { camera: blended, phase: "blend", headM, totalM, flySec };
+  return { camera: blended, phase: "blend", headM, drawM, totalM, flySec };
 }
 
 // EXP-081: the pocket staging law. The piece is a portrait of
