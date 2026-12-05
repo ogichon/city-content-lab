@@ -1,4 +1,4 @@
-import { stageFrame, lineStationAt, landingTimeSec, storeysTimeSec, sightLineFromCamera, corridorClass, recordClassOf, withinRadius, withinBand, skylineStateAt, volumeOf, brightnessForLog, volumeClassOf, volumeClassMoved, calendarLit, tochoLit, frontDistanceAt, storeysClassOf, townClassOf, calendarRidgeFactorsAt, aerialPerspectiveUpdate, shadowTestCondition, shadowModelProps, SHADOW_TEST_SUN_ISO, tintSpikeCondition, tintStepCondition, flightCameraAt } from "./stage";
+import { stageFrame, lineStationAt, landingTimeSec, storeysTimeSec, sightLineFromCamera, corridorClass, recordClassOf, withinRadius, withinBand, skylineStateAt, volumeOf, brightnessForLog, volumeClassOf, volumeClassMoved, calendarLit, tochoLit, frontDistanceAt, storeysClassOf, townClassOf, calendarRidgeFactorsAt, aerialPerspectiveUpdate, shadowTestCondition, shadowModelProps, SHADOW_TEST_SUN_ISO, tintSpikeCondition, tintStepCondition, flightCameraAt, raceHeadsAt } from "./stage";
 import ThreeView, { Color } from "@navaramap/three";
 import { DefaultPlugin, type DefaultDescriptions } from "@navaramap/three-default-plugin";
 import { getRecipe, getRecipeOrNull, RECIPES, PLACES, TIMES, MATERIALS, seededRank, effectiveCamera } from "./recipes";
@@ -38,6 +38,8 @@ import { PocketRoutesDesc } from "./pocketRoutesMesh";
 import { POCKET_META } from "./pocketRoutes";
 import { FlightRoutesDesc } from "./flightRoutesMesh";
 import { FLIGHT_META, FLIGHT_ROUTES } from "./flightRoutes";
+import { RaceRoutesDesc } from "./raceRoutesMesh";
+import { RACE_META, RACE_PAIRS } from "./raceRoutes";
 import { STOREYS_CELLS, STOREYS_RIDGE_META } from "./storeysCells";
 import { LIGHTING_CALENDAR_2026_10, LIGHTING_CALENDAR_META } from "./lightingCalendar";
 import { TOCHO_CALENDAR_2025_10, TOCHO_CALENDAR_META } from "./tochoCalendar";
@@ -406,6 +408,22 @@ async function main() {
   let flightSel = -1;
   let flightStartedAt = 0;
   const flightButtons: HTMLButtonElement[] = [];
+  // EXP-086: race state — the same viewer-owned selection
+  // pattern as the flight's: raceSel is the chosen RACE_PAIRS
+  // index (-1 = the menu state) and raceStartedAt the
+  // performance.now() of the click. The tick computes the race
+  // clock from it, asks stage.ts's raceHeadsAt for the two
+  // markers' heads (one shared ground speed — the law), sets
+  // the pair's baked camera framing, and hands the same heads
+  // to the desc's setRace. The caption carries the dataset's
+  // own figures (RACE_PAIRS — asserted by the build script
+  // against the EXP-086 gate record), never a runtime estimate,
+  // and never a travel time (the gate rejected the time race).
+  let raceMesh: any;
+  let raceCaptionShown = "";
+  let raceSel = -1;
+  let raceStartedAt = 0;
+  const raceButtons: HTMLButtonElement[] = [];
   // EXP-073: spark state — the same pattern as the line's.
   // sparkMesh is the EditSparksDesc handle (undefined for
   // every other recipe); the tick publishes frame.sparkTime
@@ -725,6 +743,36 @@ async function main() {
       const back = document.createElement("button");
       back.textContent = "東京駅にもどる";
       back.addEventListener("click", () => { flightSel = -1; markActive(); });
+      bar.append(back);
+      document.body.append(bar);
+    }
+    if (recipe.performance?.raceRoutes) {
+      // EXP-086: the pair selector — the same stage-UI button
+      // idiom as the flight's, one per baked pair plus the
+      // return-to-menu button. A click sets the viewer's race
+      // state (raceSel / raceStartedAt) and the tick does the
+      // rest. The labels carry the dataset's own ratios
+      // (RACE_PAIRS — the car's route length over the walk's).
+      const bar = document.createElement("div");
+      bar.id = "race-pairs";
+      bar.style.cssText = "position:fixed;bottom:88px;left:50%;transform:translateX(-50%);display:flex;gap:8px;flex-wrap:wrap;justify-content:center;z-index:5;max-width:92vw";
+      const markActive = () => {
+        raceButtons.forEach((b, i) => {
+          const on = i === raceSel;
+          b.style.background = on ? "#26476a" : "";
+          b.setAttribute("aria-current", on ? "true" : "false");
+        });
+      };
+      RACE_PAIRS.forEach((pair, i) => {
+        const b = document.createElement("button");
+        b.textContent = `${pair.name} ${pair.ratio.toFixed(2)}倍`;
+        b.addEventListener("click", () => { raceSel = i; raceStartedAt = performance.now(); markActive(); });
+        raceButtons.push(b);
+        bar.append(b);
+      });
+      const back = document.createElement("button");
+      back.textContent = "一覧にもどる";
+      back.addEventListener("click", () => { raceSel = -1; markActive(); });
       bar.append(back);
       document.body.append(bar);
     }
@@ -2189,6 +2237,30 @@ async function main() {
       } as any);
     } catch (error) { console.warn("flight routes unavailable", error); }
   }
+  if (stage && recipe.performance?.raceRoutes) {
+    // EXP-086: the piece. Register the RaceRoutesDesc (the
+    // three baked pairs, src/raceRoutes.ts) and add it at the
+    // dataset's own anchor — the six routes' bbox centre
+    // (RACE_META), NOT the camera target: the geometry's ENU
+    // offsets are relative to that anchor, so every route lands
+    // on its real streets wherever the camera goes.
+    // Terrain-referenced at height 0 (each pair's plane is the
+    // dataset's planeM inside the geometry). The tilesets ARE
+    // loaded for this recipe (raceRoutes is absent from the
+    // tileset-skip chain): the Shinjuku pair races through the
+    // real fabric; the other two pairs run over the photo
+    // basemap where the stage has no tileset (recorded in
+    // EXP-086.md). The stage tick drives the selection through
+    // handle.ref.setRace().
+    try {
+      view.registerMesh("raceRoutes", RaceRoutesDesc as any);
+      raceMesh = view.addMesh({
+        geodetic: { lng: RACE_META.anchorLng, lat: RACE_META.anchorLat, height: 0, heightReference: "terrain" },
+        effectIds: ["ccl-bloom"],
+        raceRoutes: { widthM: recipe.performance.raceRoutes.widthM, menuBase: recipe.performance.raceRoutes.menuBase, dimBase: recipe.performance.raceRoutes.dimBase, pathBase: recipe.performance.raceRoutes.pathBase, walkTint: recipe.performance.raceRoutes.walkTint, carTint: recipe.performance.raceRoutes.carTint },
+      } as any);
+    } catch (error) { console.warn("race routes unavailable", error); }
+  }
   if (stage && recipe.performance?.editSparks) {
     // EXP-073: the piece. Register the EditSparksDesc (the
     // year's human edits as decaying sparks, src/editSparks.ts)
@@ -2646,7 +2718,7 @@ async function main() {
   let probeSecs = 0;
   const renderProbeText = () => {
     const el = document.getElementById("stage-probe");
-    if (el) el.textContent = `probe ${probeSecs}s f${probeState.frames} ${stageStarted ? "run" : "wait"} · ${probeState.text}${(stageState as any).waterLevel !== undefined ? ` · w${((stageState as any).waterLevel as number).toFixed(1)}` : ""}${(stageState as any).bandHeight !== undefined ? ` · band${Math.round((stageState as any).bandHeight as number)}m` : ""}${(stageState as any).frontRadius !== undefined ? ` · front${Math.round((stageState as any).frontRadius as number)}m${(stageState as any).frontPlace ? ` ${(stageState as any).frontPlace}` : ""}` : ""}${(stageState as any).auditLabel !== undefined ? ` · audit ${(stageState as any).auditLabel} · 消去 用途${(stageState as any).auditVanishedCounts?.[1] ?? 0} 高さ${(stageState as any).auditVanishedCounts?.[3] ?? 0} 詳細${(stageState as any).auditVanishedCounts?.[4] ?? 0}` : ""}${(stageState as any).lookLabel !== undefined ? ` · look ${(stageState as any).lookLabel}` : ""}${(stageState as any).dropElapsed !== undefined ? ` · drop ${((stageState as any).dropElapsed as number).toFixed(1)}s landed ${(stageState as any).dropLanded ?? 0}` : ""}${(stageState as any).corridorPhase !== undefined ? ` · corridor p${(stageState as any).corridorPhase} blockers ${(stageState as any).corridorBlockers ?? 0} hidden ${(stageState as any).corridorHidden ?? 0}` : ""}${(stageState as any).recordElapsed !== undefined ? ` · record ${((stageState as any).recordElapsed as number).toFixed(1)}s 完全${(stageState as any).recordCounts?.[0] ?? 0} 部分${(stageState as any).recordCounts?.[1] ?? 0} 詳細なし${(stageState as any).recordCounts?.[2] ?? 0}` : ""}${(stageState as any).floorsElapsed !== undefined ? ` · floors ${(stageState as any).floorsAxis ?? ""} ${((stageState as any).floorsElapsed as number).toFixed(1)}s lit ${(stageState as any).floorsLit ?? 0}` : ""}${(stageState as any).radiusElapsed !== undefined ? ` · radius ${((stageState as any).radiusElapsed as number).toFixed(1)}s lit ${(stageState as any).radiusLit ?? 0}` : ""}${(stageState as any).usageCategory !== undefined ? ` · usage ${(stageState as any).usageCategory} ${((stageState as any).usageElapsed as number).toFixed(1)}s lit ${(stageState as any).usageLit ?? 0}` : ""}${(stageState as any).ruCategory !== undefined ? ` · ru ${(stageState as any).ruCategory} ${((stageState as any).ruPhaseElapsed as number).toFixed(1)}s lit ${(stageState as any).ruLit ?? 0}` : ""}${(stageState as any).rimElapsed !== undefined ? ` · rim ${((stageState as any).rimElapsed as number).toFixed(1)}s lit ${(stageState as any).rimLit ?? 0}` : ""}${(stageState as any).skylineThreshold !== undefined ? ` · skyline ${Math.round((stageState as any).skylineThreshold as number)}m lit ${(stageState as any).skylineLit ?? 0}` : ""}${(stageState as any).volumeLabel !== undefined ? ` · volume ${(stageState as any).volumeLabel} w${((stageState as any).volumeWeight as number).toFixed(2)} pop ${(stageState as any).volumePop ?? 0}` : ""}${(stageState as any).volumeClassLabel !== undefined ? ` · vclass ${(stageState as any).volumeClassLabel} pop ${(stageState as any).vclassPop ?? 0}` : ""}${(stageState as any).calendarKind !== undefined ? ` · calendar ${(stageState as any).calendarDate} ${(stageState as any).calendarKind} lit ${(stageState as any).calendarLit ?? 0}` : ""}${(stageState as any).tochoKind !== undefined ? ` · tocho ${(stageState as any).tochoDate} ${(stageState as any).tochoKind} lit ${(stageState as any).tochoLit ?? 0}` : ""}${(stageState as any).calendarRidgeKind !== undefined ? ` · calridge ${(stageState as any).calendarRidgeDate} ${(stageState as any).calendarRidgeKind} f${((stageState as any).calendarRidgeFactors ?? []).map((f: number) => f.toFixed(1)).join("/")}` : ""}${(stageState as any).shadowDiag ? ` · shadowdiag viewers ${(stageState as any).shadowViewerCount ?? "?"} enabled ${(stageState as any).shadowViewersEnabled ? "on" : "off"}` : ""}${(stageState as any).apInscatter !== undefined ? ` · apinscatter ${(stageState as any).apInscatter}` : ""}${(stageState as any).shadowTest ? ` · shadowtest ${(stageState as any).shadowTest}${(stageState as any).shadowTest === "depthfix" ? ` patched ${(stageState as any).shadowPatched ?? 0}` : ""}` : ""}${(stageState as any).tintSpike ? ` · tintspike ${(stageState as any).tintSpike} n${(stageState as any).tintSpikeEvals ?? 0} last ${(stageState as any).tintSpikeLast ? `#${((stageState as any).tintSpikeLast.hex as number).toString(16).padStart(6, "0")} rgb ${((stageState as any).tintSpikeLast.rgb as number[]).map((v: number) => v.toFixed(3)).join("/")}` : "-"}` : ""}${(stageState as any).tintStep !== undefined ? ` · tintstep ${(stageState as any).tintStep} n${(stageState as any).tintStepEvals ?? 0} last ${(stageState as any).tintStepLast ? `#${((stageState as any).tintStepLast.hex as number).toString(16).padStart(6, "0")} rgb ${((stageState as any).tintStepLast.rgb as number[]).map((v: number) => v.toFixed(3)).join("/")}` : "-"}` : ""}${(stageState as any).gazeBand !== undefined ? ` · gaze ${Math.round((stageState as any).gazeBand as number)}m ${(stageState as any).gazeBandPhase ?? ""}${(stageState as any).gazeTargetM !== undefined ? ` target ${Math.round((stageState as any).gazeTargetM as number)}m` : ""}` : ""}${(stageState as any).breathPhase !== undefined ? ` · breath ${(stageState as any).breathPhase} ${(((stageState as any).breathFactor as number) ?? 0).toFixed(2)}` : ""}${(stageState as any).townMapPhase !== undefined ? ` · town ${(stageState as any).townMapPhase} step ${(stageState as any).townMapStep ?? 0} minclass ${(stageState as any).townMapMinClass ?? "-"}` : ""}${(stageState as any).townReliefPhase !== undefined ? ` · relief ${(stageState as any).townReliefPhase} step ${(stageState as any).townReliefStep ?? 0} minclass ${(stageState as any).townReliefMinClass ?? "-"}` : ""}${(stageState as any).linePulseHead !== undefined ? ` · line head ${Math.round((stageState as any).linePulseHead as number)}m ${(stageState as any).lineStation ?? ""}` : ""}${(stageState as any).bendPhase !== undefined ? ` · bend ${(stageState as any).bendPhase} routes ${BEND_META.routeCount} e${(((stageState as any).bendEmphasis ?? []) as number[]).map((v: number) => v.toFixed(2)).join("/")}` : ""}${(stageState as any).pocketPhase !== undefined ? ` · pocket ${(stageState as any).pocketPhase} routes ${POCKET_META.routeCount} e${(((stageState as any).pocketEmphasis ?? []) as number[]).map((v: number) => v.toFixed(2)).join("/")}` : ""}${(stageState as any).flightPhase !== undefined ? ` · flight ${(stageState as any).flightDest ?? "menu"} ${(stageState as any).flightPhase} ${Math.round((stageState as any).flightHeadM as number)}m` : ""}${(stageState as any).sparkDate !== undefined ? ` · spark ${(stageState as any).sparkDate}` : ""}`;
+    if (el) el.textContent = `probe ${probeSecs}s f${probeState.frames} ${stageStarted ? "run" : "wait"} · ${probeState.text}${(stageState as any).waterLevel !== undefined ? ` · w${((stageState as any).waterLevel as number).toFixed(1)}` : ""}${(stageState as any).bandHeight !== undefined ? ` · band${Math.round((stageState as any).bandHeight as number)}m` : ""}${(stageState as any).frontRadius !== undefined ? ` · front${Math.round((stageState as any).frontRadius as number)}m${(stageState as any).frontPlace ? ` ${(stageState as any).frontPlace}` : ""}` : ""}${(stageState as any).auditLabel !== undefined ? ` · audit ${(stageState as any).auditLabel} · 消去 用途${(stageState as any).auditVanishedCounts?.[1] ?? 0} 高さ${(stageState as any).auditVanishedCounts?.[3] ?? 0} 詳細${(stageState as any).auditVanishedCounts?.[4] ?? 0}` : ""}${(stageState as any).lookLabel !== undefined ? ` · look ${(stageState as any).lookLabel}` : ""}${(stageState as any).dropElapsed !== undefined ? ` · drop ${((stageState as any).dropElapsed as number).toFixed(1)}s landed ${(stageState as any).dropLanded ?? 0}` : ""}${(stageState as any).corridorPhase !== undefined ? ` · corridor p${(stageState as any).corridorPhase} blockers ${(stageState as any).corridorBlockers ?? 0} hidden ${(stageState as any).corridorHidden ?? 0}` : ""}${(stageState as any).recordElapsed !== undefined ? ` · record ${((stageState as any).recordElapsed as number).toFixed(1)}s 完全${(stageState as any).recordCounts?.[0] ?? 0} 部分${(stageState as any).recordCounts?.[1] ?? 0} 詳細なし${(stageState as any).recordCounts?.[2] ?? 0}` : ""}${(stageState as any).floorsElapsed !== undefined ? ` · floors ${(stageState as any).floorsAxis ?? ""} ${((stageState as any).floorsElapsed as number).toFixed(1)}s lit ${(stageState as any).floorsLit ?? 0}` : ""}${(stageState as any).radiusElapsed !== undefined ? ` · radius ${((stageState as any).radiusElapsed as number).toFixed(1)}s lit ${(stageState as any).radiusLit ?? 0}` : ""}${(stageState as any).usageCategory !== undefined ? ` · usage ${(stageState as any).usageCategory} ${((stageState as any).usageElapsed as number).toFixed(1)}s lit ${(stageState as any).usageLit ?? 0}` : ""}${(stageState as any).ruCategory !== undefined ? ` · ru ${(stageState as any).ruCategory} ${((stageState as any).ruPhaseElapsed as number).toFixed(1)}s lit ${(stageState as any).ruLit ?? 0}` : ""}${(stageState as any).rimElapsed !== undefined ? ` · rim ${((stageState as any).rimElapsed as number).toFixed(1)}s lit ${(stageState as any).rimLit ?? 0}` : ""}${(stageState as any).skylineThreshold !== undefined ? ` · skyline ${Math.round((stageState as any).skylineThreshold as number)}m lit ${(stageState as any).skylineLit ?? 0}` : ""}${(stageState as any).volumeLabel !== undefined ? ` · volume ${(stageState as any).volumeLabel} w${((stageState as any).volumeWeight as number).toFixed(2)} pop ${(stageState as any).volumePop ?? 0}` : ""}${(stageState as any).volumeClassLabel !== undefined ? ` · vclass ${(stageState as any).volumeClassLabel} pop ${(stageState as any).vclassPop ?? 0}` : ""}${(stageState as any).calendarKind !== undefined ? ` · calendar ${(stageState as any).calendarDate} ${(stageState as any).calendarKind} lit ${(stageState as any).calendarLit ?? 0}` : ""}${(stageState as any).tochoKind !== undefined ? ` · tocho ${(stageState as any).tochoDate} ${(stageState as any).tochoKind} lit ${(stageState as any).tochoLit ?? 0}` : ""}${(stageState as any).calendarRidgeKind !== undefined ? ` · calridge ${(stageState as any).calendarRidgeDate} ${(stageState as any).calendarRidgeKind} f${((stageState as any).calendarRidgeFactors ?? []).map((f: number) => f.toFixed(1)).join("/")}` : ""}${(stageState as any).shadowDiag ? ` · shadowdiag viewers ${(stageState as any).shadowViewerCount ?? "?"} enabled ${(stageState as any).shadowViewersEnabled ? "on" : "off"}` : ""}${(stageState as any).apInscatter !== undefined ? ` · apinscatter ${(stageState as any).apInscatter}` : ""}${(stageState as any).shadowTest ? ` · shadowtest ${(stageState as any).shadowTest}${(stageState as any).shadowTest === "depthfix" ? ` patched ${(stageState as any).shadowPatched ?? 0}` : ""}` : ""}${(stageState as any).tintSpike ? ` · tintspike ${(stageState as any).tintSpike} n${(stageState as any).tintSpikeEvals ?? 0} last ${(stageState as any).tintSpikeLast ? `#${((stageState as any).tintSpikeLast.hex as number).toString(16).padStart(6, "0")} rgb ${((stageState as any).tintSpikeLast.rgb as number[]).map((v: number) => v.toFixed(3)).join("/")}` : "-"}` : ""}${(stageState as any).tintStep !== undefined ? ` · tintstep ${(stageState as any).tintStep} n${(stageState as any).tintStepEvals ?? 0} last ${(stageState as any).tintStepLast ? `#${((stageState as any).tintStepLast.hex as number).toString(16).padStart(6, "0")} rgb ${((stageState as any).tintStepLast.rgb as number[]).map((v: number) => v.toFixed(3)).join("/")}` : "-"}` : ""}${(stageState as any).gazeBand !== undefined ? ` · gaze ${Math.round((stageState as any).gazeBand as number)}m ${(stageState as any).gazeBandPhase ?? ""}${(stageState as any).gazeTargetM !== undefined ? ` target ${Math.round((stageState as any).gazeTargetM as number)}m` : ""}` : ""}${(stageState as any).breathPhase !== undefined ? ` · breath ${(stageState as any).breathPhase} ${(((stageState as any).breathFactor as number) ?? 0).toFixed(2)}` : ""}${(stageState as any).townMapPhase !== undefined ? ` · town ${(stageState as any).townMapPhase} step ${(stageState as any).townMapStep ?? 0} minclass ${(stageState as any).townMapMinClass ?? "-"}` : ""}${(stageState as any).townReliefPhase !== undefined ? ` · relief ${(stageState as any).townReliefPhase} step ${(stageState as any).townReliefStep ?? 0} minclass ${(stageState as any).townReliefMinClass ?? "-"}` : ""}${(stageState as any).linePulseHead !== undefined ? ` · line head ${Math.round((stageState as any).linePulseHead as number)}m ${(stageState as any).lineStation ?? ""}` : ""}${(stageState as any).bendPhase !== undefined ? ` · bend ${(stageState as any).bendPhase} routes ${BEND_META.routeCount} e${(((stageState as any).bendEmphasis ?? []) as number[]).map((v: number) => v.toFixed(2)).join("/")}` : ""}${(stageState as any).pocketPhase !== undefined ? ` · pocket ${(stageState as any).pocketPhase} routes ${POCKET_META.routeCount} e${(((stageState as any).pocketEmphasis ?? []) as number[]).map((v: number) => v.toFixed(2)).join("/")}` : ""}${(stageState as any).flightPhase !== undefined ? ` · flight ${(stageState as any).flightDest ?? "menu"} ${(stageState as any).flightPhase} ${Math.round((stageState as any).flightHeadM as number)}m` : ""}${(stageState as any).racePhase !== undefined ? ` · race ${(stageState as any).racePair ?? "menu"} ${(stageState as any).racePhase} w${Math.round(((stageState as any).raceWalkHeadM as number) ?? 0)}m c${Math.round(((stageState as any).raceCarHeadM as number) ?? 0)}m` : ""}${(stageState as any).sparkDate !== undefined ? ` · spark ${(stageState as any).sparkDate}` : ""}`;
   };
   if (stage) {
     try { (view as any).on("postRender", probeHandler); } catch (error) { probeState.text = `on-err ${(error as any)?.name ?? "unknown"}`; }
@@ -3421,6 +3493,73 @@ async function main() {
         const captionText = `${recipe.title} / ${phaseText085} · ${flightSrc}`;
         if (captionText !== flightCaptionShown) {
           flightCaptionShown = captionText;
+          (stageState as any).caption = captionText;
+          const captionEl = document.getElementById("stage-caption");
+          if (captionEl) captionEl.textContent = captionText;
+          renderProbeText();
+        }
+      }
+      if (recipe.performance?.raceRoutes) {
+        // EXP-086: the distance race — viewer-owned selection
+        // state like the flight's (see the state declaration).
+        // Every tick: hand the selection to the desc (setRace —
+        // the menu state is active -1), and while a race runs,
+        // set the camera to the pair's baked framing (a cut on
+        // selection, the flight's precedent — a second setCamera
+        // in the same tick, after the shot camera) and drive
+        // both markers with stage.ts's raceHeadsAt on the race
+        // clock: ONE shared ground speed (the walk leg takes
+        // raceSec by construction), so the pedestrian arrives
+        // first purely because the car's measured route is
+        // longer — the ribbons draw themselves behind the
+        // markers and the length difference becomes time the
+        // viewer can feel. The caption carries the dataset's
+        // own figures (RACE_PAIRS — asserted by the build
+        // script against the EXP-086 gate record), the plain
+        // rule, and the car's detour cause; NO travel time is
+        // ever stated (the gate rejected the time race: the
+        // router's car seconds are free-flow). The attribution
+        // line rides every frame (the routes are ODbL).
+        // Rewritten only when the composed text changes (the
+        // EXP-039 caption discipline); the probe repaints every
+        // tick while a race runs (the heads move continuously).
+        const cfg086 = recipe.performance.raceRoutes;
+        const raceSrc = "経路： 徒歩 © OpenStreetMap contributors / 車 © Overture Maps + OpenStreetMap（ODbL）· Re:Earth Whereabouts · 建物 PLATEAU";
+        let captionText: string;
+        if (raceSel < 0) {
+          (stageState as any).racePhase = "menu";
+          (stageState as any).racePair = undefined;
+          (stageState as any).raceWalkHeadM = 0;
+          (stageState as any).raceCarHeadM = 0;
+          if (raceMesh) {
+            try { raceMesh.ref.setRace(-1, 0, 0); }
+            catch (error) { console.warn("race selection unavailable", error); }
+          }
+          captionText = `${recipe.title} / 車は2倍走らされる — 徒歩と車、同じ出発点から同じゴールへ、同じ速さで同時に出発する競走です。下のボタンで駅を選んでください（徒歩と車の経路の長さは実測値）\n${raceSrc}`;
+        } else {
+          const pair086 = RACE_PAIRS[raceSel];
+          view.setCamera({ lng: pair086.camLng, lat: pair086.camLat, distance: pair086.camDistanceM, heading: pair086.camHeadingDeg, pitch: -pair086.camPitchDeg });
+          const t086 = (performance.now() - raceStartedAt) / 1000;
+          const heads086 = raceHeadsAt(pair086, cfg086, t086);
+          (stageState as any).racePhase = heads086.phase;
+          (stageState as any).racePair = pair086.id;
+          (stageState as any).raceWalkHeadM = heads086.walkHeadM;
+          (stageState as any).raceCarHeadM = heads086.carHeadM;
+          if (raceMesh) {
+            try { raceMesh.ref.setRace(raceSel, heads086.walkHeadM, heads086.carHeadM); }
+            catch (error) { console.warn("race drive unavailable", error); }
+          }
+          const headLine086 = `${pair086.name} ${pair086.startName}→${pair086.goalName} — 徒歩 ${pair086.walkApiM.toLocaleString("ja-JP")}m / 車 ${pair086.driveApiM.toLocaleString("ja-JP")}m（車の経路は徒歩の${pair086.ratio.toFixed(2)}倍） · 同じ速さで同時に出発`;
+          const body086 = !heads086.walkDone
+            ? "両者、走行中 — 先に着くのはどちらでしょう"
+            : !heads086.carDone
+              ? `徒歩、到着 — 車はまだ走っている（あと約 ${Math.round(heads086.carRemainingM / 10) * 10}m）`
+              : `車も到着 — 同じ速さでも、車は ${(pair086.driveApiM - pair086.walkApiM).toLocaleString("ja-JP")}m 余分に走った`;
+          captionText = `${headLine086}\n${body086}\n車の迂回： ${pair086.cause}\n${raceSrc}`;
+          renderProbeText();
+        }
+        if (captionText !== raceCaptionShown) {
+          raceCaptionShown = captionText;
           (stageState as any).caption = captionText;
           const captionEl = document.getElementById("stage-caption");
           if (captionEl) captionEl.textContent = captionText;

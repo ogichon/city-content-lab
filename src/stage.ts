@@ -766,6 +766,58 @@ export function flightCameraAt(
   return { camera: blended, phase: "blend", headM, drawM, totalM, flySec };
 }
 
+// EXP-086: the distance-race law. The gate rejected the piece
+// as a TIME race (the router's car seconds are free-flow; the
+// walk never wins on time — EXP-086.md), and the owner approved
+// the re-specified form: a DISTANCE race. Both markers start
+// together and travel their own route at the SAME ground speed
+// — speedMps = the pair's walk length / raceSec, so the walk
+// leg always takes exactly raceSec — and the pedestrian arrives
+// while the car is still en route, purely because the car's
+// measured route is longer. The claim is the route-distance
+// difference and nothing else: no travel-time figure exists in
+// the piece. The cycle is the car's own travel time at that
+// shared speed plus holdSec with both markers resting at their
+// goals, then the race replays (the heads wrap with the cycle —
+// a replay cut, recorded in EXP-086.md). Before either marker
+// arrives, walkHeadM === carHeadM exactly: equal speed is the
+// piece's fairness, pinned by the tests. The selection state is
+// the VIEWER's (as with EXP-085's flight), so the viewer
+// publishes this law's heads itself. Pure; the viewer and the
+// tests share it.
+export function raceHeadsAt(
+  pair: { walkLengthM: number; driveLengthM: number },
+  cfg: { raceSec: number; holdSec: number },
+  tSec: number,
+): { phase: "race" | "hold"; walkHeadM: number; carHeadM: number; speedMps: number; cycleSec: number; walkSec: number; carSec: number; walkDone: boolean; carDone: boolean; carRemainingM: number } {
+  const speedMps = pair.walkLengthM / cfg.raceSec;
+  const walkSec = cfg.raceSec;
+  const carSec = pair.driveLengthM / speedMps;
+  const cycleSec = carSec + cfg.holdSec;
+  const t = ((tSec % cycleSec) + cycleSec) % cycleSec;
+  // The arrival snap: within a micrometre of the goal the head
+  // IS the goal (a float round-trip must never leave a marker
+  // a hair short of its arrival — the done flags read the heads).
+  const head = (len: number) => {
+    const h = Math.min(len, speedMps * t);
+    return len - h < 1e-6 ? len : h;
+  };
+  const walkHeadM = head(pair.walkLengthM);
+  const carHeadM = head(pair.driveLengthM);
+  return {
+    phase: t < carSec ? "race" : "hold",
+    walkHeadM,
+    carHeadM,
+    speedMps,
+    cycleSec,
+    walkSec,
+    carSec,
+    walkDone: walkHeadM >= pair.walkLengthM,
+    carDone: carHeadM >= pair.driveLengthM,
+    carRemainingM: pair.driveLengthM - carHeadM,
+  };
+}
+
 // EXP-081: the pocket staging law. The piece is a portrait of
 // SIX severed-catchment pockets in six route groups (0 =
 // Ryogoku bridge, 1 = Hamarikyu wall, 2 = palace south edge,
