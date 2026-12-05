@@ -93,7 +93,7 @@ export const RACE_PAIRS: RacePair[] = [
     name: "品川",
     startName: "港南口",
     goalName: "高輪口",
-    cause: "JR・京急の線路を渡れる場所が少なく、車は第一京浜まで北へ回される",
+    cause: "JR・京急の線路を渡れる場所が少なく、車は旧海岸通りを南へ回って横断し、柘榴坂を登って戻る",
     walkApiM: 1216,
     driveApiM: 2520,
     ratio: 2.07,

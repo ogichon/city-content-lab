@@ -6310,6 +6310,15 @@ console.log('PASS: EXP-085 flight routes (the owner\'s proposal as a spike — t
     const hMid = tl086.raceHeadsAt(p, cfg086, cfg086.raceSec / 2);
     assert.equal(hMid.walkHeadM, hMid.carHeadM, `${p.id}: FAIR — identical heads at the shared speed before any arrival`);
     assert.ok(!hMid.walkDone && !hMid.carDone);
+    // Sampled, not just the midpoint: at every sampled time
+    // before the walk arrives, both heads equal speed x t
+    // exactly — the fairness is linear shared motion, not two
+    // curves that happen to meet once.
+    for (const frac of [0.1, 0.25, 0.5, 0.75, 0.9]) {
+      const hs = tl086.raceHeadsAt(p, cfg086, cfg086.raceSec * frac);
+      const expectM = h0.speedMps * cfg086.raceSec * frac;
+      assert.ok(Math.abs(hs.walkHeadM - expectM) <= 0.01 && Math.abs(hs.carHeadM - expectM) <= 0.01, `${p.id}: at ${frac} of the walk leg both heads are at speed x t (${expectM.toFixed(1)} m)`);
+    }
     const hWalk = tl086.raceHeadsAt(p, cfg086, cfg086.raceSec);
     assert.ok(hWalk.walkDone, `${p.id}: the pedestrian arrives at raceSec`);
     assert.ok(!hWalk.carDone, `${p.id}: the car is still en route when the pedestrian arrives`);
@@ -6334,7 +6343,13 @@ console.log('PASS: EXP-085 flight routes (the owner\'s proposal as a spike — t
   assert.ok(viewer.includes('lng: RACE_META.anchorLng'), 'the race mesh is anchored at the dataset anchor');
   const skipLine = viewer.split('\n').find((l) => l.includes('place.tilesets)'));
   assert.ok(skipLine && !skipLine.includes('raceRoutes'), 'raceRoutes is absent from the tileset-skip chain (tilesets drawn)');
+  // The no-travel-time guarantee, scoped honestly: the race
+  // caption block (menu + pair captions, the only place race
+  // text is composed) contains no seconds figure at all.
+  const raceBlock086 = viewer.slice(viewer.indexOf('EXP-086: the distance race'), viewer.indexOf('if (frame.sparkTime'));
+  assert.ok(raceBlock086.length > 500, 'the race tick block is located for the caption scan');
+  assert.ok(!raceBlock086.includes('秒'), 'no seconds figure anywhere in the race caption block (the piece never states a travel time)');
   const desc086 = read('src/raceRoutesMesh.ts');
-  for (const marker of ['attribute float aSide;', 'attribute float aPair;', 'attribute float aMode;', 'attribute float aKind;', 'attribute float aArc;', 'setRace(active: number, walkHeadM: number, carHeadM: number)', 'RACE_PAIRS', 'depthTest: true', 'uWalkHeadM', 'uCarHeadM', 'uActive', 'uMenuBase', 'const DEFAULT_WALK_TINT: [number, number, number] = [1.0, 0.227, 0];']) assert.ok(desc086.includes(marker), `desc: ${marker}`);
-  console.log('PASS: EXP-086 distance race (the gate re-specified — TIME race rejected: the router car seconds are free-flow, walk wins on time in 0/9 pairs; DISTANCE race adopted with the owner approval: both markers at ONE shared speed, the walk leg = raceSec 24 s by construction, the car still en route by exactly the measured difference; three pairs baked verbatim from the gate cache (品川 港南口→高輪口 walk 1,216 m / drive 2,520 m = 2.07x, endpoint gaps 59/164 m kept unedited; 池袋 552/873 = 1.58x; 新宿 679/961 = 1.42x, the one pair with a measured corridor 45.8 m -> plane 60 m, the uncovered pairs at the flat 50 m rule); polylines sum to the baked lengths at <= 25 m spacing; the law is fair (identical heads until the walk arrives) and wraps after the car arrival + 6 s hold; per-pair north-up framings from the union bbox; captions carry both API metres, the ratio, the rule and the detour cause — and no travel-time figure anywhere; tilesets drawn, viewer + desc wiring, ODbL attribution in the caption)');
+  for (const marker of ['attribute float aSide;', 'attribute float aPair;', 'attribute float aMode;', 'attribute float aKind;', 'attribute float aArc;', 'setRace(active: number, walkHeadM: number, carHeadM: number)', 'RACE_PAIRS', 'depthTest: true', 'uWalkHeadM', 'uCarHeadM', 'uActive', 'uMenuBase', 'const DEFAULT_WALK_TINT: [number, number, number] = [1.0, 0.227, 0];', 'i, 1, 2, p.driveLengthM', 'float goalHead = vMode < 0.5 ? uWalkHeadM : uCarHeadM;']) assert.ok(desc086.includes(marker), `desc: ${marker}`);
+  console.log('PASS: EXP-086 distance race (the gate re-specified — TIME race rejected: the router car seconds are free-flow, walk wins on time in 0/9 pairs; DISTANCE race adopted with the owner approval: both markers at ONE shared speed, the walk leg = raceSec 24 s by construction, the car still en route by exactly the measured difference; three pairs baked verbatim from the gate cache (品川 港南口→高輪口 walk 1,216 m / drive 2,520 m = 2.07x, endpoint gaps 59/164 m kept unedited; 池袋 552/873 = 1.58x; 新宿 679/961 = 1.42x, the one pair with a measured corridor 45.8 m -> plane 60 m, the uncovered pairs at the flat 50 m rule); polylines sum to the baked lengths at <= 25 m spacing; the law is fair (identical heads until the walk arrives) and wraps after the car arrival + 6 s hold; per-pair north-up framings from the union bbox; captions carry both API metres, the ratio, the rule and the detour cause — and no travel-time figure in the caption block (source-pinned); each mode carries its own start/goal discs at its own snapped endpoints (Shinagawa goals 164 m apart, drawn); tilesets drawn, viewer + desc wiring, ODbL attribution in the caption)');
 }

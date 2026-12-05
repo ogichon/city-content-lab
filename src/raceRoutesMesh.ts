@@ -34,11 +34,10 @@
 // the marker itself (uWalkHeadM / uCarHeadM — the same arc
 // positions raceHeadsAt publishes, so ribbon and caption never
 // disagree); the other pairs drop to dimBase. Small discs mark
-// the pair's start and the walk route's goal (the named
-// destination as the pedestrian reaches it — each mode's own
-// snapped endpoint stays in its ribbon's geometry, see the
-// data header); the goal disc fills when the pedestrian
-// arrives and rests full through the hold.
+// EACH mode's own start and goal at its own snapped endpoints
+// (the two modes' goals are separate points in the data — up
+// to 164 m apart at Shinagawa — and each goal disc fills when
+// its own mode arrives, then rests full through the hold).
 //
 // Placement: the viewer's addMesh anchors the desc geodetically
 // at the baked anchor (RACE_META — the six routes' bbox
@@ -142,9 +141,12 @@ const fragmentShader = /* glsl */ `
     } else if (abs(vPair - uActive) > 0.5) {
       base = uDimBase;
     } else if (vKind > 1.5) {
-      // The goal disc: rests at path level until the pedestrian
-      // arrives (its aArc IS the walk length), then full.
-      base = mix(uPathBase, 1.15, step(vArc, uWalkHeadM));
+      // The goal disc: rests at path level until ITS OWN mode
+      // arrives (its aArc IS that mode's route length — the two
+      // modes' goals are separate points, up to 164 m apart at
+      // Shinagawa, and each fills on its own arrival).
+      float goalHead = vMode < 0.5 ? uWalkHeadM : uCarHeadM;
+      base = mix(uPathBase, 1.15, step(vArc, goalHead));
     } else if (vKind > 0.5) {
       base = 1.15; // the start disc, full while its pair is active
     } else {
@@ -207,20 +209,24 @@ function appendStrip(
 /** Append a flat marker disc (a triangle fan) at an ENU point.
  *  aSide carries the radial fraction (0 centre, 1 rim) for the
  *  shader's radial falloff; aArc is the disc's arc value (0 for
- *  the start, the walk length for the goal — the shader's
- *  arrival step reads it). Discs belong to the walk mode (they
- *  mark the named places as the pedestrian reaches them). */
+ *  the start, the mode's own route length for the goal — the
+ *  shader's arrival step reads it against that mode's head).
+ *  EACH mode gets its own start and goal discs at its own
+ *  snapped endpoints: the two modes do not share endpoints
+ *  (Shinagawa's goals are 164 m apart in the data), and drawing
+ *  each mode's own goal is what keeps that visible rather than
+ *  implied away. */
 function appendDisc(
-  e: number, n: number, pairIndex: number, kindValue: number, arcValue: number, heightM: number, radiusM: number,
+  e: number, n: number, pairIndex: number, modeValue: number, kindValue: number, arcValue: number, heightM: number, radiusM: number,
   position: number[], side: number[], pair: number[], mod: number[], kind: number[], arc: number[], index: number[],
 ): void {
   const base = position.length / 3;
   position.push(-e, heightM, n);
-  side.push(0); pair.push(pairIndex); mod.push(0); kind.push(kindValue); arc.push(arcValue);
+  side.push(0); pair.push(pairIndex); mod.push(modeValue); kind.push(kindValue); arc.push(arcValue);
   for (let k = 0; k < DISC_SEGMENTS; k++) {
     const th = (k / DISC_SEGMENTS) * Math.PI * 2;
     position.push(-(e + Math.cos(th) * radiusM), heightM, n + Math.sin(th) * radiusM);
-    side.push(1); pair.push(pairIndex); mod.push(0); kind.push(kindValue); arc.push(arcValue);
+    side.push(1); pair.push(pairIndex); mod.push(modeValue); kind.push(kindValue); arc.push(arcValue);
   }
   for (let k = 0; k < DISC_SEGMENTS; k++) {
     index.push(base, base + 1 + k, base + 1 + ((k + 1) % DISC_SEGMENTS));
@@ -263,8 +269,11 @@ export class RaceRoutesDesc extends MeshDescWithSelectiveEffect<RaceRoutesConfig
       appendStrip(p.walkPts, i, 0, p.planeM, halfWidthM, position, side, pair, mod, kind, arc, index);
       appendStrip(p.drivePts, i, 1, p.planeM, halfWidthM, position, side, pair, mod, kind, arc, index);
       const w = p.walkPts;
-      appendDisc(w[0], w[1], i, 1, 0, p.planeM, DISC_RADIUS_M, position, side, pair, mod, kind, arc, index);
-      appendDisc(w[w.length - 2], w[w.length - 1], i, 2, p.walkLengthM, p.planeM, DISC_RADIUS_M, position, side, pair, mod, kind, arc, index);
+      appendDisc(w[0], w[1], i, 0, 1, 0, p.planeM, DISC_RADIUS_M, position, side, pair, mod, kind, arc, index);
+      appendDisc(w[w.length - 2], w[w.length - 1], i, 0, 2, p.walkLengthM, p.planeM, DISC_RADIUS_M, position, side, pair, mod, kind, arc, index);
+      const d = p.drivePts;
+      appendDisc(d[0], d[1], i, 1, 1, 0, p.planeM, DISC_RADIUS_M, position, side, pair, mod, kind, arc, index);
+      appendDisc(d[d.length - 2], d[d.length - 1], i, 1, 2, p.driveLengthM, p.planeM, DISC_RADIUS_M, position, side, pair, mod, kind, arc, index);
     });
 
     const geometry = new BufferGeometry();

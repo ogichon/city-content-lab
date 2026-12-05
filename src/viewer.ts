@@ -3535,7 +3535,7 @@ async function main() {
             try { raceMesh.ref.setRace(-1, 0, 0); }
             catch (error) { console.warn("race selection unavailable", error); }
           }
-          captionText = `${recipe.title} / 車は2倍走らされる — 徒歩と車、同じ出発点から同じゴールへ、同じ速さで同時に出発する競走です。下のボタンで駅を選んでください（徒歩と車の経路の長さは実測値）\n${raceSrc}`;
+          captionText = `${recipe.title} / 車は2倍走らされる — 徒歩と車、駅のこちら側から向こう側へ、同じ速さで同時に出発する競走です。下のボタンで駅を選んでください（徒歩と車の経路の長さは実測値）\n${raceSrc}`;
         } else {
           const pair086 = RACE_PAIRS[raceSel];
           view.setCamera({ lng: pair086.camLng, lat: pair086.camLat, distance: pair086.camDistanceM, heading: pair086.camHeadingDeg, pitch: -pair086.camPitchDeg });
@@ -4215,6 +4215,14 @@ async function main() {
       Object.assign(stageState, { playing: false, shotIndex: 0, progress: 0 });
       document.getElementById("stage-caption")?.classList.remove("playing");
       view.setCamera(camera); progress = -1; waterLevel = 0; bandLevel = 100000; frontRadius = -1; frontCentersNow = undefined; frontIntersectionsNow = undefined; auditStepNow = 0; auditGoneThrough = 0; for (const s of auditClassSets) s.clear(); lookIndexNow = 0; lookBlendNow = 0; lookLabelShown = ""; dropElapsedNow = -1; dropCycleNow = 0; dropLandedSet.clear(); dropCaptionShown = ""; corridorPhaseNow = 0; corridorProgressNow = 0; corridorBlockerSet.clear(); corridorHiddenSet.clear(); corridorCaptionShown = ""; recordElapsedNow = -1; recordCycleNow = 0; for (const s of recordClassSets) s.clear(); recordCaptionShown = ""; floorsElapsedNow = -1; floorsCycleNow = 0; floorsAxisNow = "storeys"; floorsLitSet.clear(); floorsCaptionShown = ""; radiusElapsedNow = -1; radiusCenterNow = undefined; radiusLitSet.clear(); radiusEnteredMap.clear(); radiusCaptionShown = ""; usageIndexNow = -1; usageElapsedNow = -1; usageCategoryNow = undefined; usageLitSet.clear(); usageCaptionShown = ""; ruElapsedNow = -1; ruCenterNow = undefined; ruIndexNow = -1; ruPhaseElapsedNow = -1; ruCategoryNow = undefined; ruLitSet.clear(); ruEnteredMap.clear(); ruCaptionShown = ""; rimElapsedNow = -1; rimCenterNow = undefined; rimLegNow = -1; rimLitSet.clear(); rimEnteredMap.clear(); rimCaptionShown = ""; skylineIndexNow = -1; skylineElapsedNow = -1; skylineThresholdNow = undefined; skylineLitSet.clear(); skylineCaptionShown = ""; volumeWeightNow = undefined; volumeLabelNow = undefined; volumePopSet.clear(); volumeCaptionShown = ""; volumeClassCycleNow = undefined; volumeClassElapsedNow = 0; for (const s of volClassSets) s.clear(); for (const s of heightClassSets) s.clear(); vclassPopSet.clear(); volumeClassCaptionShown = ""; calendarIndexNow = -1; calendarKindNow = undefined; calendarLitSet.clear(); calendarCaptionShown = ""; tochoIndexNow = -1; tochoKindNow = undefined; tochoLitSet.clear(); tochoCaptionShown = ""; calendarRidgeCaptionShown = ""; lensRidgeCaptionShown = "";
+      // EXP-086: a restored page (bfcache) returns the race to
+      // the menu state — the race clock is wall-clock since the
+      // click, so a preserved selection would resume mid-cycle
+      // at an arbitrary phase. (The EXP-085 flight state has the
+      // same latent behaviour and is not reset here; recorded in
+      // EXP-086.md as an observed, out-of-scope item.)
+      raceSel = -1; raceCaptionShown = "";
+      (stageState as any).racePhase = undefined;
       if (waterPlane) {
         waterPlaneLevel = 0;
         try { waterPlane.update({ geodetic: { height: WATER_GROUND_DATUM } } as any); }
