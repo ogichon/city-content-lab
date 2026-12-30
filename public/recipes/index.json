@@ -4883,7 +4883,7 @@
               0.6
             ],
             [
-              1.0,
+              1,
               0.227,
               0
             ]
@@ -5001,6 +5001,90 @@
               "distance": 9800,
               "heading": 305,
               "pitch": -52
+            },
+            "durationSec": 10,
+            "ease": "inout"
+          }
+        ]
+      },
+      "seed": 42,
+      "codeVersion": "0.1.0"
+    },
+    {
+      "id": "exp088-farthest-drive",
+      "experiment": "EXP-088",
+      "title": "遠さの極地 / 東京駅から車で一番遠い場所",
+      "place": "loop",
+      "time": "day",
+      "mode": "standard",
+      "cameraOverride": {
+        "lng": 139.7671,
+        "lat": 35.6812,
+        "distance": 2600,
+        "heading": 300,
+        "pitch": -42
+      },
+      "performance": {
+        "loop": true,
+        "clouds": "off",
+        "farRoute": {
+          "drawToGhostSec": 40,
+          "beatSec": 3,
+          "drawRestSec": 45,
+          "arriveSec": 12,
+          "backM": 1800,
+          "camUpM": 700,
+          "blendStartFrac": 0.15,
+          "blendEndFrac": 0.6,
+          "finalDistanceM": 190000,
+          "finalHeadingDeg": 300,
+          "finalPitchDeg": 50,
+          "widthM": 700,
+          "ghostWidthM": 350,
+          "ghostBase": 0.16,
+          "startDiscM": 900,
+          "destDiscM": 2200,
+          "tint": [
+            1,
+            0.227,
+            0
+          ],
+          "ghostTint": [
+            0.45,
+            0.58,
+            0.85
+          ]
+        },
+        "shots": [
+          {
+            "camera": {
+              "lng": 139.7671,
+              "lat": 35.6812,
+              "distance": 2600,
+              "heading": 300,
+              "pitch": -42
+            },
+            "durationSec": 10,
+            "ease": "inout"
+          },
+          {
+            "camera": {
+              "lng": 139.7671,
+              "lat": 35.6812,
+              "distance": 2600,
+              "heading": 300,
+              "pitch": -42
+            },
+            "durationSec": 10,
+            "ease": "inout"
+          },
+          {
+            "camera": {
+              "lng": 139.7671,
+              "lat": 35.6812,
+              "distance": 2600,
+              "heading": 300,
+              "pitch": -42
             },
             "durationSec": 10,
             "ease": "inout"

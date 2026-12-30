@@ -766,6 +766,134 @@ export function flightCameraAt(
   return { camera: blended, phase: "blend", headM, drawM, totalM, flySec };
 }
 
+// EXP-088: the far-route laws. The piece draws ONE baked drive
+// route (src/farRoute.ts) — Tokyo Station to Minamiaiki-mura,
+// 224.5 km of road — against its straight-line ghost
+// (106.5 km), at regional scale. The drawing is the staging:
+// the frontier advances at a uniform arc rate to the ghost's
+// whole length (draw), HOLDS there for beatSec (the climax:
+// the head has covered every metre of the straight line and
+// ~118 km of road is still left — the caption at that phase
+// carries the baked remainder), resumes through the mountains
+// (draw2), and rests complete (arrive) before the cycle wraps
+// (a replay cut, the EXP-086 discipline). NO speed is claimed
+// anywhere: the draw rate is staging, and the only figures
+// the piece states are the gate's measured distances (the
+// router's seconds appear once, marked 名目 — EXP-086's
+// lesson). The state is the stage clock's alone (no viewer
+// selection — there is one portrait in session 1), so the
+// viewer publishes this law's outputs itself, like the
+// flight's. Pure; the viewer and the tests share it.
+//
+// farTimelineAt: the draw clock. drawM is piecewise-linear in
+// t with the beat hold at exactly ghostM; phase names the
+// caption the viewer shows. ghostDim demotes the ghost once
+// its length is beaten — a STEP at the draw2 boundary (1 ->
+// 0.45, no fade; the demotion is a verdict, not a drift).
+// beat is a smooth in-out swell (sin) over the beat hold; in
+// the arrive hold it is a ramp — sin over the first half,
+// reaching 1 and holding — so the destination disc's pulse
+// resets with the cycle wrap's replay cut, like the route
+// itself. Degenerate configs (a zero-length phase, or
+// blendEndFrac <= blendStartFrac in farCameraAt) are NOT
+// defended against: the shipped recipe's values are pinned
+// by the tests, and the house laws share this contract.
+export function farTimelineAt(
+  meta: { totalM: number; ghostM: number },
+  cfg: { drawToGhostSec: number; beatSec: number; drawRestSec: number; arriveSec: number },
+  tSec: number,
+): { phase: "draw" | "beat" | "draw2" | "arrive"; drawM: number; cycleSec: number; ghostDim: number; beat: number } {
+  const cycleSec = cfg.drawToGhostSec + cfg.beatSec + cfg.drawRestSec + cfg.arriveSec;
+  const t = ((tSec % cycleSec) + cycleSec) % cycleSec;
+  const beatEnd = cfg.drawToGhostSec + cfg.beatSec;
+  const drawEnd = beatEnd + cfg.drawRestSec;
+  if (t < cfg.drawToGhostSec) {
+    return { phase: "draw", drawM: meta.ghostM * (t / cfg.drawToGhostSec), cycleSec, ghostDim: 1, beat: 0 };
+  }
+  if (t < beatEnd) {
+    const u = (t - cfg.drawToGhostSec) / cfg.beatSec;
+    return { phase: "beat", drawM: meta.ghostM, cycleSec, ghostDim: 1, beat: Math.sin(u * Math.PI) };
+  }
+  if (t < drawEnd) {
+    const u = (t - beatEnd) / cfg.drawRestSec;
+    return { phase: "draw2", drawM: meta.ghostM + (meta.totalM - meta.ghostM) * u, cycleSec, ghostDim: 0.45, beat: 0 };
+  }
+  const u = (t - drawEnd) / cfg.arriveSec;
+  return { phase: "arrive", drawM: meta.totalM, cycleSec, ghostDim: 0.45, beat: Math.sin(Math.min(u * 2, 1) * Math.PI / 2) };
+}
+
+// EXP-088: the far camera. Two framings blended on the DRAWN
+// fraction (not on time — during the beat hold the camera
+// rests too, so the climax is a held breath, not a drift):
+//   chase — the departure: the look-at is the drawing head
+//           (flightPointAt on the route's staging profile),
+//           the camera's ground point backM behind it along
+//           the route, camUpM above the head's profile height
+//           — the EXP-085 flight camera's construction, at
+//           regional clearances (the profile's grade is
+//           capped at 0.08 by the bake, so along the backM
+//           chord the ribbon drops at most 0.08 x backM below
+//           the head's height and the camera stays above it).
+//   wide  — the arrival framing: the route + ghost bbox
+//           centre the bake published (FAR_META.finalCam), at
+//           the config's distance / heading / pitch, height 0.
+// The blend runs blendStartFrac..blendEndFrac of drawM /
+// totalM with smoothstep, heading the short way (the
+// flightCameraAt blend discipline). At arrive the blend is
+// complete by construction (frac 1 > blendEndFrac), so the
+// final frame is exactly the wide framing: ghost end and
+// destination are the same point, and the route's winding
+// against the ghost's straight run closes in one view.
+export function farCameraAt(
+  base: PlaceDef["camera"],
+  anchor: { lng: number; lat: number },
+  route: { pts: number[]; hs: number[] },
+  meta: { totalM: number; ghostM: number; finalCamLng: number; finalCamLat: number },
+  cfg: { drawToGhostSec: number; beatSec: number; drawRestSec: number; arriveSec: number; backM: number; camUpM: number; blendStartFrac: number; blendEndFrac: number; finalDistanceM: number; finalHeadingDeg: number; finalPitchDeg: number },
+  tSec: number,
+): { camera: PlaceDef["camera"] & { height: number }; phase: "draw" | "beat" | "draw2" | "arrive"; drawM: number; totalM: number; cycleSec: number; ghostDim: number; beat: number } {
+  const tl = farTimelineAt(meta, cfg, tSec);
+  const kx = 111320 * Math.cos(anchor.lat * Math.PI / 180);
+  const toLngLat = (e: number, n: number) => ({ lng: anchor.lng + e / kx, lat: anchor.lat + n / 110540 });
+  const nose = flightPointAt(route.pts, tl.drawM, route.hs);
+  const tail = flightPointAt(route.pts, tl.drawM - cfg.backM, route.hs);
+  const dE = nose.e - tail.e, dN = nose.n - tail.n;
+  const horiz = Math.max(1, Math.hypot(dE, dN));
+  const heading = ((Math.atan2(dE, dN) * 180 / Math.PI) % 360 + 360) % 360;
+  const target = toLngLat(nose.e, nose.n);
+  const chaseCamera: PlaceDef["camera"] & { height: number } = {
+    ...base,
+    lng: target.lng, lat: target.lat,
+    distance: Math.hypot(horiz, cfg.camUpM),
+    heading,
+    pitch: -(Math.atan2(cfg.camUpM, horiz) * 180 / Math.PI),
+    height: nose.h,
+  };
+  const wideCamera: PlaceDef["camera"] & { height: number } = {
+    ...base,
+    lng: meta.finalCamLng, lat: meta.finalCamLat,
+    distance: cfg.finalDistanceM,
+    heading: cfg.finalHeadingDeg,
+    pitch: -cfg.finalPitchDeg,
+    height: 0,
+  };
+  const frac = meta.totalM > 0 ? tl.drawM / meta.totalM : 0;
+  const e = smoothstep((frac - cfg.blendStartFrac) / (cfg.blendEndFrac - cfg.blendStartFrac));
+  if (e <= 0) return { camera: chaseCamera, ...tl, totalM: meta.totalM };
+  if (e >= 1) return { camera: wideCamera, ...tl, totalM: meta.totalM };
+  const headingDelta = ((wideCamera.heading - chaseCamera.heading) % 360 + 540) % 360 - 180;
+  const blended: PlaceDef["camera"] & { height: number } = {
+    ...base,
+    lng: chaseCamera.lng + (wideCamera.lng - chaseCamera.lng) * e,
+    lat: chaseCamera.lat + (wideCamera.lat - chaseCamera.lat) * e,
+    distance: chaseCamera.distance + (wideCamera.distance - chaseCamera.distance) * e,
+    heading: ((chaseCamera.heading + headingDelta * e) % 360 + 360) % 360,
+    pitch: chaseCamera.pitch + (wideCamera.pitch - chaseCamera.pitch) * e,
+    height: chaseCamera.height + (wideCamera.height - chaseCamera.height) * e,
+  };
+  return { camera: blended, ...tl, totalM: meta.totalM };
+}
+
 // EXP-086: the distance-race law. The gate rejected the piece
 // as a TIME race (the router's car seconds are free-flow; the
 // walk never wins on time — EXP-086.md), and the owner approved
