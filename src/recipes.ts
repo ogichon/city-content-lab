@@ -591,6 +591,25 @@ export interface Recipe {
     // EXP-092 opt-in (viewer.ts / stage.ts / priceColumnsMesh.ts).
     // Drive the survey columns and captions with one fractional year.
     priceEvolution?: { introSec: number; toPeakSec: number; peakHoldSec: number; toPresentSec: number; finalSec: number; columnM: number };
+    // EXP-088 opt-in (viewer.ts / stage.ts / farRouteMesh.ts).
+    // farRoute is the farthest-drive portrait: the tilesets ARE
+    // drawn (the departure runs over the real fabric), and a
+    // custom MeshDesc (src/farRouteMesh.ts) draws the one baked
+    // drive route of src/farRoute.ts (the real Whereabouts
+    // DRIVE geometry from the EXP-088 gate) progressively
+    // against its straight-line ghost. The viewer's tick
+    // overrides the camera with stage.ts's farCameraAt every
+    // frame (the piece's camera IS the far law; the recipe's
+    // shots are the fallback framing only). The draw clock is
+    // staging, not a speed claim: drawToGhostSec draws the
+    // ghost's whole length of road, beatSec holds the climax,
+    // drawRestSec draws the rest, arriveSec holds the complete
+    // route in the wide framing. backM / camUpM shape the
+    // departure chase; blendStartFrac / blendEndFrac blend the
+    // camera to the final wide on the drawn fraction;
+    // finalDistanceM / finalHeadingDeg / finalPitchDeg are
+    // that wide framing (its centre is the bake's finalCam).
+    farRoute?: { drawToGhostSec: number; beatSec: number; drawRestSec: number; arriveSec: number; backM: number; camUpM: number; blendStartFrac: number; blendEndFrac: number; finalDistanceM: number; finalHeadingDeg: number; finalPitchDeg: number; widthM: number; ghostWidthM: number; ghostBase: number; startDiscM: number; destDiscM: number; tint: [number, number, number]; ghostTint: [number, number, number] };
     // EXP-081 opt-in (viewer.ts / stage.ts / pocketRoutesMesh.ts).
     // pocketRoutes is the severed-catchment portrait: the
     // tilesets ARE drawn (absent from the viewer's tileset-skip
@@ -2233,6 +2252,21 @@ export const RECIPES: Recipe[] = [
   { id: "exp086-distance-race", experiment: "EXP-086", title: "車は2倍走らされる / 同じ速さの競走 — 品川・池袋・新宿", place: "loop", time: "night", mode: "standard", cameraOverride: { lng: 139.72159, lat: 35.676176, distance: 12500, heading: 300, pitch: -50 }, performance: { loop: true, clouds: "off", raceRoutes: { raceSec: 24, holdSec: 6, widthM: 26, menuBase: 0.3, dimBase: 0.05, pathBase: 0.3, walkTint: [1.0, 0.227, 0], carTint: [0.19, 0.42, 0.76], pairCount: 3 }, shots: [{ camera: { lng: 139.72159, lat: 35.676176, distance: 12500, heading: 300, pitch: -50 }, durationSec: 10, ease: "inout" }, { camera: { lng: 139.72159, lat: 35.676176, distance: 14200, heading: 345, pitch: -54 }, durationSec: 10, ease: "inout" }, { camera: { lng: 139.72159, lat: 35.676176, distance: 11200, heading: 262, pitch: -46 }, durationSec: 10, ease: "inout" }] }, seed: 42, codeVersion: CODE_VERSION },
   {id: "exp091-layer-peel", experiment: "EXP-091", title: "レイヤー剥離 / 残ったのは家、9%", place: "loop", time: "day", mode: "standard", cameraOverride: {lng: 139.7671, lat: 35.6812, distance: 5600, heading: 300, pitch: -50}, performance: {loop: true, clouds: "off", layerPeel: {introSec: 6, stepSec: 8, fadeSec: 2, finalSec: 12, heightM: 2, tints: [[0.13, 0.48, 0.18], [0.08, 0.32, 0.75], [0.42, 0.28, 0.66], [0.52, 0.52, 0.52], [0.75, 0.55, 0.13], [0.3, 0.42, 0.62], [0.66, 0.64, 0.6], [1.0, 0.227, 0]], publicUsages: ["官公庁施設", "文教厚生施設", "供給処理施設"], workUsages: ["業務施設", "商業施設", "宿泊施設", "運輸倉庫施設", "店舗等併用住宅", "作業所併用住宅", "工場"], homeUsages: ["住宅", "共同住宅"]}, shots: [{camera: {lng: 139.7671, lat: 35.6812, distance: 5600, heading: 300, pitch: -50}, durationSec: 10, ease: "inout"}, {camera: {lng: 139.7671, lat: 35.6812, distance: 6100, heading: 330, pitch: -54}, durationSec: 10, ease: "inout"}, {camera: {lng: 139.7671, lat: 35.6812, distance: 5100, heading: 268, pitch: -46}, durationSec: 10, ease: "inout"}]}, seed: 42, codeVersion: CODE_VERSION},
   {id: "exp092-price-evolution", experiment: "EXP-092", title: "日本一だった土地 / 地価の時間進化", place: "loop", time: "day", mode: "standard", cameraOverride: {lng: 139.7293, lat: 35.687, distance: 9800, heading: 305, pitch: -52}, performance: {loop: true, clouds: "off", priceEvolution: {introSec: 6, toPeakSec: 14, peakHoldSec: 5, toPresentSec: 40, finalSec: 10, columnM: 40}, shots: [{camera: {lng: 139.7293, lat: 35.687, distance: 9800, heading: 305, pitch: -52}, durationSec: 10, ease: "inout"}, {camera: {lng: 139.7293, lat: 35.687, distance: 9800, heading: 305, pitch: -52}, durationSec: 10, ease: "inout"}, {camera: {lng: 139.7293, lat: 35.687, distance: 9800, heading: 305, pitch: -52}, durationSec: 10, ease: "inout"}]}, seed: 42, codeVersion: CODE_VERSION},
+  // EXP-088: the farthest-drive portrait (session 1 — the
+  // flagship route only; the Goi and sea-distance portraits
+  // are the design's companions, not in this recipe). The
+  // cameraOverride is the departure framing over Tokyo
+  // Station; farCameraAt overrides it every tick (chase ->
+  // the bake's final wide). The shots repeat the departure
+  // framing as the fallback the shot system would hold if
+  // the far law were absent. The draw clock totals 100 s:
+  // 40 s to draw the ghost's whole length of road, a 3 s
+  // climax hold, 45 s through the mountains, a 12 s arrival
+  // hold. finalDistanceM 190000 is the session-1 provisional
+  // wide (the bake's spans are ~113 km E / ~55 km N; the
+  // portrait-phone fit is the owner's CHECK question, not a
+  // settled figure — EXP-088.md session 1).
+  {id: "exp088-farthest-drive", experiment: "EXP-088", title: "遠さの極地 / 東京駅から車で一番遠い場所", place: "loop", time: "day", mode: "standard", cameraOverride: {lng: 139.7671, lat: 35.6812, distance: 2600, heading: 300, pitch: -42}, performance: {loop: true, clouds: "off", farRoute: {drawToGhostSec: 40, beatSec: 3, drawRestSec: 45, arriveSec: 12, backM: 1800, camUpM: 700, blendStartFrac: 0.15, blendEndFrac: 0.6, finalDistanceM: 190000, finalHeadingDeg: 300, finalPitchDeg: 50, widthM: 700, ghostWidthM: 350, ghostBase: 0.16, startDiscM: 150, destDiscM: 2200, tint: [1.0, 0.227, 0], ghostTint: [0.45, 0.58, 0.85]}, shots: [{camera: {lng: 139.7671, lat: 35.6812, distance: 2600, heading: 300, pitch: -42}, durationSec: 10, ease: "inout"}, {camera: {lng: 139.7671, lat: 35.6812, distance: 2600, heading: 300, pitch: -42}, durationSec: 10, ease: "inout"}, {camera: {lng: 139.7671, lat: 35.6812, distance: 2600, heading: 300, pitch: -42}, durationSec: 10, ease: "inout"}]}, seed: 42, codeVersion: CODE_VERSION},
 ];
 
 export function effectiveCamera(recipe: Recipe): PlaceDef["camera"] {

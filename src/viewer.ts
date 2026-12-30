@@ -1,4 +1,4 @@
-import { stageFrame, lineStationAt, landingTimeSec, storeysTimeSec, sightLineFromCamera, corridorClass, recordClassOf, withinRadius, withinBand, skylineStateAt, volumeOf, brightnessForLog, volumeClassOf, volumeClassMoved, calendarLit, tochoLit, frontDistanceAt, storeysClassOf, townClassOf, calendarRidgeFactorsAt, aerialPerspectiveUpdate, shadowTestCondition, shadowModelProps, SHADOW_TEST_SUN_ISO, tintSpikeCondition, tintStepCondition, flightCameraAt, raceHeadsAt, peelPhaseAt, peelGroupGone, priceTimelineAt } from "./stage";
+import { stageFrame, lineStationAt, landingTimeSec, storeysTimeSec, sightLineFromCamera, corridorClass, recordClassOf, withinRadius, withinBand, skylineStateAt, volumeOf, brightnessForLog, volumeClassOf, volumeClassMoved, calendarLit, tochoLit, frontDistanceAt, storeysClassOf, townClassOf, calendarRidgeFactorsAt, aerialPerspectiveUpdate, shadowTestCondition, shadowModelProps, SHADOW_TEST_SUN_ISO, tintSpikeCondition, tintStepCondition, flightCameraAt, farCameraAt, raceHeadsAt, peelPhaseAt, peelGroupGone, priceTimelineAt } from "./stage";
 import ThreeView, { Color } from "@navaramap/three";
 import { DefaultPlugin, type DefaultDescriptions } from "@navaramap/three-default-plugin";
 import { getRecipe, getRecipeOrNull, RECIPES, PLACES, TIMES, MATERIALS, seededRank, effectiveCamera } from "./recipes";
@@ -41,6 +41,8 @@ import { FLIGHT_META, FLIGHT_ROUTES } from "./flightRoutes";
 import { PeelLayersDesc } from "./peelLayersMesh";
 import { PriceColumnsDesc } from "./priceColumnsMesh";
 import { PRICE_META } from "./priceHistory";
+import { FarRouteDesc } from "./farRouteMesh";
+import { FAR_META, FAR_ROUTE } from "./farRoute";
 import { PEEL_META } from "./peelLayers";
 import { RaceRoutesDesc } from "./raceRoutesMesh";
 import { RACE_META, RACE_PAIRS } from "./raceRoutes";
@@ -432,6 +434,19 @@ async function main() {
   let priceStartedAt = 0;
   let priceMesh: any;
   let priceCaptionShown = "";
+  // EXP-088: far-route state — no selection (one portrait in
+  // session 1): farStartedAt is the performance.now() of the
+  // first tick, and the tick asks stage.ts's farCameraAt for
+  // the camera (overriding the shot camera, the flight's
+  // pattern) and hands the same drawM to the desc's setDraw.
+  // The caption carries the gate's own figures (FAR_META —
+  // asserted by the build script against the EXP-088 gate
+  // record), never a runtime estimate, and never an unmarked
+  // travel time (the router's seconds are free-flow; the one
+  // place they appear they are marked 名目).
+  let farMesh: any;
+  let farCaptionShown = "";
+  let farStartedAt = 0;
   let priceManualYear: number | null = null;
   let priceYearSlider: HTMLInputElement | null = null;
   let priceYearLabel: HTMLSpanElement | null = null;
@@ -2355,6 +2370,29 @@ async function main() {
       } as any);
     } catch (error) { console.warn("price columns unavailable", error); }
   }
+  if (stage && recipe.performance?.farRoute) {
+    // EXP-088: the piece. Register the FarRouteDesc (the one
+    // baked flagship drive route + its ghost, src/farRoute.ts)
+    // and add it at the dataset's own anchor — Tokyo Station
+    // (FAR_META), NOT the camera target: the geometry's ENU
+    // offsets are relative to that anchor, so the route lands
+    // on its real roads wherever the camera goes.
+    // Terrain-referenced at height 0 (each strip's staging
+    // profile is the dataset's hs inside the geometry). The
+    // tilesets ARE loaded for this recipe (farRoute is absent
+    // from the tileset-skip chain): the departure runs over
+    // the real PLATEAU fabric before the route leaves the
+    // tileset wards for the photo basemap. The stage tick
+    // drives the drawing through handle.ref.setDraw().
+    try {
+      view.registerMesh("farRoute", FarRouteDesc as any);
+      farMesh = view.addMesh({
+        geodetic: { lng: FAR_META.anchorLng, lat: FAR_META.anchorLat, height: 0, heightReference: "terrain" },
+        effectIds: ["ccl-bloom"],
+        farRoute: { widthM: recipe.performance.farRoute.widthM, ghostWidthM: recipe.performance.farRoute.ghostWidthM, ghostBase: recipe.performance.farRoute.ghostBase, startDiscM: recipe.performance.farRoute.startDiscM, destDiscM: recipe.performance.farRoute.destDiscM, tint: recipe.performance.farRoute.tint, ghostTint: recipe.performance.farRoute.ghostTint },
+      } as any);
+    } catch (error) { console.warn("far route unavailable", error); }
+  }
   if (stage && recipe.performance?.editSparks) {
     // EXP-073: the piece. Register the EditSparksDesc (the
     // year's human edits as decaying sparks, src/editSparks.ts)
@@ -3587,6 +3625,57 @@ async function main() {
         const captionText = `${recipe.title} / ${phaseText085} · ${flightSrc}`;
         if (captionText !== flightCaptionShown) {
           flightCaptionShown = captionText;
+          (stageState as any).caption = captionText;
+          const captionEl = document.getElementById("stage-caption");
+          if (captionEl) captionEl.textContent = captionText;
+          renderProbeText();
+        }
+      }
+      if (recipe.performance?.farRoute) {
+        // EXP-088: the farthest drive — an auto-playing cycle
+        // (no selection; the clock starts on the first tick).
+        // Every tick: ask stage.ts's farCameraAt for the
+        // camera and override the shot camera with it (a
+        // second setCamera in the same tick, the flight's
+        // pattern — while this piece runs, its camera IS the
+        // far law), and hand the same drawM to the desc's
+        // setDraw, so the ribbon's frontier, the ghost's
+        // demotion and the viewpoint never disagree. The
+        // caption carries the gate's figures only (FAR_META —
+        // the build script asserted them against the EXP-088
+        // gate record): distances and the ratio, the drawn
+        // kilometres as a whole-number readout (it changes
+        // once a second by construction, the flight's
+        // remaining-seconds precedent), and the router's
+        // seconds exactly once, marked 名目 (free-flow —
+        // EXP-086's lesson). The climax caption's remainder
+        // is the bake's remainingAtGhostM, rounded to the
+        // gate's 約118km. The source line rides every frame
+        // (the route is ODbL). Rewritten only when the
+        // composed text changes (the EXP-039 discipline).
+        const cfg088 = recipe.performance.farRoute;
+        if (farStartedAt === 0) farStartedAt = performance.now();
+        const t088 = (performance.now() - farStartedAt) / 1000;
+        const fc088 = farCameraAt(PLACES[recipe.place].camera, { lng: FAR_META.anchorLng, lat: FAR_META.anchorLat }, FAR_ROUTE, { totalM: FAR_ROUTE.lengthM, ghostM: FAR_META.ghostM, finalCamLng: FAR_META.finalCamLng, finalCamLat: FAR_META.finalCamLat }, cfg088, t088);
+        view.setCamera(fc088.camera);
+        (stageState as any).farPhase = fc088.phase;
+        (stageState as any).farDrawM = fc088.drawM;
+        if (farMesh) {
+          try { farMesh.ref.setDraw(fc088.drawM, fc088.ghostDim, fc088.beat); }
+          catch (error) { console.warn("far draw unavailable", error); }
+        }
+        const farSrc = "経路 © OpenStreetMap contributors（ODbL）· Re:Earth Whereabouts · 建物 PLATEAU · 地形 Re:Earth Terrain · 写真 地理院タイル";
+        const drawnKm = Math.floor(fc088.drawM / 1000);
+        const phaseText088 = fc088.phase === "draw"
+          ? `東京駅 → ${FAR_META.destName} · 直線なら ${(FAR_META.gateStraightM / 1000).toFixed(1)}km の場所へ、実経路を描いています（${drawnKm}km 地点）`
+          : fc088.phase === "beat"
+            ? `直線は、ここで終わる — ${(FAR_META.gateStraightM / 1000).toFixed(1)}km 分の道のりを描いた。まだ約${Math.round(FAR_META.remainingAtGhostM / 1000)}km ある`
+            : fc088.phase === "draw2"
+              ? `幽霊はもう着いている距離を、まだ山の中で巻いている（${drawnKm}km 地点 / ${(FAR_META.apiM / 1000).toFixed(1)}km）`
+              : `到着 — ${FAR_META.destName} · 車 ${(FAR_META.apiM / 1000).toFixed(1)}km / 直線 ${(FAR_META.gateStraightM / 1000).toFixed(1)}km / ${FAR_META.gateRatio.toFixed(2)}倍 / 名目 ${Math.floor(FAR_META.apiSec / 3600)}時間${Math.round((FAR_META.apiSec % 3600) / 60)}分`;
+        const captionText = `${recipe.title} / ${phaseText088} · ${farSrc}`;
+        if (captionText !== farCaptionShown) {
+          farCaptionShown = captionText;
           (stageState as any).caption = captionText;
           const captionEl = document.getElementById("stage-caption");
           if (captionEl) captionEl.textContent = captionText;

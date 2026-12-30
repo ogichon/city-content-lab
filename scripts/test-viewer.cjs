@@ -68,7 +68,7 @@ const stageCode = stripTypeScriptTypes(read('src/stage.ts')).replace(/^import .*
 const recipeCode = stripTypeScriptTypes(recipes).replaceAll('export ', '');
 const timeline = vm.runInNewContext(recipeCode + '\n' + stageCode + '\n({stageFrame, RECIPES, PLACES, frontDistanceAt, frontIntersectionPoints, aerialPerspectiveUpdate, shadowTestCondition, shadowModelProps, SHADOW_TEST_SUN_ISO, tintSpikeCondition, tintStepCondition});');
 const performances = timeline.RECIPES.filter(r => r.performance);
-assert.equal(performances.length, 65);
+assert.equal(performances.length, 66);
 for (const recipe of performances.filter(r => r.performance.progressCurve !== 'tide' && !r.performance.water)) {
   // The house form is 3 shots. EXP-051 session 2 is the one
   // scoped exception: its 8 shots are beat-aligned (a travel +
@@ -6493,4 +6493,96 @@ console.log('PASS: EXP-085 flight routes (the owner\'s proposal as a spike — t
   for (const shot of shots092) assert.deepEqual({ ...shot.camera }, { ...shots092[0].camera });
   assert.ok(read('src/recipes.ts').includes('exp092-price-evolution'));
   console.log('PASS: EXP-092 price evolution (baked survey and heroes, 75-second law and wrap, viewer wiring)');
+}
+
+// EXP-088: pin the gate figures, the baked route + ghost, the
+// draw clock's climax and the far camera's two framings.
+{
+  const farCode = stripTypeScriptTypes(read('src/farRoute.ts')).replaceAll('export ', '');
+  const tl088 = vm.runInNewContext(recipeCode + '\n' + stageCode + '\n' + farCode + '\n({farTimelineAt, farCameraAt, RECIPES, FAR_META, FAR_ROUTE, PLACES});');
+  const { FAR_META: meta, FAR_ROUTE: route, farTimelineAt, farCameraAt } = tl088;
+  // The gate's figures, exactly (EXP-088.md): the API's own
+  // metres / nominal seconds, the gate's straight and ratio.
+  assert.deepEqual({ ...meta }, {
+    anchorLng: 139.767049, anchorLat: 35.681126,
+    apiM: 224475, apiSec: 13591, gateStraightM: 106492, gateRatio: 2.11,
+    destName: '長野県南佐久郡南相木村三川立原', destLng: 138.654842, destLat: 36.006772,
+    ghostM: 106654, remainingAtGhostM: 117818,
+    finalCamLng: 139.10234, finalCamLat: 36.01283, spanEM: 119507, spanNM: 74284,
+  });
+  assert.equal(route.pts.length / 2, 4966);
+  assert.equal(route.hs.length, 4966);
+  assert.equal(route.ghostPts.length / 2, 73);
+  assert.equal(route.ghostHs.length, 73);
+  assert.equal(route.lengthM, 224472);
+  assert.ok(Math.abs(route.lengthM - meta.apiM) <= 5, 'baked length reproduces the API metres');
+  const plen = p => { let t = 0; for (let i = 1; i < p.length / 2; i++) t += Math.hypot(p[i * 2] - p[(i - 1) * 2], p[i * 2 + 1] - p[(i - 1) * 2 + 1]); return t; };
+  assert.ok(Math.abs(plen(route.pts) - route.lengthM) < 1);
+  // The ghost's baked length reproduces the gate's straight
+  // figure (different origins — the gate's KSJ point vs the
+  // geometry's endpoints — so the pin is the bake's 500 m
+  // tolerance, not an equality).
+  assert.ok(Math.abs(plen(route.ghostPts) - meta.gateStraightM) <= 500);
+  assert.equal(meta.remainingAtGhostM, route.lengthM - meta.ghostM);
+  assert.ok(meta.remainingAtGhostM > 115000 && meta.remainingAtGhostM < 121000, 'about 118 km remains at the climax');
+  // The staging profile: finite everywhere, and no edge
+  // falls steeper than the bake's grade rule (0.08 plus the
+  // 0.3 m rounding allowance the build script asserts with).
+  const cum = [0];
+  for (let i = 1; i < route.pts.length / 2; i++) cum.push(cum[i - 1] + Math.hypot(route.pts[i * 2] - route.pts[(i - 1) * 2], route.pts[i * 2 + 1] - route.pts[(i - 1) * 2 + 1]));
+  for (let i = 0; i < route.hs.length; i++) {
+    assert.ok(Number.isFinite(route.hs[i]));
+    if (i > 0) assert.ok(Math.abs(route.hs[i] - route.hs[i - 1]) <= 0.08 * (cum[i] - cum[i - 1]) + 0.3, 'grade at ' + i);
+  }
+  assert.equal(route.hs[0], 303.1);
+  assert.equal(route.hs[route.hs.length - 1], 932.6);
+
+  const recipe = tl088.RECIPES.find(r => r.id === 'exp088-farthest-drive');
+  assert.ok(recipe);
+  const cfg = recipe.performance.farRoute;
+  assert.deepEqual({ ...cfg, tint: [...cfg.tint], ghostTint: [...cfg.ghostTint] }, {
+    drawToGhostSec: 40, beatSec: 3, drawRestSec: 45, arriveSec: 12,
+    backM: 1800, camUpM: 700, blendStartFrac: 0.15, blendEndFrac: 0.6,
+    finalDistanceM: 190000, finalHeadingDeg: 300, finalPitchDeg: 50,
+    widthM: 700, ghostWidthM: 350, ghostBase: 0.16, startDiscM: 150, destDiscM: 2200,
+    tint: [1.0, 0.227, 0], ghostTint: [0.45, 0.58, 0.85],
+  });
+  const tl = t => farTimelineAt({ totalM: route.lengthM, ghostM: meta.ghostM }, cfg, t);
+  assert.equal(tl(0).cycleSec, 100);
+  assert.deepEqual([tl(0).phase, tl(0).drawM], ['draw', 0]);
+  assert.ok(Math.abs(tl(20).drawM - meta.ghostM / 2) < 1e-6);
+  // The climax: at drawToGhostSec the frontier is EXACTLY the
+  // ghost's whole length, and it holds there through the beat.
+  assert.deepEqual([tl(40).phase, tl(40).drawM, tl(40).ghostDim], ['beat', meta.ghostM, 1]);
+  assert.ok(Math.abs(tl(41.5).beat - 1) < 1e-9);
+  assert.deepEqual([tl(43).phase, tl(43).drawM, tl(43).ghostDim], ['draw2', meta.ghostM, 0.45]);
+  assert.ok(Math.abs(tl(65.5).drawM - (meta.ghostM + route.lengthM) / 2) < 1e-6);
+  assert.deepEqual([tl(88).phase, tl(88).drawM], ['arrive', route.lengthM]);
+  assert.deepEqual([tl(100).phase, tl(100).drawM], ['draw', 0], 'the cycle wraps');
+  assert.deepEqual([tl(-1).phase, tl(-1).drawM], ['arrive', route.lengthM], 'negative time wraps too');
+
+  const anchor = { lng: meta.anchorLng, lat: meta.anchorLat };
+  const metaArg = { totalM: route.lengthM, ghostM: meta.ghostM, finalCamLng: meta.finalCamLng, finalCamLat: meta.finalCamLat };
+  const cam088 = t => farCameraAt(tl088.PLACES[recipe.place].camera, anchor, route, metaArg, cfg, t);
+  const c0 = cam088(0);
+  assert.equal(c0.phase, 'draw');
+  assert.ok(Math.abs(c0.camera.lng - anchor.lng) < 0.05 && Math.abs(c0.camera.lat - anchor.lat) < 0.05, 'departure framing sits over Tokyo Station');
+  assert.ok(c0.camera.distance < 6000, 'departure is a chase framing, not the wide');
+  const cArr = cam088(95);
+  assert.equal(cArr.phase, 'arrive');
+  assert.deepEqual(
+    { lng: cArr.camera.lng, lat: cArr.camera.lat, distance: cArr.camera.distance, heading: cArr.camera.heading, pitch: cArr.camera.pitch, height: cArr.camera.height },
+    { lng: meta.finalCamLng, lat: meta.finalCamLat, distance: 190000, heading: 300, pitch: -50, height: 0 },
+    'the arrival frame is exactly the baked wide',
+  );
+  const cMid = cam088(50);
+  assert.ok(cMid.camera.distance > c0.camera.distance && cMid.camera.distance < 190000, 'the blend is under way mid-draw');
+  // House contract scope (same as every EXP block): source pins
+  // establish that the wiring exists in the shipped source and
+  // the data pins above establish what it draws; runtime
+  // behaviour is verified through the stage probe at the
+  // owner's Chrome CHECK, not by these static assertions.
+  for (const marker of ['farCameraAt', 'setDraw', 'farRoute', 'registerMesh("farRoute"', 'setDraw(fc088.drawM']) assert.ok(viewer.includes(marker), marker);
+  assert.ok(read('src/recipes.ts').includes('exp088-farthest-drive'));
+  console.log('PASS: EXP-088 farthest drive (gate figures, baked route and ghost, 100-second draw law with climax hold, far camera framings, viewer wiring)');
 }
