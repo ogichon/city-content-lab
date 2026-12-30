@@ -818,6 +818,32 @@ export function raceHeadsAt(
   };
 }
 
+// EXP-091: the layer-peel law. The full map rests through the
+// intro, then group s fades during the first fadeSec of step s.
+// Completed groups stay gone; the final hold leaves only group
+// stepCount (家 for seven steps). Wrap negative elapsed time too,
+// so the same elapsed time always gives the same map and caption.
+export function peelPhaseAt(
+  cfg: { introSec: number; stepSec: number; fadeSec: number; finalSec: number; stepCount: number },
+  elapsedSec: number,
+): { uPeel: number; step: number; totalSec: number } {
+  const totalSec = cfg.introSec + cfg.stepCount * cfg.stepSec + cfg.finalSec;
+  const t = ((elapsedSec % totalSec) + totalSec) % totalSec;
+  if (t < cfg.introSec) return { uPeel: 0, step: -1, totalSec };
+  if (t < cfg.introSec + cfg.stepCount * cfg.stepSec) {
+    const s = Math.floor((t - cfg.introSec) / cfg.stepSec);
+    const local = (t - cfg.introSec) - s * cfg.stepSec;
+    return { uPeel: s + smoothstep(Math.min(local / cfg.fadeSec, 1)), step: s, totalSec };
+  }
+  return { uPeel: cfg.stepCount, step: cfg.stepCount, totalSec };
+}
+
+// Buildings switch at the completed fade, with a round-off snap;
+// ground polygons carry the continuous alpha between these steps.
+export function peelGroupGone(uPeel: number, group: number): boolean {
+  return uPeel >= group + 1 - 1e-9;
+}
+
 // EXP-081: the pocket staging law. The piece is a portrait of
 // SIX severed-catchment pockets in six route groups (0 =
 // Ryogoku bridge, 1 = Hamarikyu wall, 2 = palace south edge,

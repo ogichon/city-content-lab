@@ -1,4 +1,4 @@
-import { stageFrame, lineStationAt, landingTimeSec, storeysTimeSec, sightLineFromCamera, corridorClass, recordClassOf, withinRadius, withinBand, skylineStateAt, volumeOf, brightnessForLog, volumeClassOf, volumeClassMoved, calendarLit, tochoLit, frontDistanceAt, storeysClassOf, townClassOf, calendarRidgeFactorsAt, aerialPerspectiveUpdate, shadowTestCondition, shadowModelProps, SHADOW_TEST_SUN_ISO, tintSpikeCondition, tintStepCondition, flightCameraAt, raceHeadsAt } from "./stage";
+import { stageFrame, lineStationAt, landingTimeSec, storeysTimeSec, sightLineFromCamera, corridorClass, recordClassOf, withinRadius, withinBand, skylineStateAt, volumeOf, brightnessForLog, volumeClassOf, volumeClassMoved, calendarLit, tochoLit, frontDistanceAt, storeysClassOf, townClassOf, calendarRidgeFactorsAt, aerialPerspectiveUpdate, shadowTestCondition, shadowModelProps, SHADOW_TEST_SUN_ISO, tintSpikeCondition, tintStepCondition, flightCameraAt, raceHeadsAt, peelPhaseAt, peelGroupGone } from "./stage";
 import ThreeView, { Color } from "@navaramap/three";
 import { DefaultPlugin, type DefaultDescriptions } from "@navaramap/three-default-plugin";
 import { getRecipe, getRecipeOrNull, RECIPES, PLACES, TIMES, MATERIALS, seededRank, effectiveCamera } from "./recipes";
@@ -38,6 +38,8 @@ import { PocketRoutesDesc } from "./pocketRoutesMesh";
 import { POCKET_META } from "./pocketRoutes";
 import { FlightRoutesDesc } from "./flightRoutesMesh";
 import { FLIGHT_META, FLIGHT_ROUTES } from "./flightRoutes";
+import { PeelLayersDesc } from "./peelLayersMesh";
+import { PEEL_META } from "./peelLayers";
 import { RaceRoutesDesc } from "./raceRoutesMesh";
 import { RACE_META, RACE_PAIRS } from "./raceRoutes";
 import { STOREYS_CELLS, STOREYS_RIDGE_META } from "./storeysCells";
@@ -419,6 +421,12 @@ async function main() {
   // own figures (RACE_PAIRS — asserted by the build script
   // against the EXP-086 gate record), never a runtime estimate,
   // and never a travel time (the gate rejected the time race).
+  // EXP-091: one clock drives the ground fade and building visibility.
+  let peelMesh: any;
+  let peelCaptionShown = "";
+  let peelUpeelNow = 0;
+  let peelGoneCountNow = 0;
+  let peelStartedAt = 0;
   let raceMesh: any;
   let raceCaptionShown = "";
   let raceSel = -1;
@@ -1524,6 +1532,20 @@ async function main() {
       }
       return { color: new Color().setHex(0x141c2c), emissive: new Color().setHex(0xffa64d), emissiveIntensity: 0.7, metalness: 0, roughness: 1, opacity: 1, show: true };
     }
+    if (recipe.performance?.layerPeel) {
+      // EXP-091: the evaluator has no per-feature opacity fade.
+      // Buildings disappear when their step's fade completes;
+      // the ground polygons carry the continuous fade.
+      const cfg = recipe.performance.layerPeel;
+      const usage = p?.["bldg:usage"];
+      const group = typeof usage === "string" && cfg.homeUsages.includes(usage) ? 7
+        : typeof usage === "string" && cfg.publicUsages.includes(usage) ? 4
+        : typeof usage === "string" && cfg.workUsages.includes(usage) ? 5 : 6;
+      if (group !== 7 && peelGroupGone(peelUpeelNow, group)) {
+        return { color: new Color().setHex(0x141c2c), emissive: new Color().setHex(0x000000), emissiveIntensity: 0, metalness: 0, roughness: 1, opacity: 1, show: false };
+      }
+      return { color: new Color().setHex(0xffffff), emissive: new Color().setHex(recipe.mode === "lift" ? 0xffffff : 0), emissiveIntensity: recipe.mode === "lift" ? 0.15 : 0, opacity: 1, show: recipe.mode !== "growth" || threshold(p) <= progress };
+    }
     if (recipe.performance?.radiusUsage) {
       // EXP-042: the combination. One rule — inside the camera's
       // radius, only the usage of the moment is lit. A feature is
@@ -2260,6 +2282,18 @@ async function main() {
         raceRoutes: { widthM: recipe.performance.raceRoutes.widthM, menuBase: recipe.performance.raceRoutes.menuBase, dimBase: recipe.performance.raceRoutes.dimBase, pathBase: recipe.performance.raceRoutes.pathBase, walkTint: recipe.performance.raceRoutes.walkTint, carTint: recipe.performance.raceRoutes.carTint },
       } as any);
     } catch (error) { console.warn("race routes unavailable", error); }
+  }
+  if (stage && recipe.performance?.layerPeel) {
+    // EXP-091: anchor the baked land-use map at its own origin.
+    // The tilesets remain drawn above it; setPeel drives the fade.
+    try {
+      view.registerMesh("peelLayers", PeelLayersDesc as any);
+      peelMesh = view.addMesh({
+        geodetic: { lng: PEEL_META.anchor.lng, lat: PEEL_META.anchor.lat, height: 0, heightReference: "terrain" },
+        effectIds: ["ccl-bloom"],
+        peelLayers: { heightM: recipe.performance.layerPeel.heightM, tints: recipe.performance.layerPeel.tints },
+      } as any);
+    } catch (error) { console.warn("peel layers unavailable", error); }
   }
   if (stage && recipe.performance?.editSparks) {
     // EXP-073: the piece. Register the EditSparksDesc (the
@@ -3566,6 +3600,51 @@ async function main() {
           renderProbeText();
         }
       }
+      if (recipe.performance?.layerPeel) {
+        // EXP-091: the same phase drives polygons, buildings and text.
+        const cfg = recipe.performance.layerPeel;
+        if (peelStartedAt === 0) peelStartedAt = performance.now();
+        const t = (performance.now() - peelStartedAt) / 1000;
+        const ph = peelPhaseAt({ introSec: cfg.introSec, stepSec: cfg.stepSec, fadeSec: cfg.fadeSec, finalSec: cfg.finalSec, stepCount: 7 }, t);
+        peelUpeelNow = ph.uPeel;
+        if (peelMesh) {
+          try { peelMesh.ref.setPeel(ph.uPeel); }
+          catch (error) { console.warn("peel drive unavailable", error); }
+        }
+        const gone = Math.min(7, Math.floor(ph.uPeel + 1e-9));
+        if (gone !== peelGoneCountNow) {
+          peelGoneCountNow = gone;
+          refresh();
+        }
+        (stageState as any).peelUpeel = ph.uPeel;
+        (stageState as any).peelStep = ph.step;
+        const src091 = "土地利用： 東京都土地利用現況調査 令和3年（東京都オープンデータカタログ）· 建物： PLATEAU（国土交通省）· 建物の表示はPLATEAUの用途属性による主題対応";
+        let captionText: string;
+        if (ph.step === -1) {
+          captionText = `${recipe.title} / 東京の真ん中、千代田区と中央区の ${PEEL_META.totalKm2.toFixed(1)} km² は何でできているか — レイヤーを1枚ずつ剥がします\n${src091}`;
+        } else if (ph.step < 7) {
+          const g = PEEL_META.groups[ph.step];
+          const remaining = 100 - PEEL_META.groups.slice(0, ph.step + 1).reduce((sum, group) => sum + group.sharePct, 0);
+          // The remaining share is the END-of-step state (the fade
+          // runs during this step), so the caption says を剥がすと.
+          // Step 6 also carries the design doc's disclosure: the
+          // buildings that vanish there are the ones with NO usage
+          // record (the style callback's fall-through group), and
+          // 3.7% is the ground layer's share, not theirs.
+          captionText = ph.step === 6
+            ? `${g.name} — ${g.sharePct.toFixed(1)}% を剥がすと、残り ${remaining.toFixed(1)}%（建物は、用途の記録がないものがここで消える）\n${src091}`
+            : `${g.name} — ${g.sharePct.toFixed(1)}% を剥がすと、残り ${remaining.toFixed(1)}%\n${src091}`;
+        } else {
+          captionText = `残ったのは家 — 土地全体の ${PEEL_META.groups[7].sharePct.toFixed(1)}%\n事務所の土地はその2倍ある。この街は、住む場所より働く場所でできている\n${src091}`;
+        }
+        if (captionText !== peelCaptionShown) {
+          peelCaptionShown = captionText;
+          (stageState as any).caption = captionText;
+          const captionEl = document.getElementById("stage-caption");
+          if (captionEl) captionEl.textContent = captionText;
+          renderProbeText();
+        }
+      }
       if (frame.sparkTime !== undefined) {
         // EXP-073: the edit sparks — publish the replay time
         // and hand it to the spark desc's shader (one number
@@ -4221,6 +4300,12 @@ async function main() {
       // at an arbitrary phase. (The EXP-085 flight state has the
       // same latent behaviour and is not reset here; recorded in
       // EXP-086.md as an observed, out-of-scope item.)
+      // EXP-091: restore the intro and its full-map visibility together.
+      peelStartedAt = 0; peelGoneCountNow = 0; peelUpeelNow = 0; peelCaptionShown = "";
+      if (peelMesh) {
+        try { peelMesh.ref.setPeel(0); }
+        catch (error) { console.warn("peel reset unavailable", error); }
+      }
       raceSel = -1; raceCaptionShown = "";
       raceButtons.forEach((b) => { b.style.background = ""; b.setAttribute("aria-current", "false"); });
       (stageState as any).racePhase = undefined;

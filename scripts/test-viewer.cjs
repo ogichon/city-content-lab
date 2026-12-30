@@ -68,7 +68,7 @@ const stageCode = stripTypeScriptTypes(read('src/stage.ts')).replace(/^import .*
 const recipeCode = stripTypeScriptTypes(recipes).replaceAll('export ', '');
 const timeline = vm.runInNewContext(recipeCode + '\n' + stageCode + '\n({stageFrame, RECIPES, PLACES, frontDistanceAt, frontIntersectionPoints, aerialPerspectiveUpdate, shadowTestCondition, shadowModelProps, SHADOW_TEST_SUN_ISO, tintSpikeCondition, tintStepCondition});');
 const performances = timeline.RECIPES.filter(r => r.performance);
-assert.equal(performances.length, 63);
+assert.equal(performances.length, 64);
 for (const recipe of performances.filter(r => r.performance.progressCurve !== 'tide' && !r.performance.water)) {
   // The house form is 3 shots. EXP-051 session 2 is the one
   // scoped exception: its 8 shots are beat-aligned (a travel +
@@ -6353,4 +6353,62 @@ console.log('PASS: EXP-085 flight routes (the owner\'s proposal as a spike — t
   const desc086 = read('src/raceRoutesMesh.ts');
   for (const marker of ['attribute float aSide;', 'attribute float aPair;', 'attribute float aMode;', 'attribute float aKind;', 'attribute float aArc;', 'setRace(active: number, walkHeadM: number, carHeadM: number)', 'RACE_PAIRS', 'depthTest: true', 'uWalkHeadM', 'uCarHeadM', 'uActive', 'uMenuBase', 'const DEFAULT_WALK_TINT: [number, number, number] = [1.0, 0.227, 0];', 'i, 1, 2, p.driveLengthM', 'float goalHead = vMode < 0.5 ? uWalkHeadM : uCarHeadM;']) assert.ok(desc086.includes(marker), `desc: ${marker}`);
   console.log('PASS: EXP-086 distance race (the gate re-specified — TIME race rejected: the router car seconds are free-flow, walk wins on time in 0/9 pairs; DISTANCE race adopted with the owner approval: both markers at ONE shared speed, the walk leg = raceSec 24 s by construction, the car still en route by exactly the measured difference; three pairs baked verbatim from the gate cache (品川 港南口→高輪口 walk 1,216 m / drive 2,520 m = 2.07x, endpoint gaps 59/164 m kept unedited; 池袋 552/873 = 1.58x; 新宿 679/961 = 1.42x, the one pair with a measured corridor 45.8 m -> plane 60 m, the uncovered pairs at the flat 50 m rule); polylines sum to the baked lengths at <= 25 m spacing; the law is fair (identical heads until the walk arrives) and wraps after the car arrival + 6 s hold; per-pair north-up framings from the union bbox; captions carry both API metres, the ratio, the rule and the detour cause — and no travel-time figure in the caption block (source-pinned); each mode carries its own start/goal discs at its own snapped endpoints (Shinagawa goals 164 m apart, drawn); tilesets drawn, viewer + desc wiring, ODbL attribution in the caption)');
+}
+
+// EXP-091: the baked land-use shares, usage groups and peel clock
+// must agree before a real Chrome check can judge the picture.
+{
+  const peelCode = stripTypeScriptTypes(read('src/peelLayers.ts')).replaceAll('export ', '');
+  const tl091 = vm.runInNewContext(recipeCode + '\n' + stageCode + '\n' + peelCode + '\n({peelPhaseAt, peelGroupGone, RECIPES, PEEL_META, PEEL_GROUPS});');
+  const { PEEL_META: meta, PEEL_GROUPS: groups, peelPhaseAt, peelGroupGone } = tl091;
+  assert.equal(meta.groups.length, 8);
+  assert.deepEqual(Array.from(meta.groups, g => g.name), ['公園・緑地', '水', '鉄道・港湾', '道路', '公共の建物', '仕事の建物', 'その他', '家']);
+  assert.ok(Math.abs(meta.groups.reduce((sum, g) => sum + g.sharePct, 0) - 100) < 0.05);
+  assert.ok(Math.abs(meta.groups[7].sharePct - 9.0) < 0.01);
+  assert.ok(Math.abs(meta.totalKm2 - 21.816) < 0.01);
+  assert.equal(groups.length, 8);
+  assert.deepEqual(Array.from(meta.groups, g => g.sharePct), [6.44, 10.46, 1.47, 26.71, 15.55, 26.64, 3.72, 9.0]);
+  assert.deepEqual(Array.from(groups, parts => parts.length), [412, 280, 61, 570, 864, 10449, 2143, 4660]);
+  assert.equal(groups.flat().length, 19439);
+  assert.ok(groups.every(parts => parts.every(part => part.ring.length >= 3)));
+  // No ring may collapse below 3 DISTINCT points (quantisation):
+  // the mesh triangulates the raw arrays, so a degenerate ring
+  // would desync its face indices.
+  assert.ok(groups.every(parts => parts.every(part =>
+    new Set(part.ring.map(pt => pt[0] + ',' + pt[1])).size >= 3
+    && part.holes.every(h => new Set(h.map(pt => pt[0] + ',' + pt[1])).size >= 3))));
+  // The final caption's claim is data-backed: offices (LU_1 121)
+  // hold more than twice the land of homes.
+  assert.ok(Math.abs(meta.facts.officeSharePct - 18.9) < 0.01);
+  assert.ok(meta.facts.officeSharePct > 2 * meta.groups[7].sharePct);
+  const recipe091 = tl091.RECIPES.find(r => r.id === 'exp091-layer-peel');
+  assert.ok(recipe091);
+  const cfg = recipe091.performance.layerPeel;
+  assert.equal(cfg.publicUsages.length, 3);
+  assert.equal(cfg.workUsages.length, 7);
+  assert.equal(cfg.homeUsages.length, 2);
+  const usages = [...cfg.publicUsages, ...cfg.workUsages, ...cfg.homeUsages];
+  assert.equal(new Set(usages).size, usages.length, 'usage lists are pairwise disjoint');
+  assert.equal(cfg.tints.length, 8);
+  const phase = t => peelPhaseAt({ ...cfg, stepCount: 7 }, t);
+  assert.equal(phase(0).totalSec, 74);
+  assert.equal(phase(0).uPeel, 0);
+  assert.equal(phase(0).step, -1);
+  assert.ok(phase(7).uPeel > 0 && phase(7).uPeel < 1);
+  assert.equal(phase(7).step, 0);
+  assert.ok(Math.abs(phase(8).uPeel - 1) < 1e-9);
+  assert.equal(phase(6 + 7 * 8 + 6).uPeel, 7);
+  assert.equal(phase(6 + 7 * 8 + 6).step, 7);
+  assert.equal(phase(74).uPeel, 0);
+  assert.equal(phase(74).step, -1);
+  assert.ok(Math.abs(phase(74 + 6 + 2).uPeel - 1) < 1e-9);
+  assert.equal(phase(-1).uPeel, 7);
+  assert.equal(phase(-74).step, -1);
+  assert.equal(peelGroupGone(1, 0), true);
+  assert.equal(peelGroupGone(0.5, 0), false);
+  assert.equal(peelGroupGone(7, 6), true);
+  assert.equal(peelGroupGone(7, 7), false);
+  for (const marker of ['peelPhaseAt', 'setPeel', 'layerPeel']) assert.ok(viewer.includes(marker), marker);
+  assert.ok(read('src/recipes.ts').includes('exp091-layer-peel'));
+  console.log('PASS: EXP-091 layer peel (baked shares and parts, disjoint building usages, 74-second law and wrap, viewer wiring)');
 }
