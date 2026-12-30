@@ -781,9 +781,7 @@ async function main() {
         priceManualYear = parseFloat(slider.value);
         label.textContent = `${Math.floor(priceManualYear)}年`;
       });
-      const resume = document.createElement("button");
-      resume.textContent = "▶ 自動再生";
-      resume.addEventListener("click", () => {
+      const resumeFromSlider = () => {
         if (priceManualYear == null) return;
         const year = priceManualYear;
         const elapsed = year <= 1991
@@ -791,7 +789,14 @@ async function main() {
           : cfg.introSec + cfg.toPeakSec + cfg.peakHoldSec + (year - 1991) / 34 * cfg.toPresentSec;
         priceStartedAt = performance.now() - elapsed * 1000;
         priceManualYear = null;
-      });
+      };
+      // The design's contract: releasing the slider resumes the
+      // autoplay from the year it was left at (the change event is
+      // the release). The button resumes without a drag.
+      slider.addEventListener("change", resumeFromSlider);
+      const resume = document.createElement("button");
+      resume.textContent = "▶ 自動再生";
+      resume.addEventListener("click", resumeFromSlider);
       priceYearSlider = slider;
       priceYearLabel = label;
       bar.append(slider, label, resume);
@@ -3709,7 +3714,11 @@ async function main() {
           catch (error) { console.warn("price drive unavailable", error); }
         }
         (stageState as any).priceYear = year;
-        (stageState as any).pricePhase = tl.phase;
+        // While the slider holds the year, the published phase
+        // describes the DISPLAYED year, not the background clock.
+        (stageState as any).pricePhase = priceManualYear != null
+          ? (year >= 2025 ? 3 : year === 1991 ? 1 : year < 1991 ? 0 : 2)
+          : tl.phase;
         (stageState as any).priceManual = priceManualYear != null;
         if (priceManualYear == null && priceYearSlider && priceYearLabel) {
           priceYearSlider.value = String(year);
@@ -3725,7 +3734,7 @@ async function main() {
           captionText = `1991年 — 絶頂。日本一は銀座と西新宿、1㎡ 3,850万円。1,000万円を超える地点が都心の${Math.round(st.share10mPct)}%を占めた\n${src092}`;
         } else if (year >= 2025) {
           const ginza = PRICE_META.heroes["中央区銀座4丁目103番1外"];
-          captionText = `2025年 — 銀座の地点は${(ginza.p2025 / 10000).toLocaleString("ja-JP")}万円まで戻した。でも顔ぶれの中央値はいまもピークの${PRICE_META.panelIndex[2025]}%。戻ったのは頂点だけだった\n${src092}`;
+          captionText = `2025年 — 銀座の地点は${(ginza.p2025 / 10000).toLocaleString("ja-JP")}万円まで戻した。でも同じ地点で比べた中央値はいまもピークの${PRICE_META.panelIndex[2025]}%。戻ったのは頂点だけだった\n${src092}`;
         } else {
           captionText = `${Math.floor(year)}年 — 中央値 1㎡ ${st.medianMan.toLocaleString("ja-JP")}万円 · 1,000万円超の地点 ${st.share10mPct.toFixed(1)}%\n${src092}`;
         }
@@ -4398,6 +4407,14 @@ async function main() {
       // EXP-091: restore the intro and its full-map visibility together.
       peelStartedAt = 0; peelGoneCountNow = 0; peelUpeelNow = 0; peelCaptionShown = "";
       priceStartedAt = 0; priceManualYear = null; priceCaptionShown = "";
+      if (priceMesh) {
+        try { priceMesh.ref.setYear(1983); }
+        catch (error) { console.warn("price reset unavailable", error); }
+      }
+      if (priceYearSlider && priceYearLabel) {
+        priceYearSlider.value = "1983";
+        priceYearLabel.textContent = "1983年";
+      }
       if (peelMesh) {
         try { peelMesh.ref.setPeel(0); }
         catch (error) { console.warn("peel reset unavailable", error); }

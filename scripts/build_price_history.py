@@ -19,6 +19,12 @@ Per point the bake emits:
     taken from the point's LAST present year's coordinate;
   - a hero flag (1 = Ginza 4-103, 2 = Nishi-Shinjuku 1-7-3 — the two
     1991 national maxima, 38,500,000 yen/m2 each, asserted);
+  - a presence mask over the key years (bit i set iff the point was
+    actually surveyed at key year i; the bake asserts the per-key
+    popcounts equal the surveyed counts). The shader interpolates
+    heights only between two present key years — a point appears
+    and disappears AT key years, never grows out of an unsurveyed
+    year (independent review finding, 2026-12-31);
   - column heights at 11 key years [1983, 1988, 1991, 1994, 1998,
     2002, 2006, 2010, 2015, 2020, 2025], where the height is the
     log-scale mapping h = clamp((log10(price) - 4.4) * 88, 0, 300).
@@ -28,7 +34,8 @@ Per point the bake emits:
     printed; the design doc discloses it).
 
 PRICE_META carries the per-year field statistics for ALL years
-1983-2025 (n, median, share of points >= 10,000,000 yen/m2, max)
+1983-2025 (n, median, share of points above 10,000,000 yen/m2
+— strictly greater, matching the captions' 「超」 — max)
 over this population — the caption's figures — plus the hero facts
 and the constant-panel median index (points present in both 1991
 and 2025, five-ward panel: median of price/price1991 per year),
@@ -101,8 +108,10 @@ def main():
         x = -(coord[0] - ANCHOR_LNG) * 111320.0 * math.cos(math.radians(ANCHOR_LAT))
         z = (coord[1] - ANCHOR_LAT) * 110540.0
         hs = []
-        for ky in KEY_YEARS:
+        mask = 0
+        for i, ky in enumerate(KEY_YEARS):
             if s[ky]:
+                mask |= 1 << i
                 hs.append(round(height(s[ky]), 1))
             elif present[0] <= ky <= present[-1]:
                 lo = max(y for y in present if y < ky)
@@ -116,6 +125,7 @@ def main():
         points.append({
             'x': round(x, 1), 'z': round(z, 1),
             'hero': hero_flag.get(p['genealogy_id'], 0),
+            'mask': mask,
             'h': hs,
         })
     points.sort(key=lambda q: (q['hero'] == 0, q['x'], q['z']))
@@ -128,12 +138,18 @@ def main():
         year_stats.append({
             'year': y, 'n': len(vals),
             'medianMan': round(statistics.median(vals) / 10000),
-            'share10mPct': round(sum(1 for v in vals if v >= 10_000_000) / len(vals) * 1000) / 10,
+            'share10mPct': round(sum(1 for v in vals if v > 10_000_000) / len(vals) * 1000) / 10,
             'maxMan': round(max(vals) / 10000),
         })
     by_year = {st['year']: st for st in year_stats}
     assert by_year[1991]['n'] == 86 and by_year[2002]['n'] == 251 and by_year[2025]['n'] == 198, 'per-year counts diverge from gate'
     assert by_year[1991]['medianMan'] == 1200 and by_year[2002]['medianMan'] == 135, 'medians diverge from gate'
+    # The presence mask must reproduce the surveyed counts at every
+    # key year — the shader shows a column at a key year iff its bit
+    # is set, so a mask/count divergence would falsify the field.
+    for i, ky in enumerate(KEY_YEARS):
+        shown = sum(1 for q in points if q['mask'] >> i & 1)
+        assert shown == by_year[ky]['n'], f'mask count at {ky}: {shown} != {by_year[ky]["n"]}'
 
     # --- constant panel (five wards, present 1991 & 2025): median index
     panel = [f for f in feats if series(f['properties'])[1991] and series(f['properties'])[2025]]
@@ -168,7 +184,7 @@ def main():
         fh.write('// quote; panelIndex is the constant-panel median (points\n')
         fh.write('// present in both 1991 and 2025, 1991 = 100).\n\n')
         fh.write('export const PRICE_META = ' + json.dumps(meta, ensure_ascii=False, indent=1) + ';\n\n')
-        fh.write('export interface PricePoint { x: number; z: number; hero: number; h: number[] }\n\n')
+        fh.write('export interface PricePoint { x: number; z: number; hero: number; mask: number; h: number[] }\n\n')
         fh.write('export const PRICE_POINTS: PricePoint[] = ' + json.dumps(points, ensure_ascii=False) + ';\n')
     print(f'baked {len(points)} points, {interp_fills} interpolated key-year fills')
     print('heroes:', json.dumps(hero_facts, ensure_ascii=False))

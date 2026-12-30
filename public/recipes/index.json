@@ -4987,9 +4987,9 @@
             "camera": {
               "lng": 139.7293,
               "lat": 35.687,
-              "distance": 10600,
-              "heading": 335,
-              "pitch": -56
+              "distance": 9800,
+              "heading": 305,
+              "pitch": -52
             },
             "durationSec": 10,
             "ease": "inout"
@@ -4998,9 +4998,9 @@
             "camera": {
               "lng": 139.7293,
               "lat": 35.687,
-              "distance": 9200,
-              "heading": 278,
-              "pitch": -48
+              "distance": 9800,
+              "heading": 305,
+              "pitch": -52
             },
             "durationSec": 10,
             "ease": "inout"

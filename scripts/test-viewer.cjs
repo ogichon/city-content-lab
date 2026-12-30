@@ -6426,21 +6426,38 @@ console.log('PASS: EXP-085 flight routes (the owner\'s proposal as a spike — t
   assert.deepEqual({ ...stats(1991) }, { year: 1991, n: 86, medianMan: 1200, share10mPct: 58.1, maxMan: 3850 });
   assert.equal(stats(2002).n, 251);
   assert.equal(stats(2002).medianMan, 135);
+  // The share counts prices strictly above 10M yen (the captions'
+  // 「超」): one 2002 point sits exactly at 10M and is excluded.
+  assert.equal(stats(2002).share10mPct, 6.8);
   assert.equal(stats(2025).n, 198);
   assert.equal(stats(2025).maxMan, 6050);
   const ginza = meta.heroes['中央区銀座4丁目103番1外'];
   assert.equal(ginza.p1991, 38500000);
   assert.equal(ginza.p2002, 9880000);
   assert.equal(ginza.p2025, 32100000);
-  assert.equal(meta.heroes['新宿区西新宿1丁目7番3'].p2025, 22200000);
+  const nishi = meta.heroes['新宿区西新宿1丁目7番3'];
+  assert.equal(nishi.p1991, 38500000);
+  assert.equal(nishi.p2002, 9380000);
+  assert.equal(nishi.p2025, 22200000);
   assert.deepEqual([meta.panelIndex[1991], meta.panelIndex[2002], meta.panelIndex[2025]], [100, 18, 37]);
   for (const { h } of points) {
     assert.ok(Array.isArray(h));
     assert.equal(h.length, 11);
     assert.ok(h.every(v => v >= 0 && v <= 300));
   }
+  // The presence mask is the surveyed truth the shader shows: at
+  // every key year, the points whose bit is set are exactly the
+  // points the survey counted that year.
+  for (let i = 0; i < meta.keyYears.length; i++) {
+    assert.equal(points.filter(p => (p.mask >> i & 1) === 1).length, stats(meta.keyYears[i]).n, 'mask count at ' + meta.keyYears[i]);
+  }
   assert.equal(points.filter(p => p.hero > 0).length, 2);
+  assert.equal(points.filter(p => p.hero === 1).length, 1);
+  assert.equal(points.filter(p => p.hero === 2).length, 1);
   assert.ok(Math.abs(points.find(p => p.hero === 1).h[2] - 280.3) < 0.2);
+  assert.ok(Math.abs(points.find(p => p.hero === 2).h[2] - 280.3) < 0.2);
+  assert.ok(Math.abs(points.find(p => p.hero === 1).h[10] - 273.4) < 0.2);
+  assert.ok(Math.abs(points.find(p => p.hero === 2).h[10] - 259.3) < 0.2);
   assert.equal(points.filter(p => p.h[2] > 0).length, 86);
   assert.equal(points.filter(p => p.h[10] > 0).length, 198);
 
@@ -6449,12 +6466,18 @@ console.log('PASS: EXP-085 flight routes (the owner\'s proposal as a spike — t
   const cfg = recipe.performance.priceEvolution;
   assert.deepEqual({ ...cfg }, { introSec: 6, toPeakSec: 14, peakHoldSec: 5, toPresentSec: 40, finalSec: 10, columnM: 40 });
   for (const [t, year, phase] of [
-    [0, 1983, -1], [13, 1987, 0], [20, 1991, 1], [42, 2005.45, 2], [45, 2008, 2],
-    [65, 2025, 3], [75, 1983, -1], [-1, 2025, 3],
+    [0, 1983, -1], [6, 1983, 0], [13, 1987, 0], [20, 1991, 1], [22.5, 1991, 1],
+    [25, 1991, 2], [42, 2005.45, 2], [45, 2008, 2],
+    [65, 2025, 3], [70, 2025, 3], [75, 1983, -1], [-1, 2025, 3],
   ]) {
     assert.deepEqual({ ...priceTimelineAt(cfg, t) }, { year, phase, totalSec: 75 }, 't=' + t);
   }
-  for (const marker of ['priceTimelineAt', 'setYear', 'priceEvolution']) assert.ok(viewer.includes(marker), marker);
+  for (const marker of ['priceTimelineAt', 'setYear', 'priceEvolution', 'registerMesh("priceColumns"', 'setYear(year)', 'addEventListener("change", resumeFromSlider)']) assert.ok(viewer.includes(marker), marker);
+  // The borrowed format is a FIXED camera: all three shots are the
+  // same camera, so every loop shows every year from one viewpoint.
+  const shots092 = recipe.performance.shots;
+  assert.equal(shots092.length, 3);
+  for (const shot of shots092) assert.deepEqual({ ...shot.camera }, { ...shots092[0].camera });
   assert.ok(read('src/recipes.ts').includes('exp092-price-evolution'));
   console.log('PASS: EXP-092 price evolution (baked survey and heroes, 75-second law and wrap, viewer wiring)');
 }

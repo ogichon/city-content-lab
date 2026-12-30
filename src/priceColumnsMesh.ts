@@ -20,6 +20,7 @@ const vertexShader = /* glsl */ `
   attribute vec4 aKeyB;
   attribute vec3 aKeyC;
   attribute float aHero;
+  attribute float aMask;
   uniform float uYear;
   uniform float uKeys[11];
   varying float vH;
@@ -40,13 +41,31 @@ const vertexShader = /* glsl */ `
     return aKeyC.z;
   }
 
+  // Presence is surveyed fact, not a height: bit i of the baked
+  // mask is set iff the point was actually surveyed at key year i.
+  float presentAt(int i) {
+    return mod(floor(aMask / exp2(float(i))), 2.0);
+  }
+
   void main() {
     int seg = 0;
     for (int i = 0; i < 10; ++i) {
       if (uYear >= uKeys[i]) seg = i;
     }
     float frac = clamp((uYear - uKeys[seg]) / (uKeys[seg + 1] - uKeys[seg]), 0.0, 1.0);
-    vH = mix(keyAt(seg), keyAt(seg + 1), frac);
+    float h0 = keyAt(seg);
+    float h1 = keyAt(seg + 1);
+    float p0 = presentAt(seg);
+    float p1 = presentAt(seg + 1);
+    // Heights interpolate only between two surveyed key years. A
+    // point appears and disappears AT a key year: it never grows
+    // out of, or shrinks into, a year it was not surveyed.
+    float h;
+    if (p0 > 0.5 && p1 > 0.5) h = mix(h0, h1, frac);
+    else if (p1 > 0.5) h = frac > 0.9995 ? h1 : 0.0;
+    else if (p0 > 0.5) h = frac > 0.9995 ? 0.0 : h0;
+    else h = 0.0;
+    vH = h;
     vHero = aHero;
     vec3 pos = position;
     pos.y *= vH;
@@ -97,7 +116,8 @@ export class PriceColumnsDesc extends MeshDescWithSelectiveEffect<PriceColumnsCo
     const keyB: number[] = [];
     const keyC: number[] = [];
     const heroes: number[] = [];
-    for (const { x, z, h, hero } of PRICE_POINTS) {
+    const masks: number[] = [];
+    for (const { x, z, h, hero, mask } of PRICE_POINTS) {
       for (let i = 0; i < indices.count; i++) {
         const j = indices.getX(i);
         position.push(x + vertices.getX(j), vertices.getY(j), z + vertices.getZ(j));
@@ -105,6 +125,7 @@ export class PriceColumnsDesc extends MeshDescWithSelectiveEffect<PriceColumnsCo
         keyB.push(h[4], h[5], h[6], h[7]);
         keyC.push(h[8], h[9], h[10]);
         heroes.push(hero);
+        masks.push(mask);
       }
     }
     box.dispose();
@@ -114,6 +135,7 @@ export class PriceColumnsDesc extends MeshDescWithSelectiveEffect<PriceColumnsCo
     geometry.setAttribute("aKeyB", new BufferAttribute(new Float32Array(keyB), 4));
     geometry.setAttribute("aKeyC", new BufferAttribute(new Float32Array(keyC), 3));
     geometry.setAttribute("aHero", new BufferAttribute(new Float32Array(heroes), 1));
+    geometry.setAttribute("aMask", new BufferAttribute(new Float32Array(masks), 1));
     const material = new ShaderMaterial({
       vertexShader,
       fragmentShader,
