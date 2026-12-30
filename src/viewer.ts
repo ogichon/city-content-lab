@@ -3672,7 +3672,7 @@ async function main() {
             ? `直線は、ここで終わる — ${(FAR_META.gateStraightM / 1000).toFixed(1)}km 分の道のりを描いた。まだ約${Math.round(FAR_META.remainingAtGhostM / 1000)}km ある`
             : fc088.phase === "draw2"
               ? `幽霊はもう着いている距離を、まだ山の中で巻いている（${drawnKm}km 地点 / ${(FAR_META.apiM / 1000).toFixed(1)}km）`
-              : `到着 — ${FAR_META.destName} · 車 ${(FAR_META.apiM / 1000).toFixed(1)}km / 直線 ${(FAR_META.gateStraightM / 1000).toFixed(1)}km / ${FAR_META.gateRatio.toFixed(2)}倍 / 名目 ${Math.floor(FAR_META.apiSec / 3600)}時間${Math.round((FAR_META.apiSec % 3600) / 60)}分`;
+              : `到着 — ${FAR_META.destName} · 車 ${(FAR_META.apiM / 1000).toFixed(1)}km / 直線 ${(FAR_META.gateStraightM / 1000).toFixed(1)}km / ${FAR_META.gateRatio.toFixed(2)}倍 / 名目 ${Math.floor(FAR_META.apiSec / 3600)}時間${Math.round((FAR_META.apiSec % 3600) / 60)}分 · 関東の実測格子（約5km間隔）での極値`;
         const captionText = `${recipe.title} / ${phaseText088} · ${farSrc}`;
         if (captionText !== farCaptionShown) {
           farCaptionShown = captionText;

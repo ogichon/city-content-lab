@@ -28,8 +28,10 @@
 // - d^2/(2R), where terrain is the GSI elevation API sampled
 // every <= 1,500 m of arc (bake-time only) and d^2/(2R) is
 // the tangent frame's drop below the ellipsoid. The build
-// asserts every vertex keeps >= 299 m of clearance over the
-// interpolated terrain and the grade never exceeds 0.08.
+// asserts, per vertex of BOTH strips, clearance >= 299 m
+// over the SAMPLED-AND-INTERPOLATED terrain (not the true
+// terrain between samples) and grade <= 0.08 plus a 0.3 m
+// rounding allowance on short edges.
 // There is NO PLATEAU dataset for the destination
 // municipality (coverage master checked 2026-12-31 —
 // EXP-088.md session 1): the arrival side is map + route.

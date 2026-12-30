@@ -5042,7 +5042,7 @@
           "widthM": 700,
           "ghostWidthM": 350,
           "ghostBase": 0.16,
-          "startDiscM": 150,
+          "startDiscM": 900,
           "destDiscM": 2200,
           "tint": [
             1,

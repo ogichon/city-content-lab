@@ -2263,10 +2263,13 @@ export const RECIPES: Recipe[] = [
   // 40 s to draw the ghost's whole length of road, a 3 s
   // climax hold, 45 s through the mountains, a 12 s arrival
   // hold. finalDistanceM 190000 is the session-1 provisional
-  // wide (the bake's spans are ~113 km E / ~55 km N; the
-  // portrait-phone fit is the owner's CHECK question, not a
-  // settled figure — EXP-088.md session 1).
-  {id: "exp088-farthest-drive", experiment: "EXP-088", title: "遠さの極地 / 東京駅から車で一番遠い場所", place: "loop", time: "day", mode: "standard", cameraOverride: {lng: 139.7671, lat: 35.6812, distance: 2600, heading: 300, pitch: -42}, performance: {loop: true, clouds: "off", farRoute: {drawToGhostSec: 40, beatSec: 3, drawRestSec: 45, arriveSec: 12, backM: 1800, camUpM: 700, blendStartFrac: 0.15, blendEndFrac: 0.6, finalDistanceM: 190000, finalHeadingDeg: 300, finalPitchDeg: 50, widthM: 700, ghostWidthM: 350, ghostBase: 0.16, startDiscM: 150, destDiscM: 2200, tint: [1.0, 0.227, 0], ghostTint: [0.45, 0.58, 0.85]}, shots: [{camera: {lng: 139.7671, lat: 35.6812, distance: 2600, heading: 300, pitch: -42}, durationSec: 10, ease: "inout"}, {camera: {lng: 139.7671, lat: 35.6812, distance: 2600, heading: 300, pitch: -42}, durationSec: 10, ease: "inout"}, {camera: {lng: 139.7671, lat: 35.6812, distance: 2600, heading: 300, pitch: -42}, durationSec: 10, ease: "inout"}]}, seed: 42, codeVersion: CODE_VERSION},
+  // wide (the bake's spans are 119.5 km E / 74.3 km N —
+  // FAR_META; the portrait-phone fit is the owner's CHECK
+  // question, not a settled figure — EXP-088.md session 1).
+  // startDiscM 900: the start marker must clear the route
+  // ribbon's own 350 m half-width to read as a disc at all
+  // (independent review, session 1).
+  {id: "exp088-farthest-drive", experiment: "EXP-088", title: "遠さの極地 / 東京駅から車で一番遠い場所", place: "loop", time: "day", mode: "standard", cameraOverride: {lng: 139.7671, lat: 35.6812, distance: 2600, heading: 300, pitch: -42}, performance: {loop: true, clouds: "off", farRoute: {drawToGhostSec: 40, beatSec: 3, drawRestSec: 45, arriveSec: 12, backM: 1800, camUpM: 700, blendStartFrac: 0.15, blendEndFrac: 0.6, finalDistanceM: 190000, finalHeadingDeg: 300, finalPitchDeg: 50, widthM: 700, ghostWidthM: 350, ghostBase: 0.16, startDiscM: 900, destDiscM: 2200, tint: [1.0, 0.227, 0], ghostTint: [0.45, 0.58, 0.85]}, shots: [{camera: {lng: 139.7671, lat: 35.6812, distance: 2600, heading: 300, pitch: -42}, durationSec: 10, ease: "inout"}, {camera: {lng: 139.7671, lat: 35.6812, distance: 2600, heading: 300, pitch: -42}, durationSec: 10, ease: "inout"}, {camera: {lng: 139.7671, lat: 35.6812, distance: 2600, heading: 300, pitch: -42}, durationSec: 10, ease: "inout"}]}, seed: 42, codeVersion: CODE_VERSION},
 ];
 
 export function effectiveCamera(recipe: Recipe): PlaceDef["camera"] {

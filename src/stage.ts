@@ -788,9 +788,16 @@ export function flightCameraAt(
 // farTimelineAt: the draw clock. drawM is piecewise-linear in
 // t with the beat hold at exactly ghostM; phase names the
 // caption the viewer shows. ghostDim demotes the ghost once
-// its length is beaten (draw2 / arrive), and beat pulses 0..1
-// over the beat and arrive holds (a smooth in-out swell for
-// the destination disc).
+// its length is beaten — a STEP at the draw2 boundary (1 ->
+// 0.45, no fade; the demotion is a verdict, not a drift).
+// beat is a smooth in-out swell (sin) over the beat hold; in
+// the arrive hold it is a ramp — sin over the first half,
+// reaching 1 and holding — so the destination disc's pulse
+// resets with the cycle wrap's replay cut, like the route
+// itself. Degenerate configs (a zero-length phase, or
+// blendEndFrac <= blendStartFrac in farCameraAt) are NOT
+// defended against: the shipped recipe's values are pinned
+// by the tests, and the house laws share this contract.
 export function farTimelineAt(
   meta: { totalM: number; ghostM: number },
   cfg: { drawToGhostSec: number; beatSec: number; drawRestSec: number; arriveSec: number },

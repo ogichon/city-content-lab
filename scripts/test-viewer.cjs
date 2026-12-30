@@ -6544,7 +6544,7 @@ console.log('PASS: EXP-085 flight routes (the owner\'s proposal as a spike — t
     drawToGhostSec: 40, beatSec: 3, drawRestSec: 45, arriveSec: 12,
     backM: 1800, camUpM: 700, blendStartFrac: 0.15, blendEndFrac: 0.6,
     finalDistanceM: 190000, finalHeadingDeg: 300, finalPitchDeg: 50,
-    widthM: 700, ghostWidthM: 350, ghostBase: 0.16, startDiscM: 150, destDiscM: 2200,
+    widthM: 700, ghostWidthM: 350, ghostBase: 0.16, startDiscM: 900, destDiscM: 2200,
     tint: [1.0, 0.227, 0], ghostTint: [0.45, 0.58, 0.85],
   });
   const tl = t => farTimelineAt({ totalM: route.lengthM, ghostM: meta.ghostM }, cfg, t);
