@@ -844,6 +844,24 @@ export function peelGroupGone(uPeel: number, group: number): boolean {
   return uPeel >= group + 1 - 1e-9;
 }
 
+// EXP-092: the price clock rests at the opening, peak and present.
+// Between holds the survey year advances linearly, without easing.
+export function priceTimelineAt(
+  cfg: { introSec: number; toPeakSec: number; peakHoldSec: number; toPresentSec: number; finalSec: number },
+  elapsedSec: number,
+): { year: number; phase: number; totalSec: number } {
+  const peak = cfg.introSec + cfg.toPeakSec;
+  const resume = peak + cfg.peakHoldSec;
+  const present = resume + cfg.toPresentSec;
+  const totalSec = present + cfg.finalSec;
+  const t = ((elapsedSec % totalSec) + totalSec) % totalSec;
+  if (t < cfg.introSec) return { year: 1983, phase: -1, totalSec };
+  if (t < peak) return { year: 1983 + 8 * ((t - cfg.introSec) / cfg.toPeakSec), phase: 0, totalSec };
+  if (t < resume) return { year: 1991, phase: 1, totalSec };
+  if (t < present) return { year: 1991 + 34 * ((t - resume) / cfg.toPresentSec), phase: 2, totalSec };
+  return { year: 2025, phase: 3, totalSec };
+}
+
 // EXP-081: the pocket staging law. The piece is a portrait of
 // SIX severed-catchment pockets in six route groups (0 =
 // Ryogoku bridge, 1 = Hamarikyu wall, 2 = palace south edge,

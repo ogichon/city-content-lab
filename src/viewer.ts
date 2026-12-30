@@ -1,4 +1,4 @@
-import { stageFrame, lineStationAt, landingTimeSec, storeysTimeSec, sightLineFromCamera, corridorClass, recordClassOf, withinRadius, withinBand, skylineStateAt, volumeOf, brightnessForLog, volumeClassOf, volumeClassMoved, calendarLit, tochoLit, frontDistanceAt, storeysClassOf, townClassOf, calendarRidgeFactorsAt, aerialPerspectiveUpdate, shadowTestCondition, shadowModelProps, SHADOW_TEST_SUN_ISO, tintSpikeCondition, tintStepCondition, flightCameraAt, raceHeadsAt, peelPhaseAt, peelGroupGone } from "./stage";
+import { stageFrame, lineStationAt, landingTimeSec, storeysTimeSec, sightLineFromCamera, corridorClass, recordClassOf, withinRadius, withinBand, skylineStateAt, volumeOf, brightnessForLog, volumeClassOf, volumeClassMoved, calendarLit, tochoLit, frontDistanceAt, storeysClassOf, townClassOf, calendarRidgeFactorsAt, aerialPerspectiveUpdate, shadowTestCondition, shadowModelProps, SHADOW_TEST_SUN_ISO, tintSpikeCondition, tintStepCondition, flightCameraAt, raceHeadsAt, peelPhaseAt, peelGroupGone, priceTimelineAt } from "./stage";
 import ThreeView, { Color } from "@navaramap/three";
 import { DefaultPlugin, type DefaultDescriptions } from "@navaramap/three-default-plugin";
 import { getRecipe, getRecipeOrNull, RECIPES, PLACES, TIMES, MATERIALS, seededRank, effectiveCamera } from "./recipes";
@@ -39,6 +39,8 @@ import { POCKET_META } from "./pocketRoutes";
 import { FlightRoutesDesc } from "./flightRoutesMesh";
 import { FLIGHT_META, FLIGHT_ROUTES } from "./flightRoutes";
 import { PeelLayersDesc } from "./peelLayersMesh";
+import { PriceColumnsDesc } from "./priceColumnsMesh";
+import { PRICE_META } from "./priceHistory";
 import { PEEL_META } from "./peelLayers";
 import { RaceRoutesDesc } from "./raceRoutesMesh";
 import { RACE_META, RACE_PAIRS } from "./raceRoutes";
@@ -427,6 +429,12 @@ async function main() {
   let peelUpeelNow = 0;
   let peelGoneCountNow = 0;
   let peelStartedAt = 0;
+  let priceStartedAt = 0;
+  let priceMesh: any;
+  let priceCaptionShown = "";
+  let priceManualYear: number | null = null;
+  let priceYearSlider: HTMLInputElement | null = null;
+  let priceYearLabel: HTMLSpanElement | null = null;
   let raceMesh: any;
   let raceCaptionShown = "";
   let raceSel = -1;
@@ -752,6 +760,41 @@ async function main() {
       back.textContent = "東京駅にもどる";
       back.addEventListener("click", () => { flightSel = -1; markActive(); });
       bar.append(back);
+      document.body.append(bar);
+    }
+    if (recipe.performance?.priceEvolution) {
+      const cfg = recipe.performance.priceEvolution;
+      const bar = document.createElement("div");
+      bar.id = "price-year";
+      bar.style.cssText = "position:fixed;bottom:calc(60px + var(--price-caption-height, 58px));left:50%;transform:translateX(-50%);display:flex;gap:8px;align-items:center;z-index:5;max-width:92vw;background:#0a0c14de;padding:6px;white-space:nowrap";
+      const slider = document.createElement("input");
+      slider.type = "range";
+      slider.min = "1983";
+      slider.max = "2025";
+      slider.step = "0.1";
+      slider.value = "1983";
+      slider.setAttribute("aria-label", "地価公示年");
+      slider.style.width = "min(40vw, 420px)";
+      const label = document.createElement("span");
+      label.textContent = "1983年";
+      slider.addEventListener("input", () => {
+        priceManualYear = parseFloat(slider.value);
+        label.textContent = `${Math.floor(priceManualYear)}年`;
+      });
+      const resume = document.createElement("button");
+      resume.textContent = "▶ 自動再生";
+      resume.addEventListener("click", () => {
+        if (priceManualYear == null) return;
+        const year = priceManualYear;
+        const elapsed = year <= 1991
+          ? cfg.introSec + (year - 1983) / 8 * cfg.toPeakSec
+          : cfg.introSec + cfg.toPeakSec + cfg.peakHoldSec + (year - 1991) / 34 * cfg.toPresentSec;
+        priceStartedAt = performance.now() - elapsed * 1000;
+        priceManualYear = null;
+      });
+      priceYearSlider = slider;
+      priceYearLabel = label;
+      bar.append(slider, label, resume);
       document.body.append(bar);
     }
     if (recipe.performance?.raceRoutes) {
@@ -2295,6 +2338,16 @@ async function main() {
       } as any);
     } catch (error) { console.warn("peel layers unavailable", error); }
   }
+  if (stage && recipe.performance?.priceEvolution) {
+    try {
+      view.registerMesh("priceColumns", PriceColumnsDesc as any);
+      priceMesh = view.addMesh({
+        geodetic: { lng: PRICE_META.anchor.lng, lat: PRICE_META.anchor.lat, height: 0, heightReference: "terrain" },
+        effectIds: ["ccl-bloom"],
+        priceColumns: { columnM: recipe.performance.priceEvolution.columnM },
+      } as any);
+    } catch (error) { console.warn("price columns unavailable", error); }
+  }
   if (stage && recipe.performance?.editSparks) {
     // EXP-073: the piece. Register the EditSparksDesc (the
     // year's human edits as decaying sparks, src/editSparks.ts)
@@ -3645,6 +3698,48 @@ async function main() {
           renderProbeText();
         }
       }
+      if (recipe.performance?.priceEvolution) {
+        const cfg = recipe.performance.priceEvolution;
+        if (priceStartedAt === 0) priceStartedAt = performance.now();
+        const t = (performance.now() - priceStartedAt) / 1000;
+        const tl = priceTimelineAt(cfg, t);
+        const year = priceManualYear ?? tl.year;
+        if (priceMesh) {
+          try { priceMesh.ref.setYear(year); }
+          catch (error) { console.warn("price drive unavailable", error); }
+        }
+        (stageState as any).priceYear = year;
+        (stageState as any).pricePhase = tl.phase;
+        (stageState as any).priceManual = priceManualYear != null;
+        if (priceManualYear == null && priceYearSlider && priceYearLabel) {
+          priceYearSlider.value = String(year);
+          priceYearLabel.textContent = `${Math.floor(year)}年`;
+        }
+        const src092 = "地価： 国土交通省 地価公示 · 建物： PLATEAU（国土交通省）· 高さは価格の対数スケール · 地点は各年の公示地点（入れ替わりを含む）";
+        const stats = PRICE_META.yearStats;
+        const st = stats[Math.max(0, Math.min(stats.length - 1, Math.floor(year) - 1983))];
+        let captionText: string;
+        if (priceManualYear == null && tl.phase === -1) {
+          captionText = `${recipe.title} / 1983年 — バブル前夜。都心の地価はまだ静かだった\n${src092}`;
+        } else if (year === 1991) {
+          captionText = `1991年 — 絶頂。日本一は銀座と西新宿、1㎡ 3,850万円。1,000万円を超える地点が都心の${Math.round(st.share10mPct)}%を占めた\n${src092}`;
+        } else if (year >= 2025) {
+          const ginza = PRICE_META.heroes["中央区銀座4丁目103番1外"];
+          captionText = `2025年 — 銀座の地点は${(ginza.p2025 / 10000).toLocaleString("ja-JP")}万円まで戻した。でも顔ぶれの中央値はいまもピークの${PRICE_META.panelIndex[2025]}%。戻ったのは頂点だけだった\n${src092}`;
+        } else {
+          captionText = `${Math.floor(year)}年 — 中央値 1㎡ ${st.medianMan.toLocaleString("ja-JP")}万円 · 1,000万円超の地点 ${st.share10mPct.toFixed(1)}%\n${src092}`;
+        }
+        if (captionText !== priceCaptionShown) {
+          priceCaptionShown = captionText;
+          (stageState as any).caption = captionText;
+          const captionEl = document.getElementById("stage-caption");
+          if (captionEl) {
+            captionEl.textContent = captionText;
+            priceYearSlider?.parentElement?.style.setProperty("--price-caption-height", `${captionEl.offsetHeight}px`);
+          }
+          renderProbeText();
+        }
+      }
       if (frame.sparkTime !== undefined) {
         // EXP-073: the edit sparks — publish the replay time
         // and hand it to the spark desc's shader (one number
@@ -4302,6 +4397,7 @@ async function main() {
       // EXP-086.md as an observed, out-of-scope item.)
       // EXP-091: restore the intro and its full-map visibility together.
       peelStartedAt = 0; peelGoneCountNow = 0; peelUpeelNow = 0; peelCaptionShown = "";
+      priceStartedAt = 0; priceManualYear = null; priceCaptionShown = "";
       if (peelMesh) {
         try { peelMesh.ref.setPeel(0); }
         catch (error) { console.warn("peel reset unavailable", error); }
