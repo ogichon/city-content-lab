@@ -792,7 +792,9 @@ async function main() {
       };
       // The design's contract: releasing the slider resumes the
       // autoplay from the year it was left at (the change event is
-      // the release). The button resumes without a drag.
+      // the release). The button is the explicit resume for the
+      // cases change has not fired yet — keyboard adjustment still
+      // holding focus on the slider.
       slider.addEventListener("change", resumeFromSlider);
       const resume = document.createElement("button");
       resume.textContent = "▶ 自動再生";
@@ -3734,7 +3736,7 @@ async function main() {
           captionText = `1991年 — 絶頂。日本一は銀座と西新宿、1㎡ 3,850万円。1,000万円を超える地点が都心の${Math.round(st.share10mPct)}%を占めた\n${src092}`;
         } else if (year >= 2025) {
           const ginza = PRICE_META.heroes["中央区銀座4丁目103番1外"];
-          captionText = `2025年 — 銀座の地点は${(ginza.p2025 / 10000).toLocaleString("ja-JP")}万円まで戻した。でも同じ地点で比べた中央値はいまもピークの${PRICE_META.panelIndex[2025]}%。戻ったのは頂点だけだった\n${src092}`;
+          captionText = `2025年 — 銀座の地点は${(ginza.p2025 / 10000).toLocaleString("ja-JP")}万円まで戻した。でも都心5区の同じ${PRICE_META.panelCount}地点で比べた中央値はいまもピークの${PRICE_META.panelIndex[2025]}%。戻ったのは頂点だけだった\n${src092}`;
         } else {
           captionText = `${Math.floor(year)}年 — 中央値 1㎡ ${st.medianMan.toLocaleString("ja-JP")}万円 · 1,000万円超の地点 ${st.share10mPct.toFixed(1)}%\n${src092}`;
         }

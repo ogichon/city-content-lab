@@ -59,11 +59,15 @@ const vertexShader = /* glsl */ `
     float p1 = presentAt(seg + 1);
     // Heights interpolate only between two surveyed key years. A
     // point appears and disappears AT a key year: it never grows
-    // out of, or shrinks into, a year it was not surveyed.
+    // out of, or shrinks into, a year it was not surveyed. Inside
+    // a one-sided segment the point is simply absent (before its
+    // first surveyed key year) or held at its last surveyed height
+    // (before the key year it vanishes) — the segment selection
+    // itself switches exactly at the key year.
     float h;
     if (p0 > 0.5 && p1 > 0.5) h = mix(h0, h1, frac);
-    else if (p1 > 0.5) h = frac > 0.9995 ? h1 : 0.0;
-    else if (p0 > 0.5) h = frac > 0.9995 ? 0.0 : h0;
+    else if (p1 > 0.5) h = 0.0;
+    else if (p0 > 0.5) h = h0;
     else h = 0.0;
     vH = h;
     vHero = aHero;

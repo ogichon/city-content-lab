@@ -6458,6 +6458,14 @@ console.log('PASS: EXP-085 flight routes (the owner\'s proposal as a spike — t
   assert.ok(Math.abs(points.find(p => p.hero === 2).h[2] - 280.3) < 0.2);
   assert.ok(Math.abs(points.find(p => p.hero === 1).h[10] - 273.4) < 0.2);
   assert.ok(Math.abs(points.find(p => p.hero === 2).h[10] - 259.3) < 0.2);
+  // Identity pins: the heroes are specific surveyed lots, so their
+  // baked positions and presence masks are pinned exactly (Ginza
+  // enters the survey after 1983 — mask bit 0 clear; Nishi-Shinjuku
+  // is present at every key year).
+  const hero1 = points.find(p => p.hero === 1);
+  const hero2 = points.find(p => p.hero === 2);
+  assert.deepEqual([hero1.x, hero1.z, hero1.mask], [-3137.2, -1590.1, 2046]);
+  assert.deepEqual([hero2.x, hero2.z, hero2.mask], [2850.2, 529.6, 2047]);
   assert.equal(points.filter(p => p.h[2] > 0).length, 86);
   assert.equal(points.filter(p => p.h[10] > 0).length, 198);
 
@@ -6472,6 +6480,11 @@ console.log('PASS: EXP-085 flight routes (the owner\'s proposal as a spike — t
   ]) {
     assert.deepEqual({ ...priceTimelineAt(cfg, t) }, { year, phase, totalSec: 75 }, 't=' + t);
   }
+  // House contract scope (same as every EXP block): source pins
+  // establish that the wiring exists in the shipped source and the
+  // data pins above establish what it draws; runtime behaviour is
+  // verified through the stage probe at the owner's Chrome CHECK,
+  // not by these static assertions.
   for (const marker of ['priceTimelineAt', 'setYear', 'priceEvolution', 'registerMesh("priceColumns"', 'setYear(year)', 'addEventListener("change", resumeFromSlider)']) assert.ok(viewer.includes(marker), marker);
   // The borrowed format is a FIXED camera: all three shots are the
   // same camera, so every loop shows every year from one viewpoint.
