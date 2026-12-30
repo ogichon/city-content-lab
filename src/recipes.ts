@@ -581,6 +581,13 @@ export interface Recipe {
     // Existing recipes never set this, so their behaviour is
     // unchanged. See EXP-086.md.
     raceRoutes?: { raceSec: number; holdSec: number; widthM: number; menuBase: number; dimBase: number; pathBase: number; walkTint: [number, number, number]; carTint: [number, number, number]; pairCount: number };
+    // EXP-091 opt-in (viewer.ts / stage.ts / peelLayersMesh.ts).
+    // Peel the real land-use groups in order, leaving 家. The
+    // ground map fades continuously; PLATEAU buildings switch
+    // by usage when their group's fade completes. The two data
+    // sources correspond by theme, never by parcel identity.
+    // Other recipes keep their ordinary tileset styling.
+    layerPeel?: { introSec: number; stepSec: number; fadeSec: number; finalSec: number; heightM: number; tints: [number, number, number][]; publicUsages: string[]; workUsages: string[]; homeUsages: string[] };
     // EXP-081 opt-in (viewer.ts / stage.ts / pocketRoutesMesh.ts).
     // pocketRoutes is the severed-catchment portrait: the
     // tilesets ARE drawn (absent from the viewer's tileset-skip
@@ -2221,6 +2228,7 @@ export const RECIPES: Recipe[] = [
   // the car legs take 24 x the pair's ratio (about 50 / 38 /
   // 34 s) plus the 6 s hold.
   { id: "exp086-distance-race", experiment: "EXP-086", title: "車は2倍走らされる / 同じ速さの競走 — 品川・池袋・新宿", place: "loop", time: "night", mode: "standard", cameraOverride: { lng: 139.72159, lat: 35.676176, distance: 12500, heading: 300, pitch: -50 }, performance: { loop: true, clouds: "off", raceRoutes: { raceSec: 24, holdSec: 6, widthM: 26, menuBase: 0.3, dimBase: 0.05, pathBase: 0.3, walkTint: [1.0, 0.227, 0], carTint: [0.19, 0.42, 0.76], pairCount: 3 }, shots: [{ camera: { lng: 139.72159, lat: 35.676176, distance: 12500, heading: 300, pitch: -50 }, durationSec: 10, ease: "inout" }, { camera: { lng: 139.72159, lat: 35.676176, distance: 14200, heading: 345, pitch: -54 }, durationSec: 10, ease: "inout" }, { camera: { lng: 139.72159, lat: 35.676176, distance: 11200, heading: 262, pitch: -46 }, durationSec: 10, ease: "inout" }] }, seed: 42, codeVersion: CODE_VERSION },
+  {id: "exp091-layer-peel", experiment: "EXP-091", title: "レイヤー剥離 / 残ったのは家、9%", place: "loop", time: "day", mode: "standard", cameraOverride: {lng: 139.7671, lat: 35.6812, distance: 5600, heading: 300, pitch: -50}, performance: {loop: true, clouds: "off", layerPeel: {introSec: 6, stepSec: 8, fadeSec: 2, finalSec: 12, heightM: 2, tints: [[0.13, 0.48, 0.18], [0.08, 0.32, 0.75], [0.42, 0.28, 0.66], [0.52, 0.52, 0.52], [0.75, 0.55, 0.13], [0.3, 0.42, 0.62], [0.66, 0.64, 0.6], [1.0, 0.227, 0]], publicUsages: ["官公庁施設", "文教厚生施設", "供給処理施設"], workUsages: ["業務施設", "商業施設", "宿泊施設", "運輸倉庫施設", "店舗等併用住宅", "作業所併用住宅", "工場"], homeUsages: ["住宅", "共同住宅"]}, shots: [{camera: {lng: 139.7671, lat: 35.6812, distance: 5600, heading: 300, pitch: -50}, durationSec: 10, ease: "inout"}, {camera: {lng: 139.7671, lat: 35.6812, distance: 6100, heading: 330, pitch: -54}, durationSec: 10, ease: "inout"}, {camera: {lng: 139.7671, lat: 35.6812, distance: 5100, heading: 268, pitch: -46}, durationSec: 10, ease: "inout"}]}, seed: 42, codeVersion: CODE_VERSION},
 ];
 
 export function effectiveCamera(recipe: Recipe): PlaceDef["camera"] {

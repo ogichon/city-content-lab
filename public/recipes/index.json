@@ -4822,6 +4822,129 @@
       },
       "seed": 42,
       "codeVersion": "0.1.0"
+    },
+    {
+      "id": "exp091-layer-peel",
+      "experiment": "EXP-091",
+      "title": "レイヤー剥離 / 残ったのは家、9%",
+      "place": "loop",
+      "time": "day",
+      "mode": "standard",
+      "cameraOverride": {
+        "lng": 139.7671,
+        "lat": 35.6812,
+        "distance": 5600,
+        "heading": 300,
+        "pitch": -50
+      },
+      "performance": {
+        "loop": true,
+        "clouds": "off",
+        "layerPeel": {
+          "introSec": 6,
+          "stepSec": 8,
+          "fadeSec": 2,
+          "finalSec": 12,
+          "heightM": 2,
+          "tints": [
+            [
+              0.13,
+              0.48,
+              0.18
+            ],
+            [
+              0.08,
+              0.32,
+              0.75
+            ],
+            [
+              0.42,
+              0.28,
+              0.66
+            ],
+            [
+              0.52,
+              0.52,
+              0.52
+            ],
+            [
+              0.75,
+              0.55,
+              0.13
+            ],
+            [
+              0.3,
+              0.42,
+              0.62
+            ],
+            [
+              0.66,
+              0.64,
+              0.6
+            ],
+            [
+              1.0,
+              0.227,
+              0
+            ]
+          ],
+          "publicUsages": [
+            "官公庁施設",
+            "文教厚生施設",
+            "供給処理施設"
+          ],
+          "workUsages": [
+            "業務施設",
+            "商業施設",
+            "宿泊施設",
+            "運輸倉庫施設",
+            "店舗等併用住宅",
+            "作業所併用住宅",
+            "工場"
+          ],
+          "homeUsages": [
+            "住宅",
+            "共同住宅"
+          ]
+        },
+        "shots": [
+          {
+            "camera": {
+              "lng": 139.7671,
+              "lat": 35.6812,
+              "distance": 5600,
+              "heading": 300,
+              "pitch": -50
+            },
+            "durationSec": 10,
+            "ease": "inout"
+          },
+          {
+            "camera": {
+              "lng": 139.7671,
+              "lat": 35.6812,
+              "distance": 6100,
+              "heading": 330,
+              "pitch": -54
+            },
+            "durationSec": 10,
+            "ease": "inout"
+          },
+          {
+            "camera": {
+              "lng": 139.7671,
+              "lat": 35.6812,
+              "distance": 5100,
+              "heading": 268,
+              "pitch": -46
+            },
+            "durationSec": 10,
+            "ease": "inout"
+          }
+        ]
+      },
+      "seed": 42,
+      "codeVersion": "0.1.0"
     }
   ]
 }
